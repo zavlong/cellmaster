@@ -22,8 +22,9 @@ import {
   UtilityViewMode,
   WallMaterial,
 } from '../types/prison';
-import { isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
+import { isBareGroundTile, isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
 import { getEffectiveCellAccess, getSectorMeta } from '../engine/securityAccess';
+import { NaturalTerrainLayer } from './naturalTerrain';
 import {
   computeUtilityNetworks,
   getCellPowerDemand,
@@ -72,6 +73,7 @@ export class PrisonScene {
   private tileMeshes: (THREE.Group | null)[][][] = [];
   private tileUtilState: number[][][] = [];
   private ceilingMeshes: (THREE.InstancedMesh | null)[] = new Array(NUM_FLOORS).fill(null);
+  private naturalTerrains: (NaturalTerrainLayer | null)[] = new Array(NUM_FLOORS).fill(null);
   private gridW = GRID_W;
   private gridH = GRID_H;
   private gridRef: CellData[][][] | null = null;
@@ -207,9 +209,9 @@ export class PrisonScene {
     container.appendChild(this.renderer.domElement);
 
     this.textures = createPrisonTextures();
-    this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, color: 0x3f6237, roughness: 0.95 });
-    this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, color: 0x6b4c35, roughness: 0.95 });
-    this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, color: 0x78716c, roughness: 0.9 });
+    this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.95 });
+    this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, roughness: 0.95 });
+    this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9 });
     this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0x9ca3af, roughness: 0.85 });
     this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, color: 0xcbd5e1, roughness: 0.65 });
     this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, color: 0x8b5a3c, roughness: 0.75 });
@@ -1651,6 +1653,12 @@ export class PrisonScene {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
 
+      if (mesh.userData.isNaturalTerrain) {
+        const tf = mesh.userData.terrainFloor as number;
+        this.naturalTerrains[tf]?.setGhostState(opacity, hideSlabs);
+        return;
+      }
+
       if (mesh.userData.isFloorSlab) {
         mesh.visible = !hideSlabs;
         if (hideSlabs) return;
@@ -1707,6 +1715,8 @@ export class PrisonScene {
   }
 
   public rebuildTile(cell: CellData) {
+    this.naturalTerrains[cell.floor]?.setTile(cell.x, cell.z, cell.floorTile);
+
     const existing = this.tileMeshes[cell.floor][cell.z][cell.x];
     if (existing) {
       this.floorGroups[cell.floor].remove(existing);
@@ -1714,11 +1724,14 @@ export class PrisonScene {
       this.tileMeshes[cell.floor][cell.z][cell.x] = null;
     }
 
-    if (
+    const handledByFloor0Terrain =
       cell.floor === 0 &&
-      cell.floorTile === 'concrete' &&
-      !cell.floorColor &&
-      cell.tile === 'concrete' &&
+      (isBareGroundTile(cell.floorTile) ||
+        (cell.floorTile === 'concrete' && !cell.floorColor)) &&
+      (cell.tile === cell.floorTile || cell.tile === 'concrete');
+
+    if (
+      handledByFloor0Terrain &&
       cell.zone === 'none' &&
       (!cell.securityZone || cell.securityZone === 'shared') &&
       cell.furniture === 'none' &&
@@ -1740,8 +1753,11 @@ export class PrisonScene {
     grp.position.set(cell.x * 2, 0, cell.z * 2);
 
     // Separate floor layer beneath walls, windows, doors & furniture
-    // On Floor 0, default untinted 'concrete' is handled by the single baseSlab plane
-    if (!(cell.floor === 0 && cell.floorTile === 'concrete' && !cell.floorColor)) {
+    // On Floor 0, default untinted 'concrete' is handled by baseSlab and natural bare terrain is blended by NaturalTerrainLayer
+    if (
+      !(cell.floor === 0 && cell.floorTile === 'concrete' && !cell.floorColor) &&
+      !(cell.floor === 0 && isBareGroundTile(cell.floorTile))
+    ) {
       const floorMat = this.getFloorMat(cell.floorTile, cell.floorColor);
       if (floorMat) {
         const slab = new THREE.Mesh(this.floorGeo, floorMat);
@@ -3061,6 +3077,8 @@ export class PrisonScene {
     for (let f = 0; f < NUM_FLOORS; f++) {
       const grp = this.floorGroups[f];
       this.clearGroup(grp);
+      this.naturalTerrains[f]?.dispose();
+      this.naturalTerrains[f] = null;
       this.ceilingMeshes[f] = null;
 
       if (f === 0) {
@@ -3085,6 +3103,18 @@ export class PrisonScene {
         gridHelper.userData.isUpperGridGuide = true;
         grp.add(gridHelper);
       }
+
+      const terrainLayer = new NaturalTerrainLayer(
+        this.gridW,
+        this.gridH,
+        this.textures.grass,
+        this.textures.dirt,
+        this.textures.stone,
+        f
+      );
+      terrainLayer.syncFloor(grid[f]);
+      this.naturalTerrains[f] = terrainLayer;
+      grp.add(terrainLayer.mesh);
 
       const rows: (THREE.Group | null)[][] = [];
       const uRows: number[][] = [];
@@ -3394,6 +3424,10 @@ export class PrisonScene {
     this.clearGroup(this.utilityOverlayGroup);
     this.clearGroup(this.wireOverlayGroup);
     this.clearGroup(this.characterLayer);
+    for (let f = 0; f < NUM_FLOORS; f++) {
+      this.naturalTerrains[f]?.dispose();
+      this.naturalTerrains[f] = null;
+    }
     this.sharedGeos.forEach((g) => g.dispose());
     this.coloredFloorMats.forEach((m) => m.dispose());
     this.wallMats.forEach((m) => m.dispose());

@@ -33,47 +33,125 @@ export interface PrisonTextures {
 }
 
 export function createPrisonTextures(): PrisonTextures {
-  // Neutral high-luminance grayscale detail maps so material color tints accurately (including pure white)
+  // Rich organic seamless 256x256 natural terrain textures (untinted, blended across blocks via splat shader)
 
-  // Grass
-  const [gc, gx] = makeCanvas(128);
-  gx.fillStyle = '#f0f0f0';
-  gx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 600; i++) {
-    gx.fillStyle = i % 2 === 0 ? '#ffffff' : '#dadada';
-    gx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  // Grass (layered meadow greens + dry blades, seamless modulo wrapping)
+  const [gc, gx] = makeCanvas(256);
+  gx.fillStyle = '#44693a';
+  gx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+    const px = Math.random() * 256;
+    const py = Math.random() * 256;
+    const r = 3 + Math.random() * 7;
+    gx.fillStyle =
+      i % 4 === 0
+        ? 'rgba(79, 120, 65, 0.35)'
+        : i % 4 === 1
+        ? 'rgba(57, 90, 49, 0.35)'
+        : i % 4 === 2
+        ? 'rgba(90, 132, 72, 0.28)'
+        : 'rgba(108, 123, 70, 0.2)';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+        gx.beginPath();
+        gx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
+        gx.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 1600; i++) {
+    gx.fillStyle =
+      i % 5 === 0
+        ? '#5a8448'
+        : i % 5 === 1
+        ? '#4f7841'
+        : i % 5 === 2
+        ? '#395a31'
+        : i % 5 === 3
+        ? '#6c7b46'
+        : '#3e6235';
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    gx.fillRect(x, y, 1.5, 2 + Math.random() * 2);
   }
   const grass = finalizeTexture(gc);
 
-  // Bare Dirt
-  const [dc, dx] = makeCanvas(128);
-  dx.fillStyle = '#efefef';
-  dx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 650; i++) {
-    dx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#d8d8d8' : '#c8c8c8';
-    dx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  // Bare Dirt (warm loamy soil, organic clods & pebble flecks)
+  const [dc, dx] = makeCanvas(256);
+  dx.fillStyle = '#6c4e36';
+  dx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 360; i++) {
+    const px = Math.random() * 256;
+    const py = Math.random() * 256;
+    const r = 3 + Math.random() * 8;
+    dx.fillStyle =
+      i % 4 === 0
+        ? 'rgba(122, 90, 64, 0.34)'
+        : i % 4 === 1
+        ? 'rgba(92, 65, 45, 0.34)'
+        : i % 4 === 2
+        ? 'rgba(134, 100, 72, 0.25)'
+        : 'rgba(78, 55, 38, 0.3)';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+        dx.beginPath();
+        dx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
+        dx.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 1400; i++) {
+    dx.fillStyle =
+      i % 4 === 0 ? '#7a5a40' : i % 4 === 1 ? '#5c412d' : i % 4 === 2 ? '#866448' : '#4e3726';
+    dx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
   const dirt = finalizeTexture(dc);
 
-  // Bare Stone / Bedrock
-  const [stc, stx] = makeCanvas(128);
-  stx.fillStyle = '#f0f0f0';
-  stx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 600; i++) {
-    stx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#dcdcdc' : '#cccccc';
-    stx.fillRect(Math.random() * 128, Math.random() * 128, 3, 2);
+  // Bare Stone / Bedrock (natural limestone & slate patches + faint fractures)
+  const [stc, stx] = makeCanvas(256);
+  stx.fillStyle = '#75706a';
+  stx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 320; i++) {
+    const px = Math.random() * 256;
+    const py = Math.random() * 256;
+    const r = 4 + Math.random() * 9;
+    stx.fillStyle =
+      i % 4 === 0
+        ? 'rgba(132, 126, 119, 0.36)'
+        : i % 4 === 1
+        ? 'rgba(102, 97, 91, 0.36)'
+        : i % 4 === 2
+        ? 'rgba(87, 83, 78, 0.32)'
+        : 'rgba(148, 141, 132, 0.22)';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+        stx.beginPath();
+        stx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
+        stx.fill();
+      }
+    }
   }
-  stx.strokeStyle = 'rgba(0,0,0,0.16)';
-  stx.lineWidth = 1.5;
-  stx.beginPath();
-  stx.moveTo(10, 24);
-  stx.lineTo(54, 48);
-  stx.lineTo(96, 36);
-  stx.moveTo(24, 92);
-  stx.lineTo(74, 78);
-  stx.lineTo(118, 102);
-  stx.stroke();
+  for (let i = 0; i < 1200; i++) {
+    stx.fillStyle = i % 3 === 0 ? '#847e77' : i % 3 === 1 ? '#66615b' : '#57534e';
+    stx.fillRect(Math.random() * 256, Math.random() * 256, 2.5, 2);
+  }
+  stx.strokeStyle = 'rgba(40, 36, 32, 0.16)';
+  stx.lineWidth = 1.25;
+  for (let c = 0; c < 6; c++) {
+    const sx = Math.random() * 256;
+    const sy = Math.random() * 256;
+    stx.beginPath();
+    stx.moveTo(sx, sy);
+    stx.lineTo(sx + (Math.random() - 0.5) * 44, sy + (Math.random() - 0.5) * 44);
+    stx.lineTo(sx + (Math.random() - 0.5) * 70, sy + (Math.random() - 0.5) * 70);
+    stx.stroke();
+  }
   const stone = finalizeTexture(stc);
+
+  // Neutral high-luminance grayscale detail maps for tintable manufactured floors
 
   // Concrete
   const [cc, cx] = makeCanvas(128);

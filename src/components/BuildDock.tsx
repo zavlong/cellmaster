@@ -33,6 +33,7 @@ import {
   FLOOR_MATERIALS,
   FURNITURE_GROUPS,
   FURNITURE_TOOLS,
+  isBareGroundTile,
   SINK_MOUNTS,
   STAFF_TOOLS,
   STRUCTURE_TOOLS,
@@ -605,14 +606,24 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         )}
 
         {/* Floor Material & Color Customizer */}
-        {isFloorTool && (
+        {isFloorTool && (() => {
+          const isNaturalFloor = isBareGroundTile(tool.floorMaterial);
+          return (
           <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
               <span className={`${FIELD_LABEL} mr-1`}>Texture</span>
               {FLOOR_MATERIALS.map((fm) => (
                 <button
                   key={fm.id}
-                  onClick={() => onSelectTool({ ...tool, floorMaterial: fm.id })}
+                  onClick={() => {
+                    const natural = isBareGroundTile(fm.id);
+                    if (natural) setHsvOpen(false);
+                    onSelectTool({
+                      ...tool,
+                      floorMaterial: fm.id,
+                      ...(natural ? { floorColor: '' } : {}),
+                    });
+                  }}
                   className={optionBtn(tool.floorMaterial === fm.id)}
                 >
                   {fm.label}
@@ -620,6 +631,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               ))}
             </div>
 
+            {!isNaturalFloor && (
+              <>
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
@@ -687,8 +700,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Wall / Window Material, Color & Thickness Customizer */}
         {isWallTool && (

@@ -732,7 +732,9 @@ export function App() {
         ctx.budget = ctx.budget + cost - fCost;
         cell.floorTile = chosenFloor;
         cell.autoFloor = false;
-        cell.floorColor = activeTool.floorColor || undefined;
+        cell.floorColor = isBareGroundTile(chosenFloor)
+          ? undefined
+          : activeTool.floorColor || undefined;
         if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
           cell.tile = chosenFloor as TileType;
         }
@@ -1370,7 +1372,9 @@ export function App() {
               : (activeTool.id as FloorTileType);
           cell.floorTile = chosenFloor;
           cell.autoFloor = false;
-          cell.floorColor = activeTool.floorColor || undefined;
+          cell.floorColor = isBareGroundTile(chosenFloor)
+            ? undefined
+            : activeTool.floorColor || undefined;
           if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
             cell.tile = chosenFloor as TileType;
           }
