@@ -15,7 +15,13 @@ import {
 } from '../types/prison';
 import { findPath } from './pathfinding';
 import { isBareGroundTile, isWalkableTile, requiresBareGround } from './catalog';
-import { computeUtilityNetworks } from './utilities';
+import {
+  computeUtilityNetworks,
+  getFurnitureUtilityNeed,
+  isTilePowered,
+  isTileWatered,
+  UtilityNetworkState,
+} from './utilities';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -76,6 +82,34 @@ function isCellWorkFunctional(cell: CellData): boolean {
     return cell.floor === 0 && isBareGroundTile(cell.floorTile);
   }
   return true;
+}
+
+function isCellUtilityReady(
+  cell: CellData,
+  net: UtilityNetworkState,
+  gridW: number
+): boolean {
+  const powered = isTilePowered(net, cell.floor, cell.x, cell.z, gridW);
+  const watered = isTileWatered(net, cell.floor, cell.x, cell.z, gridW);
+
+  if (cell.zone === 'kitchen' || cell.zone === 'laundry') {
+    if (!powered || !watered) return false;
+  } else if (cell.zone === 'shower') {
+    if (!watered) return false;
+  }
+
+  const checkItem = (t: FurnitureType) => {
+    const need = getFurnitureUtilityNeed(t);
+    if (need === 'both') return powered && watered;
+    if (need === 'power') return powered;
+    if (need === 'water') return watered;
+    return true;
+  };
+
+  if (cell.furnitureList && cell.furnitureList.length > 0) {
+    return cell.furnitureList.every((item) => checkItem(item.type));
+  }
+  return checkItem(cell.furniture);
 }
 
 export function findNearestTargets(
@@ -253,8 +287,10 @@ function moveEntityAlongPath(
 function assignInmateGoal(
   ctx: SimContext,
   inmate: Inmate,
-  regime: RegimeActivity
+  regime: RegimeActivity,
+  utilNet: UtilityNetworkState
 ) {
+  const gridW = ctx.grid[0]?.[0]?.length ?? 32;
   const here: GridCoord = {
     floor: inmate.floor,
     x: Math.round(inmate.x),
@@ -375,7 +411,7 @@ function assignInmateGoal(
     const showers = findNearestTargets(ctx.grid, here, {
       furniture: ['showerhead', 'sink'],
       zone: ['shower'],
-    });
+    }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
     if (showers.length > 0) {
       const pick = showers[Math.floor(Math.random() * showers.length)];
       if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
@@ -414,7 +450,9 @@ function assignInmateGoal(
   // FREETIME / WORK / Fallback: address lowest need
   const n = inmate.needs;
   if (n.bladder < 35) {
-    const toilets = findNearestTargets(ctx.grid, here, { furniture: ['toilet', 'sink'] });
+    const toilets = findNearestTargets(ctx.grid, here, { furniture: ['toilet', 'sink'] }).filter(
+      (s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW)
+    );
     if (toilets.length > 0) {
       const t = toilets[0];
       if (t.floor === here.floor && t.x === here.x && t.z === here.z) {
@@ -448,7 +486,10 @@ function assignInmateGoal(
       ],
       zone: ['workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'kitchen'],
     });
-    const workSpots = rawSpots.filter((s) => isCellWorkFunctional(ctx.grid[s.floor][s.z][s.x]));
+    const workSpots = rawSpots.filter((s) => {
+      const sc = ctx.grid[s.floor][s.z][s.x];
+      return isCellWorkFunctional(sc) && isCellUtilityReady(sc, utilNet, gridW);
+    });
     if (workSpots.length > 0) {
       const pick = workSpots[Math.floor(Math.random() * workSpots.length)];
       const destCell = ctx.grid[pick.floor][pick.z][pick.x];
@@ -525,7 +566,6 @@ function assignInmateGoal(
   }
 
   const gridH = ctx.grid[0]?.length ?? 32;
-  const gridW = ctx.grid[0]?.[0]?.length ?? 32;
   // Gentle wander
   const rx = clamp(here.x + Math.floor(Math.random() * 7) - 3, 2, gridW - 3);
   const rz = clamp(here.z + Math.floor(Math.random() * 7) - 3, 2, gridH - 3);
@@ -552,6 +592,7 @@ export function stepSimulation(
   const newHour = Math.floor((ctx.gameMinutes % 1440) / 60);
 
   const currentRegime = ctx.rules.regime[newHour] ?? 'FREETIME';
+  const utilNet = computeUtilityNetworks(ctx.grid);
 
   // Hourly regime announcement & Roll Call / Count check
   if (newHour !== prevHour) {
@@ -628,9 +669,17 @@ export function stepSimulation(
         inmMealQual === 'high' ? 2.4 : inmMealQual === 'medium' ? 1.6 : 1.0;
       inm.needs.hunger = clamp(inm.needs.hunger + dtGameMin * mealGain, 0, 100);
     } else if (inm.status === 'showering') {
-      inm.needs.hygiene = clamp(inm.needs.hygiene + dtGameMin * 2.5, 0, 100);
+      if (isTileWatered(utilNet, inm.floor, gx, gz, gridW)) {
+        inm.needs.hygiene = clamp(inm.needs.hygiene + dtGameMin * 2.5, 0, 100);
+      } else {
+        inm.thought = 'Showers have no water!';
+      }
     } else if (inm.status === 'using_toilet') {
-      inm.needs.bladder = clamp(inm.needs.bladder + dtGameMin * 5.0, 0, 100);
+      if (isTileWatered(utilNet, inm.floor, gx, gz, gridW)) {
+        inm.needs.bladder = clamp(inm.needs.bladder + dtGameMin * 5.0, 0, 100);
+      } else {
+        inm.thought = 'Toilet is dry — no water!';
+      }
     } else if (inm.status === 'exercising') {
       inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.4, 0, 100);
       inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 1.2, 0, 100);
@@ -640,6 +689,11 @@ export function stepSimulation(
     } else if (inm.status === 'working') {
       if (!isCellWorkFunctional(standingCell)) {
         inm.thought = 'Plot needs bare ground (Stone/Dirt/Grass)!';
+      } else if (!isCellUtilityReady(standingCell, utilNet, gridW)) {
+        inm.thought =
+          standingCell.zone === 'kitchen' || standingCell.zone === 'laundry'
+            ? 'Kitchen/Laundry needs Power & Water!'
+            : 'Workstation unpowered!';
       } else {
         let hourlyPay = 12;
         if (standingCell.furniture === 'quarry_pit') hourlyPay = 24;
@@ -678,8 +732,12 @@ export function stepSimulation(
       inmMealQual === 'high' ? 6 : inmMealQual === 'low' ? -8 : 0;
     inm.mood = Math.round(clamp(avgNeeds + mealBonus, 0, 100));
 
-    // Check metal detector tile under foot
-    if (standingCell.furniture === 'metal_detector' && inm.contraband) {
+    // Check metal detector tile under foot (must be powered)
+    if (
+      standingCell.furniture === 'metal_detector' &&
+      inm.contraband &&
+      isTilePowered(utilNet, inm.floor, gx, gz, gridW)
+    ) {
       const caught = inm.contraband;
       inm.contraband = null;
       applyInfraction(ctx, inm, 'contraband', `Metal detector: ${caught}`);
@@ -737,7 +795,7 @@ export function stepSimulation(
       const arrived = moveEntityAlongPath(inm, 2.2 * speedMultiplier, dtRealSec);
       if (arrived) {
         inm.status = 'idle';
-        assignInmateGoal(ctx, inm, inmRegime);
+        assignInmateGoal(ctx, inm, inmRegime, utilNet);
       }
     } else if (inm.actionTimer > 0) {
       inm.actionTimer -= dtGameMin;
@@ -745,7 +803,7 @@ export function stepSimulation(
         inm.status = 'idle';
       }
     } else {
-      assignInmateGoal(ctx, inm, inmRegime);
+      assignInmateGoal(ctx, inm, inmRegime, utilNet);
     }
   }
 
@@ -787,16 +845,26 @@ export function stepSimulation(
       };
 
       if (st.role === 'cook') {
+        const cookGridW = ctx.grid[0]?.[0]?.length ?? 32;
         const stoves = findNearestTargets(ctx.grid, here, {
           furniture: ['stove', 'serving_table', 'fridge'],
           zone: ['kitchen', 'canteen'],
         });
-        if (stoves.length > 0) {
-          const pick = stoves[Math.floor(Math.random() * stoves.length)];
+        const activeStoves = stoves.filter(
+          (s) =>
+            isTilePowered(utilNet, s.floor, s.x, s.z, cookGridW) &&
+            isTileWatered(utilNet, s.floor, s.x, s.z, cookGridW)
+        );
+        if (activeStoves.length > 0) {
+          const pick = activeStoves[Math.floor(Math.random() * activeStoves.length)];
           st.path = findPath(ctx.grid, here, pick);
           st.state = 'cooking';
           st.thought = currentRegime === 'EAT' ? 'Serving hot meals' : 'Prepping ingredients';
           st.actionTimer = 18;
+        } else if (stoves.length > 0) {
+          st.state = 'idle';
+          st.thought = 'Kitchen needs Power & Water!';
+          st.actionTimer = 10;
         }
       } else if (st.role === 'guard') {
         // Priority 1: Sprint to any active fight

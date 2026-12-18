@@ -403,6 +403,7 @@ export function App() {
           sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
         }
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
+        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
         manualRotRef.current = false;
         setHudTick((t) => t + 1);
         return;
@@ -495,6 +496,7 @@ export function App() {
           sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
         }
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
+        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
         manualRotRef.current = false;
         setHudTick((t) => t + 1);
         return;
@@ -1036,6 +1038,8 @@ export function App() {
       }
       if (activeTool.category === 'utilities') {
         sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
+      } else if (changedCoords.length > 0) {
+        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
       }
 
       if (outOfFunds) {

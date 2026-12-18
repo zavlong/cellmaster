@@ -5,9 +5,11 @@ export const POWER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   tv: 3,
   stove: 5,
   fridge: 4,
+  serving_table: 2,
   metal_detector: 4,
   cctv: 2,
   washing_machine: 5,
+  ironing_board: 2,
   workshop_press: 6,
   vending_machine: 3,
   scanner_station: 3,
@@ -17,11 +19,64 @@ export const WATER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   toilet: 2,
   sink: 2,
   showerhead: 3,
+  stove: 2,
+  fridge: 1,
+  serving_table: 1,
   washing_machine: 4,
+  ironing_board: 1,
   crop_plot: 2,
   tree_plot: 1,
   planter_box: 1,
 };
+
+export function isTilePowered(
+  net: UtilityNetworkState | null | undefined,
+  floor: number,
+  x: number,
+  z: number,
+  gridW: number
+): boolean {
+  if (!net) return false;
+  return net.poweredMask[floor]?.[z * gridW + x] === 1;
+}
+
+export function isTileWatered(
+  net: UtilityNetworkState | null | undefined,
+  floor: number,
+  x: number,
+  z: number,
+  gridW: number
+): boolean {
+  if (!net) return false;
+  return net.wateredMask[floor]?.[z * gridW + x] === 1;
+}
+
+export function getFurnitureUtilityNeed(
+  type: FurnitureType
+): 'none' | 'power' | 'water' | 'both' {
+  switch (type) {
+    case 'stove':
+    case 'fridge':
+    case 'serving_table':
+    case 'washing_machine':
+    case 'ironing_board':
+      return 'both';
+    case 'toilet':
+    case 'sink':
+    case 'showerhead':
+      return 'water';
+    case 'light':
+    case 'tv':
+    case 'cctv':
+    case 'metal_detector':
+    case 'vending_machine':
+    case 'scanner_station':
+    case 'workshop_press':
+      return 'power';
+    default:
+      return 'none';
+  }
+}
 
 export interface UtilityNetworkState {
   poweredMask: Uint8Array[];

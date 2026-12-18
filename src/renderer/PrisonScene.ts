@@ -19,8 +19,11 @@ import {
 } from '../types/prison';
 import { isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
 import {
+  computeUtilityNetworks,
   getCellPowerDemand,
   getCellWaterDemand,
+  isTilePowered,
+  isTileWatered,
   UtilityNetworkState,
 } from '../engine/utilities';
 import { createPrisonTextures, PrisonTextures } from './textures';
@@ -60,6 +63,7 @@ export class PrisonScene {
 
   private floorGroups: THREE.Group[] = [];
   private tileMeshes: (THREE.Group | null)[][][] = [];
+  private tileUtilState: number[][][] = [];
   private ceilingMeshes: (THREE.InstancedMesh | null)[] = new Array(NUM_FLOORS).fill(null);
   private gridW = GRID_W;
   private gridH = GRID_H;
@@ -1059,7 +1063,9 @@ export class PrisonScene {
 
   public refreshUtilityOverlay(grid: CellData[][][], net?: UtilityNetworkState) {
     this.clearGroup(this.utilityOverlayGroup);
-    if (net) this.lastUtilityNet = net;
+    if (net) {
+      this.syncUtilityVisuals(grid, net);
+    }
     if (this.utilityView === 'none') {
       this.utilityOverlayGroup.visible = false;
       return;
@@ -1150,6 +1156,32 @@ export class PrisonScene {
     }
 
     this.utilityOverlayGroup.visible = true;
+  }
+
+  public syncUtilityVisuals(grid: CellData[][][], net: UtilityNetworkState) {
+    this.lastUtilityNet = net;
+    this.gridRef = grid;
+    const floors = Math.min(NUM_FLOORS, this.tileMeshes.length);
+    for (let f = 0; f < floors; f++) {
+      for (let z = 0; z < this.gridH; z++) {
+        for (let x = 0; x < this.gridW; x++) {
+          if (!this.tileMeshes[f]?.[z]?.[x]) continue;
+          const cell = grid[f][z][x];
+          const hasReactive =
+            Boolean(cell.electrified) ||
+            cell.furniture !== 'none' ||
+            (cell.furnitureList && cell.furnitureList.length > 0);
+          if (!hasReactive) continue;
+          const nextBit =
+            (isTilePowered(net, f, x, z, this.gridW) ? 1 : 0) |
+            (isTileWatered(net, f, x, z, this.gridW) ? 2 : 0);
+          const prevBit = this.tileUtilState[f]?.[z]?.[x] ?? -1;
+          if (nextBit !== prevBit) {
+            this.rebuildTile(cell);
+          }
+        }
+      }
+    }
   }
 
   public setFollowEntity(id: string | null) {
@@ -1425,6 +1457,12 @@ export class PrisonScene {
           ]
         : [];
 
+    const powered = isTilePowered(this.lastUtilityNet, cell.floor, cell.x, cell.z, this.gridW);
+    const watered = isTileWatered(this.lastUtilityNet, cell.floor, cell.x, cell.z, this.gridW);
+    if (this.tileUtilState[cell.floor]?.[cell.z]) {
+      this.tileUtilState[cell.floor][cell.z][cell.x] = (powered ? 1 : 0) | (watered ? 2 : 0);
+    }
+
     grp.userData.tileCoord = { x: cell.x, z: cell.z };
     for (const item of itemsToRender) {
       const fMesh = createFurnitureMesh(item.type as FurnitureType, {
@@ -1441,6 +1479,8 @@ export class PrisonScene {
         lightIntensity: item.lightIntensity,
         lightStyle: item.lightStyle,
         isGhost: false,
+        isPowered: powered,
+        isWatered: watered,
       });
       fMesh.rotation.y = (item.rot * Math.PI) / 2;
       if (item.flip) fMesh.scale.x = -1;
@@ -2299,24 +2339,38 @@ export class PrisonScene {
     }
 
     if (cell.electrified) {
+      const elecOn =
+        isGhost ||
+        isTilePowered(this.lastUtilityNet, cell.floor, cell.x, cell.z, this.gridW);
       const elecY = cell.barbedWire ? wallH + 0.42 : wallH + 0.16;
-      const elecMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 1.3,
-        metalness: 0.5,
-        roughness: 0.2,
-        transparent: isGhost,
-        opacity: isGhost ? 0.55 : 0.95,
-      });
-      const insulatorMat = new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        emissive: 0xca8a04,
-        emissiveIntensity: 0.4,
-        roughness: 0.3,
-        transparent: isGhost,
-        opacity: isGhost ? 0.55 : 1,
-      });
+      const elecMat = elecOn
+        ? new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 1.3,
+            metalness: 0.5,
+            roughness: 0.2,
+            transparent: isGhost,
+            opacity: isGhost ? 0.55 : 0.95,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: 0x475569,
+            metalness: 0.45,
+            roughness: 0.6,
+          });
+      const insulatorMat = elecOn
+        ? new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.4,
+            roughness: 0.3,
+            transparent: isGhost,
+            opacity: isGhost ? 0.55 : 1,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: 0x713f12,
+            roughness: 0.7,
+          });
 
       // Glowing electrified lines
       for (const dy of [0, 0.12]) {
@@ -2484,7 +2538,9 @@ export class PrisonScene {
     baseTex.needsUpdate = true;
     const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.85 });
 
+    this.lastUtilityNet = computeUtilityNetworks(grid);
     this.tileMeshes = [];
+    this.tileUtilState = [];
     for (let f = 0; f < NUM_FLOORS; f++) {
       const grp = this.floorGroups[f];
       this.clearGroup(grp);
@@ -2514,10 +2570,13 @@ export class PrisonScene {
       }
 
       const rows: (THREE.Group | null)[][] = [];
+      const uRows: number[][] = [];
       for (let z = 0; z < this.gridH; z++) {
         rows.push(new Array(this.gridW).fill(null));
+        uRows.push(new Array(this.gridW).fill(-1));
       }
       this.tileMeshes.push(rows);
+      this.tileUtilState.push(uRows);
 
       for (let z = 0; z < this.gridH; z++) {
         for (let x = 0; x < this.gridW; x++) {

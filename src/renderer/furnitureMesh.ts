@@ -8,6 +8,8 @@ const matBlack = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.
 const matWood = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.72 });
 const matWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
 const matWater = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.15, metalness: 0.1 });
+const matDryBasin = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78, metalness: 0.25 });
+const matOff = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
 const matScreen = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1d4ed8, emissiveIntensity: 0.45 });
 const matGlass = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.38, roughness: 0.1 });
 const matLeather = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
@@ -51,6 +53,8 @@ export interface FurnitureMeshOpts {
   lightIntensity?: number;
   lightStyle?: LightStyle;
   isGhost?: boolean;
+  isPowered?: boolean;
+  isWatered?: boolean;
 }
 
 function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex: string): THREE.MeshStandardMaterial {
@@ -145,7 +149,8 @@ export function createFurnitureMesh(
       bowl.scale.set(0.95, 1, 1.15);
       g.add(bowl);
 
-      const basin = cyl(0.35, 0.26, 0.04, matWater, 0, 0.61, 0.2, 18);
+      const basinMat = opts?.isWatered === false ? matDryBasin : matWater;
+      const basin = cyl(0.35, 0.26, 0.04, basinMat, 0, 0.61, 0.2, 18);
       basin.scale.set(0.92, 1, 1.12);
       g.add(basin);
 
@@ -168,13 +173,14 @@ export function createFurnitureMesh(
 
     case 'sink': {
       const mode: SinkMount = opts?.sinkMount ?? 'freestanding';
+      const basinMat = opts?.isWatered === false ? matDryBasin : matWater;
       if (mode === 'toilet_combo') {
         // Prison Toilet + Integrated Sink Combo (~0.75m x 0.75m)
         g.add(cyl(0.32, 0.4, 0.4, matMetal, 0, 0.2, 0.22, 18));
         const bowl = cyl(0.45, 0.32, 0.22, matMetal, 0, 0.48, 0.26, 20);
         bowl.scale.set(0.95, 1, 1.12);
         g.add(bowl);
-        const basin = cyl(0.32, 0.24, 0.04, matWater, 0, 0.58, 0.26, 18);
+        const basin = cyl(0.32, 0.24, 0.04, basinMat, 0, 0.58, 0.26, 18);
         basin.scale.set(0.92, 1, 1.1);
         g.add(basin);
         const seat = new THREE.Mesh(
@@ -189,7 +195,7 @@ export function createFurnitureMesh(
         // Tall rear stainless unit with integrated sink basin + faucet + mirror
         g.add(box(0.95, 1.15, 0.55, matMetal, 0, 0.575, -0.38));
         g.add(box(0.88, 0.06, 0.48, matChrome, 0, 1.17, -0.36));
-        g.add(box(0.62, 0.06, 0.34, matWater, 0, 1.18, -0.34));
+        g.add(box(0.62, 0.06, 0.34, basinMat, 0, 1.18, -0.34));
         // Faucet & backsplash
         g.add(box(0.95, 0.55, 0.08, matMetal, 0, 1.44, -0.62));
         g.add(box(0.62, 0.38, 0.02, matChrome, 0, 1.46, -0.57));
@@ -201,7 +207,7 @@ export function createFurnitureMesh(
         // Freestanding Stainless Sink (~0.75m x 0.70m = 1.5 x 1.4 world units)
         g.add(box(1.38, 0.16, 1.1, matMetal, 0, 0.96, 0));
         g.add(box(1.44, 0.06, 1.16, matChrome, 0, 1.06, 0));
-        g.add(box(1.05, 0.06, 0.75, matWater, 0, 1.07, 0.06));
+        g.add(box(1.05, 0.06, 0.75, basinMat, 0, 1.07, 0.06));
         // Pedestal / legs
         g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, -0.42, 10));
         g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, -0.42, 10));
@@ -383,10 +389,14 @@ export function createFurnitureMesh(
       // Oven door & handle
       g.add(box(1.18, 0.54, 0.07, matDarkMetal, 0, 0.42, 0.72));
       g.add(cyl(0.03, 0.03, 0.98, matChrome, 0, 0.64, 0.79, 8));
+      const kitchenOn = opts?.isPowered !== false && opts?.isWatered !== false;
+      const burnerMat = kitchenOn
+        ? new THREE.MeshStandardMaterial({ color: 0x7c2d12, emissive: 0xea580c, emissiveIntensity: 0.45, roughness: 0.5 })
+        : matBlack;
       // 4 burners
       for (const bx of [-0.38, 0.38]) {
         for (const bz of [-0.28, 0.28]) {
-          g.add(cyl(0.2, 0.22, 0.05, matBlack, bx, 1.0, bz, 14));
+          g.add(cyl(0.2, 0.22, 0.05, burnerMat, bx, 1.0, bz, 14));
         }
       }
       break;
@@ -413,6 +423,16 @@ export function createFurnitureMesh(
       // Valve & floor drain
       g.add(cyl(0.08, 0.08, 0.06, matChrome, 0, 1.15, -0.45, 12));
       g.add(box(0.45, 0.02, 0.45, matDarkMetal, 0, 0.02, 0.1));
+      if (opts?.isWatered !== false) {
+        const sprayMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.1,
+          depthWrite: false,
+        });
+        g.add(cyl(0.12, 0.42, 1.9, sprayMat, 0, 1.04, 0.06, 12));
+      }
       break;
     }
 
@@ -440,7 +460,7 @@ export function createFurnitureMesh(
       g.add(box(1.52, 0.68, 0.92, matWood, 0, 0.34, 0));
       g.add(box(0.28, 0.2, 0.18, matBlack, 0, 0.76, -0.05));
       g.add(box(1.5, 0.88, 0.1, matBlack, 0, 1.28, -0.04));
-      g.add(box(1.38, 0.76, 0.03, matScreen, 0, 1.28, 0.01));
+      g.add(box(1.38, 0.76, 0.03, opts?.isPowered === false ? matOff : matScreen, 0, 1.28, 0.01));
       break;
     }
 
@@ -469,7 +489,9 @@ export function createFurnitureMesh(
       g.add(lens);
       const led = new THREE.Mesh(
         new THREE.SphereGeometry(0.03, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 })
+        opts?.isPowered === false
+          ? matOff
+          : new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 })
       );
       led.position.set(0.07, 2.57, 0.39);
       g.add(led);
@@ -483,7 +505,9 @@ export function createFurnitureMesh(
       g.add(box(1.4, 0.04, 0.56, matBlack, 0, 0.02, 0));
       const led = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.08, 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.8 })
+        opts?.isPowered === false
+          ? matOff
+          : new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.8 })
       );
       led.position.set(0, 2.3, 0);
       g.add(led);
@@ -602,15 +626,21 @@ export function createFurnitureMesh(
     }
 
     case 'light': {
+      const powered = opts?.isGhost || opts?.isPowered !== false;
       const lightColorHex = opts?.seatingColor ?? opts?.bedColor ?? '#fef08a';
       const intensity = Math.max(0.3, Math.min(3.0, opts?.lightIntensity ?? 1.2));
       const style: LightStyle = opts?.lightStyle ?? 'pendant';
-      const bulbMat = new THREE.MeshStandardMaterial({
-        color: lightColorHex,
-        emissive: lightColorHex,
-        emissiveIntensity: 1.45,
-        roughness: 0.2,
-      });
+      const bulbMat = powered
+        ? new THREE.MeshStandardMaterial({
+            color: lightColorHex,
+            emissive: lightColorHex,
+            emissiveIntensity: 1.45,
+            roughness: 0.2,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: 0x475569,
+            roughness: 0.55,
+          });
 
       let lightY = 2.38;
       let lightRange = 12;
@@ -636,9 +666,9 @@ export function createFurnitureMesh(
         g.add(cyl(0.22, 0.24, 0.06, matDarkMetal, 0, 0.03, 0, 14));
         g.add(cyl(0.03, 0.035, 1.58, matChrome, 0, 0.82, 0, 10));
         const shadeMat = new THREE.MeshStandardMaterial({
-          color: 0xf1f5f9,
+          color: powered ? 0xf1f5f9 : 0x94a3b8,
           emissive: lightColorHex,
-          emissiveIntensity: 0.35,
+          emissiveIntensity: powered ? 0.35 : 0,
           roughness: 0.75,
         });
         g.add(cyl(0.22, 0.26, 0.36, shadeMat, 0, 1.66, 0, 14));
@@ -667,7 +697,7 @@ export function createFurnitureMesh(
         g.add(bulb);
       }
 
-      if (!opts?.isGhost) {
+      if (powered && !opts?.isGhost) {
         const pt = new THREE.PointLight(lightColorHex, intensity * lightMult, lightRange, 1.6);
         pt.position.set(0, lightY, 0);
         g.add(pt);
@@ -677,16 +707,26 @@ export function createFurnitureMesh(
 
     case 'washing_machine': {
       // Industrial steel washer with front-load drum window & dial panel
+      const washerReady = opts?.isPowered !== false && opts?.isWatered !== false;
       g.add(box(1.15, 1.35, 1.05, matWhite, 0, 0.68, 0));
       g.add(box(1.18, 0.22, 0.12, matDarkMetal, 0, 1.24, 0.5));
       const drumRing = cyl(0.36, 0.36, 0.08, matChrome, 0, 0.62, 0.53, 16);
       drumRing.rotation.x = Math.PI / 2;
-      const drumGlass = cyl(0.28, 0.28, 0.1, matWater, 0, 0.62, 0.53, 16);
+      const drumGlass = cyl(0.28, 0.28, 0.1, washerReady ? matWater : matDryBasin, 0, 0.62, 0.53, 16);
       drumGlass.rotation.x = Math.PI / 2;
       g.add(drumRing, drumGlass);
       const knob = cyl(0.05, 0.05, 0.06, matChrome, 0.36, 1.24, 0.57, 10);
       knob.rotation.x = Math.PI / 2;
-      g.add(knob);
+      const statusLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.06, 0.04),
+        new THREE.MeshStandardMaterial({
+          color: washerReady ? 0x22c55e : 0xef4444,
+          emissive: washerReady ? 0x22c55e : 0x991b1b,
+          emissiveIntensity: washerReady ? 1.1 : 0.4,
+        })
+      );
+      statusLed.position.set(-0.36, 1.24, 0.57);
+      g.add(knob, statusLed);
       break;
     }
 
