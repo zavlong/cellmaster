@@ -439,9 +439,15 @@ export type FurnitureGroup =
   | 'kitchen'
   | 'rec'
   | 'office'
-  | 'work'
   | 'visitation'
-  | 'intake';
+  | 'intake'
+  | 'workshop'
+  | 'laundry'
+  | 'library'
+  | 'mines'
+  | 'farm'
+  | 'garden'
+  | 'classroom';
 
 export interface BuildToolSelection {
   category: ToolCategory;

@@ -1473,7 +1473,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         {/* Furniture Role Sub-Tabs */}
         {tool.category === 'furniture' && (
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 border-b border-slate-800">
+          <div className="flex flex-wrap items-center gap-1 pb-0.5 border-b border-slate-800">
             <span className="text-[10px] uppercase text-slate-400 font-bold mr-1 shrink-0">
               Room Role:
             </span>

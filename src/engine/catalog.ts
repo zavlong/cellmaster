@@ -117,7 +117,13 @@ export const FURNITURE_GROUPS: Array<{ id: FurnitureGroup; label: string }> = [
   { id: 'visitation', label: 'Visitation' },
   { id: 'intake', label: 'Intake' },
   { id: 'office', label: 'Office & Security' },
-  { id: 'work', label: 'Work Site' },
+  { id: 'workshop', label: 'Workshop' },
+  { id: 'laundry', label: 'Laundry' },
+  { id: 'library', label: 'Library' },
+  { id: 'mines', label: 'Mines' },
+  { id: 'farm', label: 'Farm' },
+  { id: 'garden', label: 'Garden' },
+  { id: 'classroom', label: 'Classroom' },
 ];
 
 export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
@@ -138,13 +144,19 @@ export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
     case 'intake':
       return 'intake';
     case 'workshop':
+      return 'workshop';
     case 'laundry':
-    case 'mines':
-    case 'farm':
-    case 'garden':
+      return 'laundry';
     case 'library':
+      return 'library';
+    case 'mines':
+      return 'mines';
+    case 'farm':
+      return 'farm';
+    case 'garden':
+      return 'garden';
     case 'classroom':
-      return 'work';
+      return 'classroom';
     default:
       return null;
   }
@@ -198,22 +210,22 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'bed', label: 'Prison Bed', cost: 150, description: 'Required in cells for Sleep need', category: 'furniture', groups: ['cell'] },
   { id: 'toilet', label: 'Steel Toilet', cost: 100, description: 'Satisfies Bladder need', category: 'furniture', groups: ['cell', 'bathroom'] },
   { id: 'sink', label: 'Prison Sink', cost: 110, description: 'Freestanding sink or Toilet-Sink Combo (Hygiene)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen'] },
-  { id: 'desk', label: 'Desk', cost: 130, description: 'Writing & study desk for cells or offices', category: 'furniture', groups: ['cell', 'office'] },
-  { id: 'simple_desk', label: 'Simple Desk', cost: 75, description: 'Clean small desk with nothing on it', category: 'furniture', groups: ['cell', 'office', 'rec', 'work'] },
-  { id: 'shelf', label: 'Shelf', cost: 55, description: 'Wall-mounted shelf (use ↑/↓ to adjust height)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen', 'rec', 'office', 'work'] },
-  { id: 'cabinet', label: 'Cabinet / Locker', cost: 95, description: 'Storage locker or filing cabinet', category: 'furniture', groups: ['cell', 'bathroom', 'office', 'work'] },
-  { id: 'stool', label: 'Stool', cost: 35, description: 'Compact steel or polymer stool', category: 'furniture', groups: ['cell', 'work', 'kitchen'] },
-  { id: 'chair', label: 'Chair', cost: 45, description: 'Single chair for cells, offices or common rooms', category: 'furniture', groups: ['cell', 'office', 'rec', 'kitchen'] },
-  { id: 'table', label: 'Dining Table', cost: 120, description: 'Canteen table for eating meals', category: 'furniture', groups: ['kitchen', 'rec', 'work'] },
-  { id: 'bench', label: 'Bench', cost: 60, description: 'Seating for canteen or yard', category: 'furniture', groups: ['kitchen', 'rec'] },
+  { id: 'desk', label: 'Desk', cost: 130, description: 'Writing & study desk for cells or offices', category: 'furniture', groups: ['cell', 'office', 'library', 'classroom'] },
+  { id: 'simple_desk', label: 'Simple Desk', cost: 75, description: 'Clean small desk with nothing on it', category: 'furniture', groups: ['cell', 'office', 'rec', 'classroom', 'library', 'workshop'] },
+  { id: 'shelf', label: 'Shelf', cost: 55, description: 'Wall-mounted shelf (use ↑/↓ to adjust height)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen', 'rec', 'office', 'workshop', 'laundry', 'library', 'farm'] },
+  { id: 'cabinet', label: 'Cabinet / Locker', cost: 95, description: 'Storage locker or filing cabinet', category: 'furniture', groups: ['cell', 'bathroom', 'office', 'workshop', 'laundry'] },
+  { id: 'stool', label: 'Stool', cost: 35, description: 'Compact steel or polymer stool', category: 'furniture', groups: ['cell', 'kitchen', 'workshop'] },
+  { id: 'chair', label: 'Chair', cost: 45, description: 'Single chair for cells, offices or common rooms', category: 'furniture', groups: ['cell', 'office', 'rec', 'kitchen', 'library', 'classroom'] },
+  { id: 'table', label: 'Dining Table', cost: 120, description: 'Canteen table for eating meals', category: 'furniture', groups: ['kitchen', 'rec', 'workshop', 'laundry'] },
+  { id: 'bench', label: 'Bench', cost: 60, description: 'Seating for canteen or yard', category: 'furniture', groups: ['kitchen', 'rec', 'farm', 'garden'] },
   { id: 'serving_table', label: 'Serving Table', cost: 250, description: 'Dispenses hot meals in the Canteen', category: 'furniture', groups: ['kitchen'] },
   { id: 'stove', label: 'Industrial Stove', cost: 350, description: 'Used by Cooks in the Kitchen', category: 'furniture', groups: ['kitchen'] },
   { id: 'fridge', label: 'Walk-in Fridge', cost: 300, description: 'Stores ingredients in the Kitchen', category: 'furniture', groups: ['kitchen'] },
   { id: 'showerhead', label: 'Showerhead', cost: 90, description: 'Restores Hygiene in Shower rooms', category: 'furniture', groups: ['bathroom'] },
   { id: 'weight_bench', label: 'Weight Bench', cost: 180, description: 'Builds fitness & Recreation in the Yard', category: 'furniture', groups: ['rec'] },
   { id: 'tv', label: 'Flatscreen TV', cost: 220, description: 'Entertainment for Common Rooms', category: 'furniture', groups: ['rec'] },
-  { id: 'bookshelf', label: 'Bookshelf', cost: 140, description: 'Quiet Recreation & literacy', category: 'furniture', groups: ['rec', 'office'] },
-  { id: 'workbench', label: 'Work Bench', cost: 240, description: 'Workshop station for prison labor', category: 'furniture', groups: ['work'] },
+  { id: 'bookshelf', label: 'Bookshelf', cost: 140, description: 'Quiet Recreation & literacy', category: 'furniture', groups: ['library', 'classroom', 'rec', 'office'] },
+  { id: 'workbench', label: 'Work Bench', cost: 240, description: 'Workshop station for prison labor', category: 'furniture', groups: ['workshop', 'mines'] },
   { id: 'cctv', label: 'CCTV Camera', cost: 200, description: 'Reduces contraband & misbehavior nearby', category: 'furniture', groups: ['office', 'intake', 'visitation'] },
   { id: 'metal_detector', label: 'Metal Detector', cost: 280, description: 'Walk-through scanner that flags contraband', category: 'furniture', groups: ['office', 'intake', 'visitation'] },
   { id: 'visitation_booth', label: 'Visitation Booth', cost: 160, description: 'Glass-partitioned booth with visitor phones', category: 'furniture', groups: ['visitation'] },
@@ -223,15 +235,15 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'scanner_station', label: 'Booking Station', cost: 210, description: 'Mugshot backdrop & fingerprint scanner', category: 'furniture', groups: ['intake'] },
   { id: 'uniform_rack', label: 'Uniform Rack', cost: 110, description: 'Rack of fresh prison uniforms for Intake', category: 'furniture', groups: ['intake', 'cell'] },
   { id: 'guard_tower', label: 'Guard Tower', cost: 650, description: 'Elevated 2-story security watchtower with spotlight', category: 'furniture', groups: ['office'] },
-  { id: 'light', label: 'Light', cost: 45, description: 'Customizable colored light fixture (illuminates nearby rooms)', category: 'furniture', groups: ['cell', 'rec', 'kitchen', 'bathroom', 'office', 'visitation', 'intake'] },
-  { id: 'washing_machine', label: 'Washing Machine', cost: 220, description: 'Industrial washer for Laundry rooms (uses power & water)', category: 'furniture', groups: ['work'] },
-  { id: 'ironing_board', label: 'Ironing Board', cost: 90, description: 'Presses washed inmate uniforms in Laundry', category: 'furniture', groups: ['work'] },
-  { id: 'workshop_press', label: 'Workshop Press', cost: 320, description: 'Heavy hydraulic press for high-value Workshop goods', category: 'furniture', groups: ['work'] },
-  { id: 'ore_cart', label: 'Ore Cart', cost: 260, description: 'Minecart & track for excavating ore in Mines', category: 'furniture', groups: ['work'] },
-  { id: 'crop_plot', label: 'Crop Plot', cost: 75, description: 'Tilled agricultural plot for Prison Farms', category: 'furniture', groups: ['work'] },
-  { id: 'planter_box', label: 'Planter Box', cost: 65, description: 'Decorative flower bed for therapeutic Gardens', category: 'furniture', groups: ['work', 'rec'] },
-  { id: 'reading_table', label: 'Reading Table', cost: 140, description: 'Library reading desk with lamps', category: 'furniture', groups: ['work', 'rec'] },
-  { id: 'chalkboard', label: 'Chalkboard', cost: 110, description: 'Classroom teaching board for reform sessions', category: 'furniture', groups: ['work', 'office'] },
+  { id: 'light', label: 'Light', cost: 45, description: 'Customizable colored light fixture (illuminates nearby rooms)', category: 'furniture', groups: ['cell', 'rec', 'kitchen', 'bathroom', 'office', 'visitation', 'intake', 'workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'classroom'] },
+  { id: 'washing_machine', label: 'Washing Machine', cost: 220, description: 'Industrial washer for Laundry rooms (uses power & water)', category: 'furniture', groups: ['laundry'] },
+  { id: 'ironing_board', label: 'Ironing Board', cost: 90, description: 'Presses washed inmate uniforms in Laundry', category: 'furniture', groups: ['laundry'] },
+  { id: 'workshop_press', label: 'Workshop Press', cost: 320, description: 'Heavy hydraulic press for high-value Workshop goods', category: 'furniture', groups: ['workshop'] },
+  { id: 'ore_cart', label: 'Ore Cart', cost: 260, description: 'Minecart & track for excavating ore in Mines', category: 'furniture', groups: ['mines'] },
+  { id: 'crop_plot', label: 'Crop Plot', cost: 75, description: 'Tilled agricultural plot for Prison Farms', category: 'furniture', groups: ['farm'] },
+  { id: 'planter_box', label: 'Planter Box', cost: 65, description: 'Decorative flower bed for therapeutic Gardens', category: 'furniture', groups: ['garden', 'rec'] },
+  { id: 'reading_table', label: 'Reading Table', cost: 140, description: 'Library reading desk with lamps', category: 'furniture', groups: ['library', 'rec'] },
+  { id: 'chalkboard', label: 'Chalkboard', cost: 110, description: 'Classroom teaching board for reform sessions', category: 'furniture', groups: ['classroom', 'office'] },
 ];
 
 export const UTILITY_TOOLS: ToolItemMeta[] = [
