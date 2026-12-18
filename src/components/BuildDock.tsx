@@ -19,6 +19,7 @@ import {
   LightStyle,
   PrisonStats,
   ToolCategory,
+  WallDragMode,
 } from '../types/prison';
 import {
   BED_BASES,
@@ -851,7 +852,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     })
                   }
                   title="Toggle automatic wall connection with adjacent walls"
-                  className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition ${
+                  className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
                     tool.wallAutoConnect
                       ? 'bg-emerald-600/80 border-emerald-400 text-white'
                       : 'bg-slate-800 border-slate-600 text-slate-400'
@@ -859,6 +860,33 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 >
                   Auto-Connect
                 </button>
+
+                <div className="h-4 w-px bg-slate-700" />
+
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] uppercase text-amber-300 font-bold mr-0.5">
+                    Drag:
+                  </span>
+                  {(
+                    [
+                      { id: 'room', label: 'Room', title: 'Drag a rectangular room perimeter' },
+                      { id: 'line', label: 'Line', title: 'Drag a straight or diagonal line' },
+                    ] as Array<{ id: WallDragMode; label: string; title: string }>
+                  ).map((dm) => (
+                    <button
+                      key={dm.id}
+                      onClick={() => onSelectTool({ ...tool, wallDragMode: dm.id })}
+                      title={dm.title}
+                      className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
+                        tool.wallDragMode === dm.id
+                          ? 'bg-amber-500 border-amber-300 text-slate-950 font-bold'
+                          : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {dm.label}
+                    </button>
+                  ))}
+                </div>
 
                 {editingCoord?.kind === 'structure' && (
                   <>

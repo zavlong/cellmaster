@@ -498,6 +498,8 @@ export type FurnitureGroup =
   | 'classroom'
   | 'medical';
 
+export type WallDragMode = 'room' | 'line';
+
 export interface BuildToolSelection {
   category: ToolCategory;
   id: string; // e.g. 'wall', 'bed', 'cell', 'guard', 'demolish', 'select'
@@ -512,6 +514,7 @@ export interface BuildToolSelection {
   barbedWire: boolean;
   electrified: boolean;
   wallAutoConnect: boolean;
+  wallDragMode: WallDragMode;
   wallRemovedArms?: { n?: boolean; s?: boolean; e?: boolean; w?: boolean };
   wallOffset: number;    // -0.5..0.5m
   windowWidth: number;   // 0.35..1.0

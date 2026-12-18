@@ -124,6 +124,7 @@ export function App() {
     barbedWire: false,
     electrified: false,
     wallAutoConnect: true,
+    wallDragMode: 'room',
     wallOffset: 0,
     windowWidth: 0.85,
     windowHeight: 1.65,

@@ -783,12 +783,20 @@ export class PrisonScene {
   private computeDragCoords(): Array<{ x: number; z: number }> {
     if (!this.dragStart || !this.dragEnd || !this.previewTool) return [];
 
-    // Diagonal / straight Bresenham line for cables and water pipes
+    // Diagonal / straight Bresenham line for cables, water pipes, and walls/windows in Line mode
+    const isLineWall =
+      this.previewTool.category === 'structure' &&
+      this.previewTool.wallDragMode === 'line' &&
+      (this.previewTool.id === 'wall' ||
+        this.previewTool.id === 'wall_inner' ||
+        this.previewTool.id === 'wall_outer' ||
+        this.previewTool.id === 'window');
     if (
-      this.previewTool.category === 'utilities' &&
-      (this.previewTool.id === 'power_cable' ||
-        this.previewTool.id === 'water_pipe' ||
-        this.previewTool.id === 'utility_remove')
+      isLineWall ||
+      (this.previewTool.category === 'utilities' &&
+        (this.previewTool.id === 'power_cable' ||
+          this.previewTool.id === 'water_pipe' ||
+          this.previewTool.id === 'utility_remove'))
     ) {
       const coords: Array<{ x: number; z: number }> = [];
       let cx = this.dragStart.x;
