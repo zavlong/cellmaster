@@ -268,6 +268,18 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
           <line x1="17" y1="13" x2="17" y2="18" stroke="#38bdf8" strokeWidth="1" />
         </svg>
       );
+    case 'drain':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,6 20,10.5 12,15 4,10.5" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="12,7.5 17.5,10.5 12,13.5 6.5,10.5" fill="#1e293b" stroke="#475569" strokeWidth="0.5" />
+          <line x1="8" y1="9.6" x2="13.6" y2="12.6" stroke="#cbd5e1" strokeWidth="0.9" />
+          <line x1="10" y1="8.6" x2="15.6" y2="11.6" stroke="#cbd5e1" strokeWidth="0.9" />
+          <line x1="12" y1="7.6" x2="17.2" y2="10.4" stroke="#cbd5e1" strokeWidth="0.9" />
+          <polygon points="4,10.5 12,15 12,17 4,12.5" fill="#64748b" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="20,10.5 12,15 12,17 20,12.5" fill="#475569" stroke="#0f172a" strokeWidth="0.8" />
+        </svg>
+      );
     case 'weight_bench':
       return (
         <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">

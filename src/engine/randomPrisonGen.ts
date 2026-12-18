@@ -363,6 +363,7 @@ export function populateRandomPrison(
         drawWallBox(grid, kx1, kitZ0, canX1, kitZ1, palette.innerWallMat, palette.innerWallColor);
         fillRectFloor(grid, kx1 + 1, kitZ0 + 1, canX1 - 1, kitZ1 - 1, 'floor_tile', 'shower');
         setDoor(grid, kx1 + 1, kitZ0, 'door_wooden', 0, palette.innerWallMat, palette.innerWallColor);
+        putFurniture(grid, kx1 + 1, kitZ0 + 1, 'drain', 0);
         for (let sx = kx1 + 1; sx <= canX1 - 1; sx += 2) {
           putFurniture(grid, sx, kitZ1 - 1, 'showerhead', Math.PI);
         }

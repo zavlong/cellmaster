@@ -431,9 +431,8 @@ export function createFurnitureMesh(
       const nozzle = cyl(0.05, 0.2, 0.12, matChrome, 0, 2.05, -0.04, 16);
       nozzle.rotation.x = 0.35;
       g.add(nozzle);
-      // Valve & floor drain
+      // Valve
       g.add(cyl(0.08, 0.08, 0.06, matChrome, 0, 1.15, -0.45, 12));
-      g.add(box(0.45, 0.02, 0.45, matDarkMetal, 0, 0.02, 0.1));
       if (opts?.isWatered !== false) {
         const sprayMat = new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
@@ -443,6 +442,38 @@ export function createFurnitureMesh(
           depthWrite: false,
         });
         g.add(cyl(0.12, 0.42, 1.9, sprayMat, 0, 1.04, 0.06, 12));
+      }
+      break;
+    }
+
+    case 'drain': {
+      const grateMat = opts?.bedColor
+        ? makeSeatingSurfaceMat(opts.bedMaterial ?? 'metal', opts.bedColor)
+        : opts?.bedMaterial === 'wood' || opts?.bedMaterial === 'plastic'
+        ? makeSeatingSurfaceMat(opts.bedMaterial)
+        : matChrome;
+
+      // Dark sunken sump well
+      g.add(box(0.84, 0.014, 0.84, matBlack, 0, 0.012, 0));
+
+      // Outer 0.90 x 0.90 steel rim frame
+      g.add(box(0.90, 0.028, 0.06, grateMat, 0, 0.021, -0.42));
+      g.add(box(0.90, 0.028, 0.06, grateMat, 0, 0.021, 0.42));
+      g.add(box(0.06, 0.028, 0.78, grateMat, -0.42, 0.021, 0));
+      g.add(box(0.06, 0.028, 0.78, grateMat, 0.42, 0.021, 0));
+
+      // 6 parallel slotted grate bars & perpendicular center cross spine
+      for (let i = 0; i < 6; i++) {
+        const zPos = -0.32 + i * (0.64 / 5);
+        g.add(box(0.78, 0.024, 0.052, grateMat, 0, 0.022, zPos));
+      }
+      g.add(box(0.045, 0.022, 0.78, grateMat, 0, 0.021, 0));
+
+      // 4 corner anchor screws
+      for (const sx of [-0.415, 0.415]) {
+        for (const sz of [-0.415, 0.415]) {
+          g.add(cyl(0.018, 0.018, 0.01, matDarkMetal, sx, 0.036, sz, 8));
+        }
       }
       break;
     }

@@ -234,6 +234,7 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'stove', label: 'Industrial Stove', cost: 350, description: 'Used by Cooks in the Kitchen', category: 'furniture', groups: ['kitchen'] },
   { id: 'fridge', label: 'Walk-in Fridge', cost: 300, description: 'Stores ingredients in the Kitchen', category: 'furniture', groups: ['kitchen'] },
   { id: 'showerhead', label: 'Showerhead', cost: 90, description: 'Restores Hygiene in Shower rooms', category: 'furniture', groups: ['bathroom'] },
+  { id: 'drain', label: 'Shower Drain', cost: 25, description: 'Floor grate drain for showers, cells, and doorways to channel runoff water', category: 'furniture', groups: ['bathroom', 'cell', 'laundry', 'kitchen'] },
   { id: 'weight_bench', label: 'Weight Bench', cost: 180, description: 'Builds fitness & Recreation in the Yard', category: 'furniture', groups: ['rec'] },
   { id: 'tv', label: 'Flatscreen TV', cost: 220, description: 'Entertainment for Common Rooms', category: 'furniture', groups: ['rec'] },
   { id: 'bookshelf', label: 'Bookshelf', cost: 140, description: 'Quiet Recreation & literacy', category: 'furniture', groups: ['library', 'classroom', 'rec', 'office'] },

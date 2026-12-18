@@ -141,6 +141,7 @@ export type FurnitureType =
   | 'stove'
   | 'fridge'
   | 'showerhead'
+  | 'drain'
   | 'weight_bench'
   | 'tv'
   | 'bookshelf'
