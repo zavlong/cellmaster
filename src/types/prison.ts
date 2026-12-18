@@ -53,6 +53,8 @@ export type LightStyle = 'pendant' | 'floodlight' | 'standing_lamp' | 'fluoro';
 export type FloorTileType =
   | 'empty'
   | 'grass'
+  | 'dirt'
+  | 'stone'
   | 'concrete'
   | 'floor_tile'
   | 'floor_wood'
@@ -61,6 +63,8 @@ export type FloorTileType =
 export type TileType =
   | 'empty'
   | 'grass'
+  | 'dirt'
+  | 'stone'
   | 'concrete'
   | 'floor_tile'
   | 'floor_wood'
@@ -132,6 +136,9 @@ export type FurnitureType =
   | 'planter_box'
   | 'reading_table'
   | 'chalkboard'
+  | 'quarry_pit'
+  | 'supply_box'
+  | 'tree_plot'
   | 'power_generator'
   | 'water_pump';
 

@@ -509,6 +509,47 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
           <line x1="17" y1="6.5" x2="7" y2="17.5" stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
+    case 'quarry_pit':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="10,7 16,9 19.5,13 12.5,16 5.5,13.5 4.5,10" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="9.5,7.2 14.5,8.8 12,11.5 7,10" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.7" />
+          <polygon points="4.5,10 12.5,16 12,21 4,17" fill="#64748b" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="19.5,13 12.5,16 12,21 20,17" fill="#475569" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="13.5,16.5 17.5,14.5 18.4,15.8 14.4,17.8" fill="#f59e0b" stroke="#78350f" strokeWidth="0.6" />
+          <circle cx="15.8" cy="16.1" r="0.9" fill="#fde047" />
+          <line x1="11.5" y1="12" x2="17.5" y2="5" stroke="#783f1d" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M13.5,4.2 Q17.3,4.5 20,8.3 L18.5,8.8 Q16.4,5.9 13.5,5.5 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.8" />
+        </svg>
+      );
+    case 'supply_box':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,9.5 20.5,13.8 12,18 3.5,13.8" fill="#a1623b" stroke="#1e293b" strokeWidth="0.9" />
+          <polygon points="3.5,13.8 12,18 12,22.2 3.5,18" fill="#783f1d" stroke="#1e293b" strokeWidth="0.9" />
+          <polygon points="20.5,13.8 12,18 12,22.2 20.5,18" fill="#5c3822" stroke="#1e293b" strokeWidth="0.9" />
+          <line x1="3.5" y1="16" x2="12" y2="20.2" stroke="#1e293b" strokeWidth="0.9" />
+          <line x1="20.5" y1="16" x2="12" y2="20.2" stroke="#1e293b" strokeWidth="0.9" />
+          <polygon points="12,3 17.5,5.8 12,8.6 6.5,5.8" fill="#c27a4e" stroke="#1e293b" strokeWidth="0.9" />
+          <polygon points="6.5,5.8 12,8.6 12,14 6.5,11.2" fill="#9a6845" stroke="#1e293b" strokeWidth="0.9" />
+          <polygon points="17.5,5.8 12,8.6 12,14 17.5,11.2" fill="#783f1d" stroke="#1e293b" strokeWidth="0.9" />
+          <line x1="7" y1="6.3" x2="11.5" y2="13.5" stroke="#334155" strokeWidth="0.9" />
+          <line x1="17" y1="6.3" x2="12.5" y2="13.5" stroke="#334155" strokeWidth="0.9" />
+        </svg>
+      );
+    case 'tree_plot':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,13 20.5,17 12,21 3.5,17" fill="#783f1d" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="3.5,17 12,21 12,22.8 3.5,18.8" fill="#5c3822" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="20.5,17 12,21 12,22.8 20.5,18.8" fill="#451a03" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="10.7,17.2 13.3,17.2 12.8,11 11.2,11" fill="#9a6845" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="12" cy="11" rx="6.2" ry="3.2" fill="#15803d" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="12" cy="8.2" rx="5" ry="2.8" fill="#16a34a" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="12" cy="5.5" rx="3.4" ry="2.2" fill="#22c55e" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="11.2" cy="5" rx="1.6" ry="1" fill="#4ade80" />
+        </svg>
+      );
 
     // Staff
     case 'guard':

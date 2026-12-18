@@ -20,6 +20,8 @@ function finalizeTexture(canvas: HTMLCanvasElement, repeat = 1): THREE.CanvasTex
 
 export interface PrisonTextures {
   grass: THREE.CanvasTexture;
+  dirt: THREE.CanvasTexture;
+  stone: THREE.CanvasTexture;
   concrete: THREE.CanvasTexture;
   tile: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
@@ -40,6 +42,36 @@ export function createPrisonTextures(): PrisonTextures {
     gx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
   }
   const grass = finalizeTexture(gc);
+
+  // Bare Dirt
+  const [dc, dx] = makeCanvas(128);
+  dx.fillStyle = '#6b4c35';
+  dx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 650; i++) {
+    dx.fillStyle = i % 3 === 0 ? '#7c593e' : i % 3 === 1 ? '#5b3f2b' : '#4a3322';
+    dx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  const dirt = finalizeTexture(dc);
+
+  // Bare Stone / Bedrock
+  const [stc, stx] = makeCanvas(128);
+  stx.fillStyle = '#78716c';
+  stx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 600; i++) {
+    stx.fillStyle = i % 3 === 0 ? '#8a827c' : i % 3 === 1 ? '#645e59' : '#524d49';
+    stx.fillRect(Math.random() * 128, Math.random() * 128, 3, 2);
+  }
+  stx.strokeStyle = 'rgba(0,0,0,0.16)';
+  stx.lineWidth = 1.5;
+  stx.beginPath();
+  stx.moveTo(10, 24);
+  stx.lineTo(54, 48);
+  stx.lineTo(96, 36);
+  stx.moveTo(24, 92);
+  stx.lineTo(74, 78);
+  stx.lineTo(118, 102);
+  stx.stroke();
+  const stone = finalizeTexture(stc);
 
   // Concrete
   const [cc, cx] = makeCanvas(128);
@@ -156,5 +188,5 @@ export function createPrisonTextures(): PrisonTextures {
   cwx.fillRect(0, 63, 128, 2);
   const concreteWall = finalizeTexture(cwc);
 
-  return { grass, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
+  return { grass, dirt, stone, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
 }

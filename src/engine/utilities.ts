@@ -19,6 +19,7 @@ export const WATER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   showerhead: 3,
   washing_machine: 4,
   crop_plot: 2,
+  tree_plot: 1,
   planter_box: 1,
 };
 

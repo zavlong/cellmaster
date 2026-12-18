@@ -6,6 +6,7 @@ import {
   CellData,
   DoorAction,
   DoorMaterial,
+  FloorTileType,
   FurnitureGroup,
   FurnitureType,
   RegimeActivity,
@@ -163,7 +164,7 @@ export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
 }
 
 export const FLOOR_MATERIALS: Array<{
-  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard';
+  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard' | 'grass' | 'dirt' | 'stone';
   label: string;
   cost: number;
   defaultColor: string;
@@ -172,10 +173,13 @@ export const FLOOR_MATERIALS: Array<{
   { id: 'floor_tile', label: 'Tile', cost: 30, defaultColor: '#cbd5e1' },
   { id: 'floor_wood', label: 'Wood', cost: 35, defaultColor: '#8b5a3c' },
   { id: 'floor_yard', label: 'Yard Tarmac', cost: 15, defaultColor: '#525866' },
+  { id: 'grass', label: 'Grass', cost: 10, defaultColor: '#3f6237' },
+  { id: 'dirt', label: 'Dirt', cost: 10, defaultColor: '#6b4c35' },
+  { id: 'stone', label: 'Bare Stone', cost: 15, defaultColor: '#78716c' },
 ];
 
 export const STRUCTURE_TOOLS: ToolItemMeta[] = [
-  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard tarmac) & color', category: 'structure' },
+  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard, or bare grass/dirt/stone)', category: 'structure' },
   { id: 'wall_inner', label: 'Inner / Building Wall', cost: 50, description: 'Enclosed building wall — automatically forms indoor rooms & ceilings', category: 'structure' },
   { id: 'wall_outer', label: 'Outer Wall / Fence', cost: 40, description: 'Ground-floor perimeter wall or fence (custom height & width, barbed wire & electric upgrades; no ceiling)', category: 'structure' },
   { id: 'window', label: 'Window', cost: 65, description: 'Wall with recessed glass pane (drag to span multiple blocks)', category: 'structure' },
@@ -240,7 +244,10 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'ironing_board', label: 'Ironing Board', cost: 90, description: 'Presses washed inmate uniforms in Laundry', category: 'furniture', groups: ['laundry'] },
   { id: 'workshop_press', label: 'Workshop Press', cost: 320, description: 'Heavy hydraulic press for high-value Workshop goods', category: 'furniture', groups: ['workshop'] },
   { id: 'ore_cart', label: 'Ore Cart', cost: 260, description: 'Minecart & track for excavating ore in Mines', category: 'furniture', groups: ['mines'] },
-  { id: 'crop_plot', label: 'Crop Plot', cost: 75, description: 'Tilled agricultural plot for Prison Farms', category: 'furniture', groups: ['farm'] },
+  { id: 'quarry_pit', label: 'Quarry Rock', cost: 180, description: 'Excavation rock face for Mines ($24/hr · requires bare Stone/Dirt/Grass)', category: 'furniture', groups: ['mines'] },
+  { id: 'supply_box', label: 'Supply Box', cost: 60, description: 'Stenciled wooden crate for workplace materials & tools', category: 'furniture', groups: ['mines', 'workshop', 'farm', 'garden', 'laundry', 'kitchen'] },
+  { id: 'crop_plot', label: 'Crop Plot', cost: 75, description: 'Tilled agricultural plot for Prison Farms (requires bare Grass/Dirt/Stone)', category: 'furniture', groups: ['farm'] },
+  { id: 'tree_plot', label: 'Tree Plot', cost: 110, description: 'Timber & orchard tree plot ($16/hr · requires bare Grass/Dirt/Stone)', category: 'furniture', groups: ['farm', 'garden'] },
   { id: 'planter_box', label: 'Planter Box', cost: 65, description: 'Decorative flower bed for therapeutic Gardens', category: 'furniture', groups: ['garden', 'rec'] },
   { id: 'reading_table', label: 'Reading Table', cost: 140, description: 'Library reading desk with lamps', category: 'furniture', groups: ['library', 'rec'] },
   { id: 'chalkboard', label: 'Chalkboard', cost: 110, description: 'Classroom teaching board for reform sessions', category: 'furniture', groups: ['classroom', 'office'] },
@@ -304,6 +311,14 @@ export function isDoorTile(t: TileType): boolean {
 
 export function isWalkableTile(t: TileType): boolean {
   return t !== 'empty' && !isWallTile(t);
+}
+
+export function isBareGroundTile(floorTile: FloorTileType): boolean {
+  return floorTile === 'stone' || floorTile === 'grass' || floorTile === 'dirt';
+}
+
+export function requiresBareGround(f: FurnitureType): boolean {
+  return f === 'quarry_pit' || f === 'crop_plot' || f === 'tree_plot';
 }
 
 export function isFurnitureBlocking(f: FurnitureType): boolean {

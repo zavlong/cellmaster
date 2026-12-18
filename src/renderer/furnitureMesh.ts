@@ -839,6 +839,66 @@ export function createFurnitureMesh(
       break;
     }
 
+    case 'quarry_pit': {
+      // Jagged natural rock outcrop with mineral veins & leaning pickaxe
+      const rockDark = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
+      const rockMid = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.88 });
+      const veinMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5, metalness: 0.45 });
+      g.add(box(1.65, 0.22, 1.55, rockDark, 0, 0.11, 0));
+      g.add(box(1.18, 0.65, 1.08, rockMid, -0.18, 0.44, -0.15));
+      g.add(box(0.82, 0.95, 0.78, rockDark, 0.26, 0.62, -0.22));
+      g.add(box(0.6, 0.48, 0.62, rockMid, -0.42, 0.4, 0.34));
+      g.add(box(0.24, 0.18, 0.14, veinMat, 0.22, 0.68, 0.18));
+      g.add(box(0.2, 0.16, 0.14, veinMat, -0.22, 0.54, 0.4));
+      // Leaning pickaxe
+      const handle = cyl(0.035, 0.035, 0.95, matWood, 0.54, 0.52, 0.42, 8);
+      handle.rotation.z = 0.42;
+      handle.rotation.x = -0.25;
+      const head = box(0.46, 0.07, 0.08, matMetal, 0.36, 0.88, 0.31);
+      head.rotation.z = 0.42;
+      g.add(handle, head);
+      break;
+    }
+
+    case 'supply_box': {
+      // Stacked wooden supply crates with dark steel corner trim
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0xa1623b, roughness: 0.78 });
+      const crateLight = new THREE.MeshStandardMaterial({ color: 0xb87a4e, roughness: 0.75 });
+      // Bottom larger crate
+      g.add(box(1.05, 0.72, 1.02, crateMat, -0.18, 0.36, 0.06));
+      g.add(box(1.1, 0.09, 1.06, matDarkMetal, -0.18, 0.68, 0.06));
+      g.add(box(1.1, 0.09, 1.06, matDarkMetal, -0.18, 0.06, 0.06));
+      // Side smaller crate
+      g.add(box(0.58, 0.52, 0.58, crateLight, 0.48, 0.26, -0.24));
+      // Top crate stacked on first
+      const topCrate = box(0.62, 0.48, 0.62, crateLight, -0.14, 0.96, 0.04);
+      topCrate.rotation.y = 0.25;
+      g.add(topCrate);
+      break;
+    }
+
+    case 'tree_plot': {
+      // Bare soil border + wooden trunk + layered green foliage canopy
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x452719, roughness: 0.95 });
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
+      const leafDark = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+      const leafBright = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 });
+      g.add(box(1.68, 0.14, 1.68, matWood, 0, 0.07, 0));
+      g.add(box(1.48, 0.16, 1.48, soilMat, 0, 0.08, 0));
+      g.add(cyl(0.14, 0.22, 1.35, barkMat, 0, 0.75, 0, 10));
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 1), leafDark);
+      c1.position.set(0, 1.68, 0);
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 1), leafBright);
+      c2.position.set(0.24, 2.08, 0.16);
+      c2.castShadow = true;
+      const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), leafBright);
+      c3.position.set(-0.26, 1.94, -0.18);
+      c3.castShadow = true;
+      g.add(c1, c2, c3);
+      break;
+    }
+
     default:
       break;
   }

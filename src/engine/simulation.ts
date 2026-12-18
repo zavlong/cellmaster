@@ -14,7 +14,7 @@ import {
   ZoneType,
 } from '../types/prison';
 import { findPath } from './pathfinding';
-import { isWalkableTile } from './catalog';
+import { isBareGroundTile, isWalkableTile, requiresBareGround } from './catalog';
 import { computeUtilityNetworks } from './utilities';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -63,6 +63,19 @@ export function pushNotification(
   if (ctx.notifications.length > 35) {
     ctx.notifications.length = 35;
   }
+}
+
+function isCellWorkFunctional(cell: CellData): boolean {
+  if (cell.furnitureList && cell.furnitureList.length > 0) {
+    for (const item of cell.furnitureList) {
+      if (requiresBareGround(item.type)) {
+        return cell.floor === 0 && isBareGroundTile(cell.floorTile);
+      }
+    }
+  } else if (requiresBareGround(cell.furniture)) {
+    return cell.floor === 0 && isBareGroundTile(cell.floorTile);
+  }
+  return true;
 }
 
 export function findNearestTargets(
@@ -418,14 +431,16 @@ function assignInmateGoal(
   }
 
   if (effectiveRegime === 'WORK') {
-    const workSpots = findNearestTargets(ctx.grid, here, {
+    const rawSpots = findNearestTargets(ctx.grid, here, {
       furniture: [
         'workshop_press',
         'workbench',
         'washing_machine',
         'ironing_board',
         'ore_cart',
+        'quarry_pit',
         'crop_plot',
+        'tree_plot',
         'planter_box',
         'reading_table',
         'stove',
@@ -433,10 +448,13 @@ function assignInmateGoal(
       ],
       zone: ['workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'kitchen'],
     });
+    const workSpots = rawSpots.filter((s) => isCellWorkFunctional(ctx.grid[s.floor][s.z][s.x]));
     if (workSpots.length > 0) {
       const pick = workSpots[Math.floor(Math.random() * workSpots.length)];
       const destCell = ctx.grid[pick.floor][pick.z][pick.x];
       const workThoughtFor = (c: CellData): string => {
+        if (c.furniture === 'quarry_pit') return 'Quarrying stone & ore';
+        if (c.furniture === 'tree_plot') return 'Harvesting orchard/timber trees';
         if (c.zone === 'mines' || c.furniture === 'ore_cart') return 'Excavating ore in Mines';
         if (c.zone === 'workshop' || c.furniture === 'workshop_press' || c.furniture === 'workbench') {
           return 'Operating Workshop equipment';
@@ -620,19 +638,28 @@ export function stepSimulation(
       inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.6, 0, 100);
       inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.7, 0, 100);
     } else if (inm.status === 'working') {
-      let hourlyPay = 12;
-      if (standingCell.zone === 'mines' || standingCell.furniture === 'ore_cart') hourlyPay = 22;
-      else if (standingCell.zone === 'workshop' || standingCell.furniture === 'workshop_press') hourlyPay = 18;
-      else if (standingCell.zone === 'farm' || standingCell.furniture === 'crop_plot') hourlyPay = 15;
-      else if (standingCell.zone === 'garden' || standingCell.furniture === 'planter_box') {
-        hourlyPay = 10;
-        inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.9, 0, 100);
-        inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.7, 0, 100);
-      } else if (standingCell.zone === 'library' || standingCell.furniture === 'reading_table') {
-        hourlyPay = 10;
-        inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.1, 0, 100);
+      if (!isCellWorkFunctional(standingCell)) {
+        inm.thought = 'Plot needs bare ground (Stone/Dirt/Grass)!';
+      } else {
+        let hourlyPay = 12;
+        if (standingCell.furniture === 'quarry_pit') hourlyPay = 24;
+        else if (standingCell.furniture === 'tree_plot') {
+          hourlyPay = 16;
+          inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.45, 0, 100);
+          inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.45, 0, 100);
+        } else if (standingCell.zone === 'mines' || standingCell.furniture === 'ore_cart') hourlyPay = 22;
+        else if (standingCell.zone === 'workshop' || standingCell.furniture === 'workshop_press') hourlyPay = 18;
+        else if (standingCell.zone === 'farm' || standingCell.furniture === 'crop_plot') hourlyPay = 15;
+        else if (standingCell.zone === 'garden' || standingCell.furniture === 'planter_box') {
+          hourlyPay = 10;
+          inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.9, 0, 100);
+          inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.7, 0, 100);
+        } else if (standingCell.zone === 'library' || standingCell.furniture === 'reading_table') {
+          hourlyPay = 10;
+          inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.1, 0, 100);
+        }
+        ctx.budget += (hourlyPay / 60) * dtGameMin;
       }
-      ctx.budget += (hourlyPay / 60) * dtGameMin;
     } else if (inm.status === 'studying') {
       inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.85, 0, 100);
       inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.6, 0, 100);

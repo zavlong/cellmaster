@@ -134,6 +134,8 @@ export class PrisonScene {
   private planeHit = new THREE.Vector3();
 
   private matGrass: THREE.MeshStandardMaterial;
+  private matDirt: THREE.MeshStandardMaterial;
+  private matStone: THREE.MeshStandardMaterial;
   private matConcrete: THREE.MeshStandardMaterial;
   private matTile: THREE.MeshStandardMaterial;
   private matWood: THREE.MeshStandardMaterial;
@@ -183,6 +185,8 @@ export class PrisonScene {
 
     this.textures = createPrisonTextures();
     this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.95 });
+    this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, roughness: 0.95 });
+    this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9 });
     this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, roughness: 0.85 });
     this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, roughness: 0.65 });
     this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, roughness: 0.75 });
@@ -194,6 +198,8 @@ export class PrisonScene {
     this.matStairs = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 });
     for (const m of [
       this.matGrass,
+      this.matDirt,
+      this.matStone,
       this.matConcrete,
       this.matTile,
       this.matWood,
@@ -1463,6 +1469,12 @@ export class PrisonScene {
     switch (tile) {
       case 'grass':
         base = this.matGrass;
+        break;
+      case 'dirt':
+        base = this.matDirt;
+        break;
+      case 'stone':
+        base = this.matStone;
         break;
       case 'concrete':
       case 'wall_brick':

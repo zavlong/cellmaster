@@ -16,8 +16,10 @@ import {
   findNearestWallRotation,
   FLOOR_MATERIALS,
   FURNITURE_TOOLS,
+  isBareGroundTile,
   isDoorTile,
   isWallTile,
+  requiresBareGround,
   STAFF_TOOLS,
   STRUCTURE_TOOLS,
   UTILITY_TOOLS,
@@ -315,6 +317,8 @@ export function App() {
         floor_wood: '#8b5a3c',
         floor_yard: '#525866',
         grass: '#3f6237',
+        dirt: '#6b4c35',
+        stone: '#78716c',
         stairs_up: '#f59e0b',
         stairs_down: '#f59e0b',
       };
@@ -531,7 +535,7 @@ export function App() {
           activeTool.floorColor.toLowerCase() === '#ffffff'
             ? undefined
             : activeTool.floorColor;
-        if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'empty') {
+        if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
           cell.tile = chosenFloor as TileType;
         }
       } else if (
@@ -687,6 +691,14 @@ export function App() {
       cell.furnitureSinkMount = newItem.sinkMount;
       cell.cabinetLockers = newItem.cabinetLockers;
       cell.cabinetScale = newItem.cabinetScale;
+
+      if (requiresBareGround(newItem.type) && (floor !== 0 || !isBareGroundTile(cell.floorTile))) {
+        pushNotification(
+          ctx,
+          `${meta?.label ?? newItem.type} placed on paved floor — only functions on bare ground (Stone, Grass, or Dirt on Floor 1).`,
+          'warning'
+        );
+      }
 
       sc.rebuildTile(cell);
       setHudTick((t) => t + 1);
@@ -964,12 +976,11 @@ export function App() {
               : (activeTool.id as FloorTileType);
           cell.floorTile = chosenFloor;
           cell.autoFloor = false;
-        cell.autoFloor = false;
           cell.floorColor =
             activeTool.floorColor.toLowerCase() === '#ffffff'
               ? undefined
               : activeTool.floorColor;
-          if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'empty') {
+          if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
             cell.tile = chosenFloor as TileType;
           }
         } else if (
