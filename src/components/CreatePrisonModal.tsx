@@ -75,7 +75,7 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xs bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec] prison-heading font-bold text-base tracking-wider shadow border border-[#142742] transition cursor-pointer"
             >
               <Building2 className="w-4 h-4" />
-              <span>File New Facility Charter</span>
+              <span>Create Facility</span>
             </button>
 
             <button
@@ -288,7 +288,7 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
               onClick={() => handleLaunch(false)}
               className="px-5 py-2 rounded-xs bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec] prison-heading font-bold text-sm tracking-wider shadow border border-[#142742] transition cursor-pointer"
             >
-              Approve Charter ({lotSize}×{lotSize})
+              Create Facility ({lotSize}×{lotSize})
             </button>
           </div>
         </div>
