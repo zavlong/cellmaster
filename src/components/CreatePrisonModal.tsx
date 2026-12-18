@@ -49,45 +49,48 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090a0c]/90 prison-bars-bg backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#14110d]/75 backdrop-blur-xs p-4">
       {step === 'menu' ? (
-        <div className="w-full max-w-md prison-panel rounded-sm overflow-hidden shadow-2xl text-center">
-          <div className="prison-hazard-bar" />
-          <div className="p-7 space-y-6 prison-bars-bg">
+        <div className="w-full max-w-md prison-panel rounded-none overflow-hidden shadow-2xl text-center">
+          <div className="px-5 py-2.5 bg-[#ebe2ce] paper-rule-header flex items-center justify-between text-[10px] prison-mono text-[#4c4335] font-bold">
+            <span>FORM DOC-01 · REV. IV</span>
+            <span className="paper-stamp px-1.5 py-0.5 text-[#8c1d18]">OFFICIAL CHARTER</span>
+          </div>
+          <div className="p-7 space-y-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-amber-500/15 border border-amber-500/50 text-amber-300 prison-mono text-[10px] font-bold tracking-widest uppercase">
-              DEPT. OF CORRECTIONS · ARCHITECT CONSOLE
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-none bg-[#ebe2ce] border border-[#9a8b6f] text-[#4c4335] prison-mono text-[10px] font-bold tracking-widest uppercase">
+              DEPT. OF CORRECTIONS · BUREAUCRACY &amp; DESIGN
             </div>
-            <h1 className="prison-heading text-5xl font-extrabold tracking-widest text-slate-100">
+            <h1 className="prison-heading text-5xl font-bold tracking-wider text-[#14110d]">
               CELLMASTER
             </h1>
-            <p className="text-xs text-slate-400">
-              Construct cellblocks, enforce security regimes, and oversee facility operations.
+            <p className="text-xs text-[#4c4335]">
+              Draft facility blueprints, codify correctional statutes, and oversee institutional records.
             </p>
           </div>
 
           <div className="space-y-2.5 pt-2">
             <button
               onClick={() => setStep('setup')}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-sm bg-amber-500 hover:bg-amber-400 text-slate-950 prison-heading font-extrabold text-base tracking-wider shadow-lg border border-amber-300 transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xs bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec] prison-heading font-bold text-base tracking-wider shadow border border-[#142742] transition cursor-pointer"
             >
               <Building2 className="w-4 h-4" />
-              <span>Create Prison</span>
+              <span>File New Facility Charter</span>
             </button>
 
             <button
               onClick={() => handleLaunch(true)}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-amber-200 prison-heading font-bold text-base tracking-wider shadow-lg transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xs bg-[#ebe2ce] hover:bg-[#e1d4b9] border border-[#3c3429] text-[#14110d] prison-heading font-bold text-base tracking-wider shadow-xs transition cursor-pointer"
             >
-              <Shuffle className="w-4 h-4 text-amber-400" />
+              <Shuffle className="w-4 h-4 text-[#92400e]" />
               <span>Generate Random Prison</span>
             </button>
 
             <button
               onClick={() => importInputRef.current?.click()}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm bg-slate-900 hover:bg-slate-800 border border-slate-600 text-slate-100 prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xs bg-[#faf5e9] hover:bg-[#ebe2ce] border border-[#9a8b6f] text-[#1c1813] prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-amber-400" />
+              <Upload className="w-4 h-4 text-[#1e3a8a]" />
               <span>Import .cellmaster File</span>
             </button>
             <input
@@ -107,22 +110,21 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
             {hasActivePrison && onResume && (
               <button
                 onClick={onResume}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-600/60 text-emerald-200 prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xs bg-[#166534] hover:bg-[#14532d] border border-[#0f4524] text-[#faf6ec] prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 text-emerald-400" />
+                <Play className="w-3.5 h-3.5" />
                 <span>Resume Current Facility</span>
               </button>
             )}
           </div>
           </div>
-          <div className="prison-hazard-bar" />
         </div>
       ) : (
-        <div className="w-full max-w-xl prison-panel rounded-sm shadow-2xl overflow-hidden text-xs">
-          <div className="prison-hazard-bar" />
-          <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 prison-bars-bg">
+        <div className="w-full max-w-xl prison-panel rounded-none shadow-2xl overflow-hidden text-xs">
+          <div className="flex items-center justify-between px-5 py-3.5 bg-[#ebe2ce] paper-rule-header">
             <div>
-              <h2 className="prison-heading text-xl font-extrabold text-slate-100">
+              <div className="prison-mono text-[10px] font-bold text-[#4c4335]">FORM DOC-02 · SITE APPLICATION</div>
+              <h2 className="prison-heading text-xl font-bold text-[#14110d]">
                 Create New Prison
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -274,19 +276,19 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
             </div>
           </div>
 
-          <div className="px-5 py-3.5 bg-slate-800/70 border-t border-slate-700 flex items-center justify-end gap-2.5">
+          <div className="px-5 py-3.5 bg-[#ebe2ce] border-t border-[#9a8b6f] flex items-center justify-end gap-2.5">
             <button
               onClick={() => handleLaunch(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-amber-200 prison-heading font-bold text-sm shadow-lg transition cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 rounded-xs bg-[#faf5e9] hover:bg-[#e5d9bf] border border-[#3c3429] text-[#14110d] prison-heading font-bold text-sm shadow-xs transition cursor-pointer"
             >
-              <Shuffle className="w-4 h-4 text-amber-400" />
+              <Shuffle className="w-4 h-4 text-[#92400e]" />
               <span>Generate Random Prison</span>
             </button>
             <button
               onClick={() => handleLaunch(false)}
-              className="px-5 py-2 rounded-sm bg-amber-500 hover:bg-amber-400 text-slate-950 prison-heading font-extrabold text-sm tracking-wider shadow-lg border border-amber-300 transition cursor-pointer"
+              className="px-5 py-2 rounded-xs bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec] prison-heading font-bold text-sm tracking-wider shadow border border-[#142742] transition cursor-pointer"
             >
-              Launch Facility ({lotSize}×{lotSize})
+              Approve Charter ({lotSize}×{lotSize})
             </button>
           </div>
         </div>

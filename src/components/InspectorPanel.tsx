@@ -44,43 +44,47 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   if (staff) {
     return (
-      <aside className="pointer-events-auto w-72 prison-panel rounded-sm overflow-hidden text-xs">
-        <div className="prison-hazard-bar" />
+      <aside className="pointer-events-auto w-72 prison-panel rounded-none overflow-hidden text-xs">
+        <div className="px-3.5 py-2 bg-[#ebe2ce] paper-rule-header flex items-center justify-between">
+          <span className="prison-mono text-[10px] font-bold tracking-widest text-[#4c4335] uppercase">
+            FORM DOC-P1 · PERSONNEL
+          </span>
+          <button onClick={onClose} className="text-[#4c4335] hover:text-[#14110d] p-0.5">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
         <div className="p-3.5">
-        <div className="flex items-start justify-between border-b border-slate-700/80 pb-2.5">
+        <div className="flex items-start justify-between border-b border-slate-700 pb-2.5">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-sm bg-amber-500/15 border border-amber-500/50 flex items-center justify-center">
-              <User className="w-5 h-5 text-amber-400" />
+            <div className="w-9 h-9 rounded-xs bg-[#e8dec8] border border-[#3c3429] flex items-center justify-center">
+              <User className="w-5 h-5 text-[#1f3a5f]" />
             </div>
             <div>
-              <h3 className="prison-heading font-extrabold text-base text-slate-100">{staff.name}</h3>
-              <span className="prison-mono uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-amber-500/20 border border-amber-500/40 text-amber-300">
+              <h3 className="prison-heading font-bold text-base text-[#14110d]">{staff.name}</h3>
+              <span className="paper-stamp text-[10px] font-bold px-1.5 py-0.5 text-[#1f3a5f]">
                 {staff.role}
               </span>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1">
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         <div className="mt-3 space-y-2.5">
-          <div className="prison-inset rounded-sm p-2.5">
-            <div className="text-[10px] prison-heading text-slate-400 font-bold">
+          <div className="prison-inset rounded-xs p-2.5">
+            <div className="text-[10px] prison-heading text-[#4c4335] font-bold">
               Duty Assignment
             </div>
-            <div className="text-slate-100 font-medium mt-0.5">{staff.thought}</div>
-            <div className="text-[11px] prison-mono text-slate-400 mt-1">
+            <div className="text-[#14110d] font-medium mt-0.5">{staff.thought}</div>
+            <div className="text-[11px] prison-mono text-[#4c4335] mt-1">
               LOC: F{staff.floor + 1} [{Math.round(staff.x)}, {Math.round(staff.z)}]
             </div>
           </div>
 
           <button
             onClick={onToggleFollow}
-            className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-sm prison-heading font-bold transition ${
+            className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xs prison-heading font-bold transition ${
               isFollowing
-                ? 'bg-amber-500 text-slate-950'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600'
+                ? 'bg-[#8c1d18] text-[#faf6ec]'
+                : 'bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec]'
             }`}
           >
             <Video className="w-4 h-4" />
@@ -109,24 +113,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       : 'text-rose-400';
 
   return (
-    <aside className="pointer-events-auto w-80 prison-panel rounded-sm overflow-hidden text-xs max-h-[75vh] flex flex-col">
-      <div
-        className={
-          inmate.status === 'fighting' || inmate.status === 'solitary' || inmate.status === 'lockdown'
-            ? 'prison-hazard-red shrink-0'
-            : 'prison-hazard-bar shrink-0'
-        }
-      />
+    <aside className="pointer-events-auto w-80 prison-panel rounded-none overflow-hidden text-xs max-h-[75vh] flex flex-col">
+      <div className="px-3.5 py-2 bg-[#ebe2ce] paper-rule-header flex items-center justify-between shrink-0">
+        <span className="prison-mono text-[10px] font-bold tracking-widest text-[#4c4335] uppercase">
+          FORM DOC-I4 · SUBJECT DOSSIER
+        </span>
+        <button onClick={onClose} className="text-[#4c4335] hover:text-[#14110d] p-0.5">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
       <div className="p-3.5 overflow-y-auto">
       {/* Header */}
-      <div className="flex items-start justify-between border-b border-slate-700/80 pb-2.5">
+      <div className="flex items-start justify-between border-b border-slate-700 pb-2.5">
         <div>
           <div className="flex items-center gap-2">
-            <span className="prison-mono text-amber-400 font-bold">{inmate.code}</span>
-            <h3 className="prison-heading font-extrabold text-base text-slate-100">{inmate.name}</h3>
+            <span className="prison-mono text-[#8c1d18] font-bold">{inmate.code}</span>
+            <h3 className="prison-heading font-bold text-base text-[#14110d]">{inmate.name}</h3>
           </div>
           <div className="flex items-center gap-1.5 mt-1">
-            <span className={`uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-sm border ${secBadge}`}>
+            <span className={`uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border ${secBadge}`}>
               {inmate.security} sec
             </span>
             <span className="text-slate-400">Age {inmate.age}</span>
@@ -134,9 +139,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <span className={`font-bold ${moodColor}`}>Mood {inmate.mood}%</span>
           </div>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-white p-1">
-          <X className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Thought & Status */}
@@ -205,19 +207,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {onOpenProfile && (
           <button
             onClick={() => onOpenProfile(inmate.id)}
-            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-sm prison-heading font-bold transition bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-amber-200"
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xs prison-heading font-bold transition bg-[#ebe2ce] hover:bg-[#ddd1b7] border border-[#3c3429] text-[#14110d]"
           >
             <User className="w-4 h-4" />
-            <span>Inmate Dossier</span>
+            <span>Open Case File</span>
           </button>
         )}
 
         <button
           onClick={onToggleFollow}
-          className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-sm prison-heading font-bold transition ${
+          className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xs prison-heading font-bold transition ${
             isFollowing
-              ? 'bg-amber-500 text-slate-950'
-              : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
+              ? 'bg-[#8c1d18] text-[#faf6ec]'
+              : 'bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec]'
           }`}
         >
           <Video className="w-4 h-4" />

@@ -2174,7 +2174,7 @@ export function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-slate-950">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#111317]">
       {/* 3D WebGL Canvas */}
       <div ref={mountRef} className="absolute inset-0" />
 

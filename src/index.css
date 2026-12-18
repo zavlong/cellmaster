@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-slate-950: #0c0d10;
-  --color-slate-900: #17191d;
-  --color-slate-800: #22252b;
-  --color-slate-700: #363b44;
-  --color-slate-600: #4c525e;
-  --color-slate-500: #6b7280;
-  --color-slate-400: #9ca3af;
-  --color-slate-300: #cbd2db;
-  --color-slate-200: #e5e7eb;
-  --color-slate-100: #f3f4f6;
+  --color-slate-950: #e4dac4;
+  --color-slate-900: #f5efe1;
+  --color-slate-800: #ebe2ce;
+  --color-slate-700: #bfb296;
+  --color-slate-600: #9a8b6f;
+  --color-slate-500: #695e4c;
+  --color-slate-400: #4c4335;
+  --color-slate-300: #2e281f;
+  --color-slate-200: #1e1a14;
+  --color-slate-100: #14110d;
 }
 
 @layer base {
@@ -22,76 +22,116 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
 }
 
 .prison-heading {
-  font-family: 'Barlow Condensed', system-ui, sans-serif;
-  letter-spacing: 0.06em;
+  font-family: 'IBM Plex Serif', Georgia, serif;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
 .prison-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 .prison-panel {
-  background: linear-gradient(180deg, rgba(35, 38, 44, 0.97) 0%, rgba(21, 23, 27, 0.98) 100%);
-  border: 1px solid #3f4550;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 28px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, #faf5e9 0%, #efe6d2 100%);
+  background-image:
+    radial-gradient(rgba(60, 50, 35, 0.045) 1px, transparent 0),
+    linear-gradient(180deg, #faf5e9 0%, #efe6d2 100%);
+  background-size: 16px 16px, 100% 100%;
+  border: 1.5px solid #3c3429;
+  color: #1c1813;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px rgba(18, 14, 9, 0.36);
 }
 
 .prison-inset {
-  background: #101216;
-  border: 1px solid #2e333c;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.65);
+  background: #e8dec8;
+  border: 1px solid #a6987c;
+  color: #1c1813;
+  box-shadow: inset 0 1px 3px rgba(45, 35, 20, 0.14);
 }
 
-.prison-hazard-bar {
-  height: 4px;
-  background: repeating-linear-gradient(
-    -45deg,
-    #d97706 0 7px,
-    #121418 7px 14px
-  );
+.paper-rule-header {
+  border-bottom: 3px double #3a3227;
 }
 
-.prison-hazard-red {
-  height: 4px;
-  background: repeating-linear-gradient(
-    -45deg,
-    #dc2626 0 7px,
-    #121418 7px 14px
-  );
-}
-
-.prison-bars-bg {
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.035) 0 3px,
-    transparent 3px 26px
-  );
-}
-
-.prison-stamp {
+.paper-stamp {
   border: 1.5px solid currentColor;
-  letter-spacing: 0.1em;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-/* Industrial gunmetal scrollbars */
+/* Bureaucratic dark-ink overrides so accent labels remain crisp on archival cream/manila paper */
+body.paper-theme .text-amber-200,
+body.paper-theme .text-amber-300,
+body.paper-theme .text-amber-400 {
+  color: #92400e;
+}
+body.paper-theme .text-sky-200,
+body.paper-theme .text-sky-300,
+body.paper-theme .text-sky-400,
+body.paper-theme .text-blue-300,
+body.paper-theme .text-blue-400 {
+  color: #1e3a8a;
+}
+body.paper-theme .text-emerald-200,
+body.paper-theme .text-emerald-300,
+body.paper-theme .text-emerald-400 {
+  color: #166534;
+}
+body.paper-theme .text-cyan-200,
+body.paper-theme .text-cyan-300,
+body.paper-theme .text-cyan-400 {
+  color: #0e7490;
+}
+body.paper-theme .text-rose-200,
+body.paper-theme .text-rose-300,
+body.paper-theme .text-rose-400,
+body.paper-theme .text-red-300,
+body.paper-theme .text-red-400 {
+  color: #991b1b;
+}
+body.paper-theme .text-indigo-200,
+body.paper-theme .text-indigo-300,
+body.paper-theme .text-purple-300,
+body.paper-theme .text-purple-400 {
+  color: #4338ca;
+}
+body.paper-theme .text-slate-950 {
+  color: #14110d;
+}
+body.paper-theme .text-white {
+  color: #faf6ec;
+}
+/* Ensure light ink inside dark solid buttons stays crisp */
+body.paper-theme .bg-red-600 .text-white,
+body.paper-theme .bg-red-700 .text-white,
+body.paper-theme .bg-red-800 .text-white,
+body.paper-theme .bg-emerald-700 .text-white,
+body.paper-theme .bg-indigo-600 .text-white,
+body.paper-theme .bg-purple-500 .text-white {
+  color: #faf6ec;
+}
+body.paper-theme .hover\:text-white:hover {
+  color: #14110d;
+}
+
+/* Archival ledger scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #121418;
+  background: #e4dac4;
 }
 ::-webkit-scrollbar-thumb {
-  background: #434954;
-  border-radius: 2px;
+  background: #9a8b6f;
+  border-radius: 1px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #ea580c;
+  background: #4c4335;
 }

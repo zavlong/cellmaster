@@ -73,27 +73,31 @@ export const InmateDirectoryModal: React.FC<InmateDirectoryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#090a0c]/85 prison-bars-bg backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#14110d]/75 backdrop-blur-xs p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl prison-panel rounded-sm shadow-2xl overflow-hidden text-xs max-h-[90vh] flex flex-col"
+        className="w-full max-w-4xl prison-panel rounded-none shadow-2xl overflow-hidden text-xs max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="prison-hazard-bar shrink-0" />
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 prison-bars-bg shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 bg-[#ebe2ce] paper-rule-header shrink-0">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-amber-400" />
-            <h2 className="prison-heading text-xl font-extrabold text-slate-100">Inmate Roster</h2>
-            <span className="px-2 py-0.5 rounded-sm bg-amber-500/20 border border-amber-500/40 text-amber-300 prison-mono font-bold text-[11px]">
+            <Users className="w-5 h-5 text-[#1f3a5f]" />
+            <div>
+              <div className="prison-mono text-[9px] font-bold text-[#4c4335] uppercase tracking-widest">
+                FORM DOC-I1 · MASTER COMMITMENT LEDGER
+              </div>
+              <h2 className="prison-heading text-xl font-bold text-[#14110d]">Inmate Roster</h2>
+            </div>
+            <span className="paper-stamp px-2 py-0.5 text-[#8c1d18] bg-[#faf5e9] font-bold text-[11px]">
               {inmates.length} {inmates.length === 1 ? 'Inmate' : 'Inmates'}
             </span>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-sm text-slate-400 hover:text-white hover:bg-slate-700 transition"
+            className="p-1.5 rounded-xs text-[#4c4335] hover:text-[#14110d] hover:bg-[#ddd1b7] transition"
             aria-label="Close inmate directory"
           >
             <X className="w-5 h-5" />

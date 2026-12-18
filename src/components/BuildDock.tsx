@@ -157,7 +157,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-1.5">
       {/* Sub-bar description & controls hint */}
-      <div className="flex items-center gap-3 prison-inset rounded-sm border border-amber-500/35 px-3.5 py-1 text-[11px] text-slate-200 shadow-lg">
+      <div className="flex items-center gap-3 prison-panel rounded-none px-3.5 py-1 text-[11px] text-[#1c1813]">
         {editingCoord && (
           <div className="flex items-center gap-2 pr-2 border-r border-slate-700">
             <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold">
@@ -227,7 +227,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
       </div>
 
       {/* Main Dock */}
-      <div className="flex flex-col gap-1.5 prison-panel rounded-sm border-t-2 border-t-amber-500/80 p-2 max-w-[95vw]">
+      <div className="flex flex-col gap-1.5 prison-panel rounded-none border-t-2 border-t-[#2c251d] p-2 max-w-[95vw]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             {CATEGORIES.map((cat) => (
@@ -248,10 +248,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       : STAFF_TOOLS[0].id;
                   onSelectTool({ ...tool, category: cat.id, id: defaultId });
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-sm prison-heading text-xs font-bold border transition ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition ${
                   tool.category === cat.id
-                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
-                    : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-[#1f3a5f] text-[#faf6ec] border-[#142742] shadow-xs'
+                    : 'bg-[#e6dcc6] border-[#9a8b6f] text-[#2a241c] hover:bg-[#dcd0b5]'
                 }`}
               >
                 {cat.icon}
@@ -876,10 +876,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       key={dm.id}
                       onClick={() => onSelectTool({ ...tool, wallDragMode: dm.id })}
                       title={dm.title}
-                      className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
+                      className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold border transition ${
                         tool.wallDragMode === dm.id
-                          ? 'bg-amber-500 border-amber-300 text-slate-950 font-bold'
-                          : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
+                          ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec] font-bold'
+                          : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
                       }`}
                     >
                       {dm.label}
@@ -1443,10 +1443,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                   onClick={() =>
                     onSelectTool({ ...tool, seatingMaterial: sm.id })
                   }
-                  className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
+                  className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold border transition ${
                     tool.seatingMaterial === sm.id
-                      ? 'bg-amber-500 border-amber-300 text-slate-950 font-bold'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
+                      ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec] font-bold'
+                      : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
                   }`}
                 >
                   {sm.label}
@@ -1463,10 +1463,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => onSelectTool({ ...tool, seatingColor: '' })}
                 title="Use Default / Material Color"
-                className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold border transition ${
+                className={`px-1.5 py-0.5 rounded-xs text-[10px] font-bold border transition ${
                   tool.seatingColor === ''
-                    ? 'bg-amber-500 border-amber-300 text-slate-950'
-                    : 'bg-slate-900 border-slate-600 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec]'
+                    : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
                 }`}
               >
                 Auto
@@ -1736,10 +1736,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 key={fg.id}
                 onClick={() => onSelectFurnitureGroup(fg.id)}
-                className={`px-2.5 py-0.5 rounded-sm text-[11px] font-semibold whitespace-nowrap border transition ${
+                className={`px-2.5 py-0.5 rounded-xs text-[11px] font-semibold whitespace-nowrap border transition ${
                   furnitureGroup === fg.id
-                    ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-sm'
-                    : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec]'
+                    : 'bg-[#ebe2ce] border-[#9a8b6f] text-[#2e281f] hover:bg-[#ddd1b7]'
                 }`}
               >
                 {fg.label}
@@ -1756,10 +1756,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTool({ ...tool, id: item.id })}
-                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-sm text-xs font-medium border transition ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xs text-xs font-medium border transition ${
                     selected
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-inner'
-                      : 'bg-[#101216]/90 border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-[#f1e1be] border-2 border-[#8c1d18] text-[#14110d] font-bold shadow-xs'
+                      : 'bg-[#faf6ec] border-[#b4a588] text-[#1c1813] hover:bg-[#ede3cd]'
                   }`}
                 >
                   <IsoIcon id={item.id} color={item.color} />
