@@ -200,13 +200,13 @@ export class PrisonScene {
     container.appendChild(this.renderer.domElement);
 
     this.textures = createPrisonTextures();
-    this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.95 });
-    this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, roughness: 0.95 });
-    this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9 });
-    this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, roughness: 0.85 });
-    this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, roughness: 0.65 });
-    this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, roughness: 0.75 });
-    this.matYard = new THREE.MeshStandardMaterial({ map: this.textures.yard, roughness: 0.9 });
+    this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, color: 0x3f6237, roughness: 0.95 });
+    this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, color: 0x6b4c35, roughness: 0.95 });
+    this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, color: 0x78716c, roughness: 0.9 });
+    this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0x9ca3af, roughness: 0.85 });
+    this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, color: 0xcbd5e1, roughness: 0.65 });
+    this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, color: 0x8b5a3c, roughness: 0.75 });
+    this.matYard = new THREE.MeshStandardMaterial({ map: this.textures.yard, color: 0x525866, roughness: 0.9 });
     this.matBrick = new THREE.MeshStandardMaterial({ map: this.textures.brick, roughness: 0.82 });
     this.matSteel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
     this.matJailDoor = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.7 });
@@ -1825,7 +1825,7 @@ export class PrisonScene {
       default:
         return null;
     }
-    if (!floorColor || floorColor.toLowerCase() === '#ffffff') {
+    if (!floorColor) {
       return base;
     }
     const key = `${tile}_${floorColor.toLowerCase()}`;
@@ -2929,7 +2929,7 @@ export class PrisonScene {
     const baseTex = this.textures.concrete.clone();
     baseTex.repeat.set(this.gridW, this.gridH);
     baseTex.needsUpdate = true;
-    const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.85 });
+    const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, color: 0x9ca3af, roughness: 0.85 });
 
     this.lastUtilityNet = computeUtilityNetworks(grid);
     this.tileMeshes = [];

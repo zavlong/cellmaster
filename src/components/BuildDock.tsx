@@ -603,6 +603,13 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             <div className="relative flex items-center gap-1.5">
               <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
+              <button
+                onClick={() => onSelectTool({ ...tool, floorColor: '' })}
+                title="Use Default / Material Color"
+                className={optionBtn(tool.floorColor === '')}
+              >
+                Auto
+              </button>
               <div className="flex items-center gap-1">
                 {['#ffffff', '#cbd5e1', '#9ca3af', '#64748b', '#a1623b', '#3b82f6', '#22c55e', '#eab308'].map(
                   (c) => (
@@ -615,7 +622,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
-                      title={c === '#ffffff' ? 'Natural / Untinted' : c}
+                      title={c === '#ffffff' ? '#ffffff (White)' : c}
                     />
                   )
                 )}
@@ -648,7 +655,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               {hsvOpen && (
                 <div className="absolute bottom-8 left-0 z-50">
                   <HsvColorPicker
-                    color={tool.floorColor}
+                    color={tool.floorColor || floorMatMeta?.defaultColor || '#9ca3af'}
                     onChange={(hex) =>
                       onSelectTool({ ...tool, floorColor: hex })
                     }
