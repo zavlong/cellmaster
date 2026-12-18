@@ -332,7 +332,11 @@ export class PrisonScene {
           this.cameraMode !== 'firstperson' &&
           this.previewTool &&
           (this.previewTool.category === 'structure' ||
-            this.previewTool.category === 'zones');
+            this.previewTool.category === 'zones' ||
+            (this.previewTool.category === 'utilities' &&
+              (this.previewTool.id === 'power_cable' ||
+                this.previewTool.id === 'water_pipe' ||
+                this.previewTool.id === 'utility_remove')));
         if (canDrag) {
           const tile = this.raycastFloorPlane(e);
           if (tile) {
@@ -816,8 +820,15 @@ export class PrisonScene {
       return;
     }
 
+    const previewColor =
+      this.previewTool?.id === 'demolish' ||
+      this.previewTool?.id === 'utility_remove'
+        ? 0xef4444
+        : this.previewTool?.id === 'power_cable'
+          ? 0xfacc15
+          : 0x38bdf8;
     const mat = new THREE.MeshBasicMaterial({
-      color: this.previewTool?.id === 'demolish' ? 0xef4444 : 0x38bdf8,
+      color: previewColor,
       transparent: true,
       opacity: 0.45,
       depthWrite: false,
