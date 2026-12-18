@@ -447,10 +447,12 @@ export function createFurnitureMesh(
     }
 
     case 'drain': {
-      const grateMat = opts?.bedColor
-        ? makeSeatingSurfaceMat(opts.bedMaterial ?? 'metal', opts.bedColor)
-        : opts?.bedMaterial === 'wood' || opts?.bedMaterial === 'plastic'
-        ? makeSeatingSurfaceMat(opts.bedMaterial)
+      const customCol = opts?.seatingColor ?? opts?.bedColor;
+      const matKind = opts?.seatingMaterial ?? opts?.bedMaterial;
+      const grateMat = customCol
+        ? makeSeatingSurfaceMat(matKind ?? 'metal', customCol)
+        : matKind === 'wood' || matKind === 'plastic'
+        ? makeSeatingSurfaceMat(matKind)
         : matChrome;
 
       // Dark sunken sump well
@@ -474,6 +476,114 @@ export function createFurnitureMesh(
         for (const sz of [-0.415, 0.415]) {
           g.add(cyl(0.018, 0.018, 0.01, matDarkMetal, sx, 0.036, sz, 8));
         }
+      }
+      break;
+    }
+
+    case 'shower_stall': {
+      const customCol = opts?.seatingColor ?? opts?.bedColor;
+      const matKind = opts?.seatingMaterial ?? opts?.bedMaterial;
+      const wallMat = customCol
+        ? makeSeatingSurfaceMat(matKind ?? 'plastic', customCol)
+        : matKind === 'metal' || matKind === 'wood'
+        ? makeSeatingSurfaceMat(matKind)
+        : new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.08 });
+
+      // Molded shower tray base + raised perimeter curb lip + recessed drain grate
+      g.add(box(1.64, 0.12, 1.64, matWhite, 0, 0.06, 0));
+      g.add(box(1.64, 0.04, 0.08, matWhite, 0, 0.14, 0.78));
+      g.add(box(0.36, 0.02, 0.36, matDarkMetal, 0, 0.125, 0));
+
+      // 3 full-height stall enclosure walls (back, left, right)
+      g.add(box(1.64, 2.12, 0.06, wallMat, 0, 1.12, -0.79));
+      g.add(box(0.06, 2.12, 1.58, wallMat, -0.79, 1.12, 0));
+      g.add(box(0.06, 2.12, 1.58, wallMat, 0.79, 1.12, 0));
+
+      // Chrome corner vertical rails & front top tension rod
+      for (const cx of [-0.80, 0.80]) {
+        for (const cz of [-0.80, 0.78]) {
+          g.add(cyl(0.025, 0.025, 2.16, matChrome, cx, 1.12, cz, 8));
+        }
+      }
+      const frontRod = cyl(0.02, 0.02, 1.60, matChrome, 0, 2.10, 0.76, 10);
+      frontRod.rotation.z = Math.PI / 2;
+      g.add(frontRod);
+
+      // Partial frosted vinyl privacy curtain pulled to the left side + rings
+      const partialCurtainMat = new THREE.MeshStandardMaterial({
+        color: 0xf1f5f9,
+        roughness: 0.55,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      });
+      g.add(box(0.46, 1.84, 0.03, partialCurtainMat, -0.52, 1.14, 0.75));
+      for (let rx = -0.72; rx <= -0.32; rx += 0.13) {
+        const ring = cyl(0.026, 0.026, 0.015, matChrome, rx, 2.09, 0.76, 10);
+        ring.rotation.z = Math.PI / 2;
+        g.add(ring);
+      }
+
+      // Built-in chrome riser pipe, angled showerhead nozzle, mixing valve & water spray
+      g.add(cyl(0.035, 0.035, 1.05, matChrome, 0, 1.56, -0.72, 10));
+      const stallArm = cyl(0.03, 0.03, 0.34, matChrome, 0, 2.02, -0.58, 10);
+      stallArm.rotation.x = Math.PI / 2.8;
+      g.add(stallArm);
+      const stallNozzle = cyl(0.045, 0.16, 0.1, matChrome, 0, 1.94, -0.44, 14);
+      stallNozzle.rotation.x = 0.4;
+      g.add(stallNozzle);
+      g.add(cyl(0.07, 0.07, 0.05, matChrome, 0, 1.18, -0.71, 12));
+
+      if (opts?.isWatered !== false) {
+        const sprayMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.1,
+          depthWrite: false,
+        });
+        g.add(cyl(0.11, 0.38, 1.72, sprayMat, 0, 1.04, -0.18, 12));
+      }
+      break;
+    }
+
+    case 'shower_curtain': {
+      const customCol = opts?.seatingColor ?? opts?.bedColor;
+      const matKind = opts?.seatingMaterial ?? opts?.bedMaterial;
+      const curtainMat = new THREE.MeshStandardMaterial({
+        color: customCol && customCol.trim().length > 0 ? customCol : '#e2e8f0',
+        roughness: matKind === 'metal' ? 0.32 : 0.65,
+        metalness: matKind === 'metal' ? 0.25 : 0.02,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+      });
+
+      // Horizontal chrome tension rod & wall-mount end flanges
+      const rod = cyl(0.022, 0.022, 1.92, matChrome, 0, 2.16, 0, 12);
+      rod.rotation.z = Math.PI / 2;
+      g.add(rod);
+      for (const sx of [-0.94, 0.94]) {
+        const flange = cyl(0.05, 0.05, 0.03, matChrome, sx, 2.16, 0, 12);
+        flange.rotation.z = Math.PI / 2;
+        g.add(flange);
+      }
+
+      // 8 chrome curtain rings spaced along the rod
+      for (let i = 0; i < 8; i++) {
+        const rx = -0.80 + i * (1.60 / 7);
+        const ring = cyl(0.032, 0.032, 0.014, matChrome, rx, 2.13, 0, 12);
+        ring.rotation.z = Math.PI / 2;
+        g.add(ring);
+      }
+
+      // 9 accordion-pleated vertical curtain folds softly draped below the rings
+      for (let i = 0; i < 9; i++) {
+        const px = -0.80 + i * 0.20;
+        const zOff = i % 2 === 0 ? 0.035 : -0.035;
+        const pleat = box(0.21, 1.88, 0.022, curtainMat, px, 1.16, zOff);
+        pleat.rotation.y = i % 2 === 0 ? 0.18 : -0.18;
+        g.add(pleat);
       }
       break;
     }

@@ -142,6 +142,8 @@ export type FurnitureType =
   | 'fridge'
   | 'showerhead'
   | 'drain'
+  | 'shower_stall'
+  | 'shower_curtain'
   | 'weight_bench'
   | 'tv'
   | 'bookshelf'

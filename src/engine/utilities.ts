@@ -29,6 +29,7 @@ export const WATER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   toilet: 2,
   sink: 2,
   showerhead: 3,
+  shower_stall: 3,
   stove: 2,
   fridge: 1,
   serving_table: 1,
@@ -74,6 +75,7 @@ export function getFurnitureUtilityNeed(
     case 'toilet':
     case 'sink':
     case 'showerhead':
+    case 'shower_stall':
       return 'water';
     case 'light':
     case 'tv':

@@ -125,7 +125,7 @@ export function evaluateCellRoomAt(
     } else if (type === 'sink') {
       hasWash = true;
       if (sinkMount === 'toilet_combo') hasToilet = true;
-    } else if (type === 'showerhead') {
+    } else if (type === 'showerhead' || type === 'shower_stall') {
       hasWash = true;
     } else if (type === 'light') {
       hasLight = true;

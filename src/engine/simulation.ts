@@ -501,7 +501,7 @@ function assignInmateGoal(
 
   if (effectiveRegime === 'SHOWER') {
     const showers = findNearestTargets(ctx.grid, here, {
-      furniture: ['showerhead', 'sink'],
+      furniture: ['showerhead', 'shower_stall', 'sink'],
       zone: ['shower'],
       canEnter: inmateCanEnter,
     }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
@@ -1212,7 +1212,7 @@ export function stepSimulation(
       } else {
         // Janitor: clean laundry, showers, gardens, infirmary, canteen & cellblocks
         const cleanSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['washing_machine', 'dryer', 'showerhead', 'planter_box', 'toilet', 'exam_table'],
+          furniture: ['washing_machine', 'dryer', 'showerhead', 'shower_stall', 'planter_box', 'toilet', 'exam_table'],
           zone: ['laundry', 'shower', 'garden', 'infirmary', 'canteen', 'cell'],
         });
         if (cleanSpots.length > 0) {

@@ -235,6 +235,8 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'fridge', label: 'Walk-in Fridge', cost: 300, description: 'Stores ingredients in the Kitchen', category: 'furniture', groups: ['kitchen'] },
   { id: 'showerhead', label: 'Showerhead', cost: 90, description: 'Restores Hygiene in Shower rooms', category: 'furniture', groups: ['bathroom'] },
   { id: 'drain', label: 'Shower Drain', cost: 25, description: 'Floor grate drain for showers, cells, and doorways to channel runoff water', category: 'furniture', groups: ['bathroom', 'cell', 'laundry', 'kitchen'] },
+  { id: 'shower_stall', label: 'Shower Box', cost: 180, description: 'Enclosed institutional shower stall with tray, drain & showerhead (requires water)', category: 'furniture', groups: ['bathroom', 'cell'] },
+  { id: 'shower_curtain', label: 'Shower Curtain', cost: 45, description: 'Tension rod & pleated privacy curtain for shower stalls or rows', category: 'furniture', groups: ['bathroom', 'cell'] },
   { id: 'weight_bench', label: 'Weight Bench', cost: 180, description: 'Builds fitness & Recreation in the Yard', category: 'furniture', groups: ['rec'] },
   { id: 'tv', label: 'Flatscreen TV', cost: 220, description: 'Entertainment for Common Rooms', category: 'furniture', groups: ['rec'] },
   { id: 'bookshelf', label: 'Bookshelf', cost: 140, description: 'Quiet Recreation & literacy', category: 'furniture', groups: ['library', 'classroom', 'rec', 'office'] },

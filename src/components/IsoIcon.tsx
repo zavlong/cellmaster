@@ -280,6 +280,30 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
           <polygon points="20,10.5 12,15 12,17 20,12.5" fill="#475569" stroke="#0f172a" strokeWidth="0.8" />
         </svg>
       );
+    case 'shower_stall':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,3 20,7 12,11 4,7" fill="#e2e8f0" fillOpacity="0.35" stroke="#475569" strokeWidth="0.7" />
+          <polygon points="4,7 12,3 12,14 4,18" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="12,3 20,7 20,18 12,14" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="12,13 20,17 12,21 4,17" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="12,15.5 15.5,17 12,18.5 8.5,17" fill="#334155" />
+          <path d="M12,11 L12,7 L14,8" fill="none" stroke="#334155" strokeWidth="1.2" />
+          <line x1="14" y1="9.5" x2="13.5" y2="14.5" stroke="#38bdf8" strokeWidth="1" />
+          <line x1="15.5" y1="10" x2="15.5" y2="15" stroke="#38bdf8" strokeWidth="1" />
+        </svg>
+      );
+    case 'shower_curtain':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <line x1="3" y1="5" x2="21" y2="5" stroke="#cbd5e1" strokeWidth="1.8" />
+          <rect x="4" y="6.5" width="16" height="13" fill="#e2e8f0" stroke="#475569" strokeWidth="0.8" />
+          <line x1="7" y1="6.5" x2="7" y2="19.5" stroke="#94a3b8" strokeWidth="0.9" />
+          <line x1="10.5" y1="6.5" x2="10.5" y2="19.5" stroke="#94a3b8" strokeWidth="0.9" />
+          <line x1="14" y1="6.5" x2="14" y2="19.5" stroke="#94a3b8" strokeWidth="0.9" />
+          <line x1="17.5" y1="6.5" x2="17.5" y2="19.5" stroke="#94a3b8" strokeWidth="0.9" />
+        </svg>
+      );
     case 'weight_bench':
       return (
         <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
