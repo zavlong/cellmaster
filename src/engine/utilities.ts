@@ -18,6 +18,9 @@ export const POWER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   table_saw: 5,
   door_controller: 4,
   light_controller: 2,
+  medical_bed: 2,
+  vitals_monitor: 3,
+  defibrillator: 3,
   vending_machine: 3,
   scanner_station: 3,
 };
@@ -86,6 +89,9 @@ export function getFurnitureUtilityNeed(
     case 'dryer':
     case 'door_controller':
     case 'light_controller':
+    case 'medical_bed':
+    case 'vitals_monitor':
+    case 'defibrillator':
       return 'power';
     default:
       return 'none';

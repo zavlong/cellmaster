@@ -1145,6 +1145,178 @@ export function createFurnitureMesh(
       break;
     }
 
+    case 'medical_bed': {
+      // Hospital bed: wheeled steel frame, raised side rails, blue clinical mattress, pillow & tilted backrest
+      const powered = opts?.isGhost || opts?.isPowered !== false;
+      const bedSheetMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.78 });
+      const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.8 });
+      for (const [wx, wz] of [[-0.45, -0.74], [0.45, -0.74], [-0.45, 0.74], [0.45, 0.74]]) {
+        const wheel = cyl(0.07, 0.07, 0.05, matBlack, wx, 0.07, wz, 10);
+        wheel.rotation.z = Math.PI / 2;
+        g.add(wheel);
+        g.add(cyl(0.035, 0.035, 0.42, matChrome, wx, 0.3, wz, 8));
+      }
+      g.add(box(1.04, 0.1, 1.66, matWhite, 0, 0.52, 0));
+      g.add(box(0.96, 0.18, 1.54, bedSheetMat, 0, 0.66, 0));
+      g.add(box(0.97, 0.19, 0.9, blanketMat, 0, 0.665, 0.3));
+      // Inclined backrest + pillow + headboard/footboard + side safety rails
+      const backrest = box(0.94, 0.14, 0.55, bedSheetMat, 0, 0.76, -0.52);
+      backrest.rotation.x = 0.28;
+      g.add(backrest);
+      const pillow = box(0.58, 0.12, 0.32, matWhite, 0, 0.88, -0.58);
+      pillow.rotation.x = 0.28;
+      g.add(pillow);
+      g.add(box(1.06, 0.54, 0.08, matWhite, 0, 0.78, -0.82));
+      g.add(box(1.06, 0.38, 0.08, matWhite, 0, 0.7, 0.82));
+      for (const sx of [-0.51, 0.51]) {
+        g.add(box(0.04, 0.05, 0.96, matChrome, sx, 0.88, -0.1));
+        g.add(box(0.04, 0.24, 0.04, matChrome, sx, 0.74, -0.52));
+        g.add(box(0.04, 0.24, 0.04, matChrome, sx, 0.74, 0.34));
+      }
+      g.add(
+        box(
+          0.16,
+          0.06,
+          0.04,
+          new THREE.MeshStandardMaterial({
+            color: powered ? 0x22c55e : 0x475569,
+            emissive: powered ? 0x22c55e : 0x000000,
+            emissiveIntensity: 0.9,
+          }),
+          0,
+          0.52,
+          0.86
+        )
+      );
+      break;
+    }
+
+    case 'exam_table': {
+      // Clinical cabinet base, teal examination pad with tilted headrest, paper roll & step stool
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.55 });
+      g.add(box(0.84, 0.66, 1.32, matWhite, 0, 0.33, 0.04));
+      g.add(box(0.76, 0.24, 0.04, matChrome, 0, 0.48, 0.71));
+      g.add(box(0.76, 0.24, 0.04, matChrome, 0, 0.18, 0.71));
+      g.add(box(0.92, 0.12, 1.15, padMat, 0, 0.74, 0.16));
+      const headPad = box(0.92, 0.12, 0.52, padMat, 0, 0.84, -0.56);
+      headPad.rotation.x = 0.24;
+      g.add(headPad);
+      const paperRoll = cyl(0.07, 0.07, 0.78, matWhite, 0, 0.82, -0.82, 12);
+      paperRoll.rotation.z = Math.PI / 2;
+      g.add(paperRoll);
+      // Small side step stool
+      g.add(box(0.46, 0.06, 0.34, matDarkMetal, 0.68, 0.2, 0.25));
+      g.add(box(0.42, 0.18, 0.04, matChrome, 0.68, 0.09, 0.1));
+      g.add(box(0.42, 0.18, 0.04, matChrome, 0.68, 0.09, 0.4));
+      break;
+    }
+
+    case 'medicine_cabinet': {
+      // Locked pharmacy cabinet with glass upper shelf display & red cross emblem
+      const redCrossMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+      const bottleAmber = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
+      const bottleBlue = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 });
+      g.add(box(1.18, 0.72, 0.56, matWhite, 0, 0.36, 0));
+      g.add(box(1.18, 1.06, 0.52, matWhite, 0, 1.25, -0.02));
+      g.add(box(1.22, 0.08, 0.58, matMetal, 0, 0.74, 0));
+      // Pill bottles visible inside glass recess
+      for (const bx of [-0.34, -0.14, 0.06, 0.26]) {
+        g.add(cyl(0.055, 0.055, 0.18, bx < 0 ? bottleAmber : bottleBlue, bx, 1.05, 0.1, 10));
+        g.add(cyl(0.055, 0.055, 0.16, bx > 0 ? bottleAmber : matWhite, bx, 1.42, 0.1, 10));
+      }
+      g.add(box(1.02, 0.88, 0.03, matGlass, 0, 1.26, 0.25));
+      // Red Cross emblem on lower door
+      g.add(box(0.26, 0.08, 0.04, redCrossMat, 0, 0.4, 0.29));
+      g.add(box(0.08, 0.26, 0.04, redCrossMat, 0, 0.4, 0.29));
+      break;
+    }
+
+    case 'vitals_monitor': {
+      // Wheeled telemetry stand with glowing green ECG waveform screen when powered
+      const powered = opts?.isGhost || opts?.isPowered !== false;
+      g.add(cyl(0.28, 0.32, 0.08, matDarkMetal, 0, 0.06, 0, 12));
+      g.add(cyl(0.045, 0.055, 1.18, matChrome, 0, 0.66, 0, 10));
+      g.add(box(0.62, 0.06, 0.46, matWhite, 0, 1.02, 0.06));
+      g.add(box(0.64, 0.5, 0.28, matWhite, 0, 1.38, 0));
+      const scrMat = powered
+        ? new THREE.MeshStandardMaterial({ color: 0x052e16, emissive: 0x16a34a, emissiveIntensity: 0.7 })
+        : matOff;
+      g.add(box(0.54, 0.38, 0.03, scrMat, 0, 1.39, 0.15));
+      if (powered) {
+        const traceMat = new THREE.MeshStandardMaterial({
+          color: 0x4ade80,
+          emissive: 0x4ade80,
+          emissiveIntensity: 1.4,
+        });
+        g.add(box(0.42, 0.025, 0.02, traceMat, 0, 1.42, 0.17));
+        g.add(box(0.03, 0.16, 0.02, traceMat, 0.04, 1.45, 0.17));
+      }
+      break;
+    }
+
+    case 'iv_stand': {
+      // 4-leg wheeled chrome IV pole with suspended translucent saline bag
+      for (const [lx, lz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+        const leg = box(0.05, 0.04, 0.32, matChrome, lx * 0.65, 0.08, lz * 0.65);
+        leg.rotation.y = Math.atan2(lx, lz);
+        g.add(leg);
+        g.add(cyl(0.035, 0.035, 0.04, matBlack, lx, 0.035, lz, 8));
+      }
+      g.add(cyl(0.028, 0.038, 1.95, matChrome, 0, 1.05, 0, 10));
+      g.add(box(0.36, 0.03, 0.03, matChrome, 0, 2.02, 0));
+      const bagMat = new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.15,
+      });
+      g.add(box(0.16, 0.28, 0.07, bagMat, -0.14, 1.78, 0));
+      g.add(box(0.14, 0.24, 0.06, bagMat, 0.14, 1.8, 0));
+      break;
+    }
+
+    case 'privacy_screen': {
+      // 3-panel folding medical partition screen with chrome frame & pale mint curtains
+      const fabricMat = new THREE.MeshStandardMaterial({ color: 0xccfbf1, roughness: 0.85 });
+      const addPanel = (px: number, pz: number, rotY: number) => {
+        const pg = new THREE.Group();
+        pg.position.set(px, 0, pz);
+        pg.rotation.y = rotY;
+        pg.add(box(0.04, 1.72, 0.04, matChrome, -0.27, 0.86, 0));
+        pg.add(box(0.04, 1.72, 0.04, matChrome, 0.27, 0.86, 0));
+        pg.add(box(0.58, 0.04, 0.04, matChrome, 0, 1.7, 0));
+        pg.add(box(0.58, 0.04, 0.04, matChrome, 0, 0.16, 0));
+        pg.add(box(0.5, 1.46, 0.025, fabricMat, 0, 0.93, 0));
+        g.add(pg);
+      };
+      addPanel(-0.56, 0.12, 0.42);
+      addPanel(0, 0, 0);
+      addPanel(0.56, 0.12, -0.42);
+      break;
+    }
+
+    case 'defibrillator': {
+      // Red emergency crash cart + top defibrillator monitor & charging paddles
+      const powered = opts?.isGhost || opts?.isPowered !== false;
+      const redCart = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.25 });
+      for (const [wx, wz] of [[-0.36, -0.28], [0.36, -0.28], [-0.36, 0.28], [0.36, 0.28]]) {
+        g.add(cyl(0.06, 0.06, 0.05, matBlack, wx, 0.06, wz, 10));
+      }
+      g.add(box(0.9, 0.88, 0.68, redCart, 0, 0.52, 0));
+      for (let d = 0; d < 3; d++) {
+        g.add(box(0.76, 0.18, 0.04, matWhite, 0, 0.28 + d * 0.24, 0.35));
+      }
+      // Defib unit on top
+      g.add(box(0.56, 0.32, 0.38, matWhite, -0.08, 1.12, 0));
+      const defibScr = powered
+        ? new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+        : matOff;
+      g.add(box(0.32, 0.2, 0.03, defibScr, -0.14, 1.14, 0.2));
+      g.add(box(0.14, 0.09, 0.12, redCart, 0.32, 1.02, -0.08));
+      g.add(box(0.14, 0.09, 0.12, redCart, 0.32, 1.02, 0.12));
+      break;
+    }
+
     default:
       break;
   }
@@ -1168,6 +1340,7 @@ export function createCharacterRig(opts: {
   hairColor: string;
   isGuard?: boolean;
   isCook?: boolean;
+  isDoctor?: boolean;
 }): CharacterRig {
   const group = new THREE.Group();
 
@@ -1195,6 +1368,13 @@ export function createCharacterRig(opts: {
     group.add(box(0.34, 0.04, 0.18, capMat, 0, 1.58, 0.2));
   } else if (opts.isCook) {
     group.add(box(0.32, 0.24, 0.32, matWhite, 0, 1.68, 0));
+  } else if (opts.isDoctor) {
+    group.add(box(0.36, 0.12, 0.36, hairMat, 0, 1.62, 0));
+    // Red cross pocket emblem + stethoscope collar
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+    group.add(box(0.12, 0.04, 0.02, crossMat, 0.12, 1.04, 0.15));
+    group.add(box(0.04, 0.12, 0.02, crossMat, 0.12, 1.04, 0.15));
+    group.add(box(0.28, 0.04, 0.26, matBlack, 0, 1.24, 0.02));
   } else {
     group.add(box(0.36, 0.12, 0.36, hairMat, 0, 1.62, 0));
   }

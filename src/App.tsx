@@ -922,7 +922,14 @@ export function App() {
       ctx.budget -= cost;
       const role = activeTool.id as StaffRole;
       const idx = ++ctx.nextIdCounter;
-      const prefix = role === 'guard' ? 'Officer' : role === 'cook' ? 'Chef' : 'Janitor';
+      const prefix =
+        role === 'guard'
+          ? 'Officer'
+          : role === 'cook'
+          ? 'Chef'
+          : role === 'doctor'
+          ? 'Dr.'
+          : 'Janitor';
       ctx.staff.push({
         id: `staff-${idx}`,
         name: `${prefix} #${idx}`,

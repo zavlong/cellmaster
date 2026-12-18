@@ -3125,7 +3125,7 @@ export class PrisonScene {
       const torsoColor =
         st.role === 'guard'
           ? 0x1d4ed8
-          : st.role === 'cook'
+          : st.role === 'cook' || st.role === 'doctor'
           ? 0xf8fafc
           : 0x0d9488;
       updateOrCreate(
@@ -3139,11 +3139,12 @@ export class PrisonScene {
         100,
         {
           torsoColor,
-          pantsColor: 0x1e293b,
+          pantsColor: st.role === 'doctor' ? 0x0f766e : 0x1e293b,
           skinColor: '#e5b899',
           hairColor: '#374151',
           isGuard: st.role === 'guard',
           isCook: st.role === 'cook',
+          isDoctor: st.role === 'doctor',
         }
       );
     }

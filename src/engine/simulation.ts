@@ -178,6 +178,7 @@ export function computeStats(ctx: SimContext): PrisonStats {
   const guardCount = ctx.staff.filter((s) => s.role === 'guard').length;
   const cookCount = ctx.staff.filter((s) => s.role === 'cook').length;
   const janitorCount = ctx.staff.filter((s) => s.role === 'janitor').length;
+  const doctorCount = ctx.staff.filter((s) => s.role === 'doctor').length;
 
   const inmateCount = ctx.inmates.length;
   const dailyIncome = inmateCount * 150 + 250; // base state grant + per-inmate
@@ -191,6 +192,7 @@ export function computeStats(ctx: SimContext): PrisonStats {
     guardCount * 120 +
     cookCount * 90 +
     janitorCount * 75 +
+    doctorCount * 160 +
     totalMealCost;
 
   const avgMood =
@@ -211,6 +213,7 @@ export function computeStats(ctx: SimContext): PrisonStats {
     guardCount,
     cookCount,
     janitorCount,
+    doctorCount,
     avgMood,
     incidentsToday: ctx.incidentsToday,
     powerUsedKw: utilNet.powerUsedKw,
@@ -448,6 +451,27 @@ function assignInmateGoal(
       inmate.path = findPath(ctx.grid, here, pick);
       inmate.status = 'walking';
       inmate.thought = 'Heading to the Yard';
+      return;
+    }
+  }
+
+  // Distressed inmates seek Infirmary care during free movement
+  if (inmate.mood < 45 && (effectiveRegime === 'FREETIME' || effectiveRegime === 'YARD')) {
+    const medSpots = findNearestTargets(ctx.grid, here, {
+      furniture: ['medical_bed', 'exam_table'],
+      zone: ['infirmary'],
+    });
+    if (medSpots.length > 0) {
+      const m = medSpots[0];
+      if (m.floor === here.floor && m.x === here.x && m.z === here.z) {
+        inmate.status = 'relaxing';
+        inmate.thought = 'Resting in the Infirmary';
+        inmate.actionTimer = 22;
+        return;
+      }
+      inmate.path = findPath(ctx.grid, here, m);
+      inmate.status = 'walking';
+      inmate.thought = 'Visiting Infirmary for care';
       return;
     }
   }
@@ -1005,11 +1029,66 @@ export function stepSimulation(
             st.actionTimer = 8;
           }
         }
+      } else if (st.role === 'doctor') {
+        // Treat distressed or low-need inmates within reach
+        const patient = ctx.inmates.find(
+          (i) =>
+            i.floor === st.floor &&
+            i.mood < 82 &&
+            Math.hypot(i.x - st.x, i.z - st.z) < 2.6
+        );
+        if (patient) {
+          patient.needs.hygiene = clamp(patient.needs.hygiene + 16, 0, 100);
+          patient.needs.sleep = clamp(patient.needs.sleep + 15, 0, 100);
+          patient.needs.recreation = clamp(patient.needs.recreation + 14, 0, 100);
+          patient.needs.freedom = clamp(patient.needs.freedom + 12, 0, 100);
+          patient.thought = `Treated by ${st.name}`;
+          st.state = 'treating';
+          st.thought = `Treating ${patient.code}`;
+          st.actionTimer = 10;
+          continue;
+        }
+
+        const sickInmate = ctx.inmates.find((i) => i.mood < 52);
+        if (sickInmate) {
+          st.path = findPath(ctx.grid, here, {
+            floor: sickInmate.floor,
+            x: Math.round(sickInmate.x),
+            z: Math.round(sickInmate.z),
+          });
+          st.state = 'treating';
+          st.thought = `Attending ${sickInmate.code}`;
+          st.actionTimer = 8;
+          continue;
+        }
+
+        const clinicSpots = findNearestTargets(ctx.grid, here, {
+          furniture: ['medical_bed', 'exam_table', 'vitals_monitor', 'medicine_cabinet', 'defibrillator'],
+          zone: ['infirmary'],
+        });
+        if (clinicSpots.length > 0) {
+          const pick = clinicSpots[Math.floor(Math.random() * clinicSpots.length)];
+          st.path = findPath(ctx.grid, here, pick);
+          st.state = 'patrolling';
+          st.thought = 'On duty in Infirmary';
+          st.actionTimer = 18;
+        } else {
+          const gridH = ctx.grid[0]?.length ?? 32;
+          const gridW = ctx.grid[0]?.[0]?.length ?? 32;
+          const rx = clamp(2 + Math.floor(Math.random() * (gridW - 4)), 1, gridW - 2);
+          const rz = clamp(2 + Math.floor(Math.random() * (gridH - 4)), 1, gridH - 2);
+          if (isWalkableTile(ctx.grid[0][rz][rx].tile)) {
+            st.path = findPath(ctx.grid, here, { floor: 0, x: rx, z: rz });
+            st.state = 'patrolling';
+            st.thought = 'Making medical rounds';
+            st.actionTimer = 12;
+          }
+        }
       } else {
-        // Janitor: clean laundry, showers, gardens, canteen & cellblocks
+        // Janitor: clean laundry, showers, gardens, infirmary, canteen & cellblocks
         const cleanSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['washing_machine', 'dryer', 'showerhead', 'planter_box', 'toilet'],
-          zone: ['laundry', 'shower', 'garden', 'canteen', 'cell'],
+          furniture: ['washing_machine', 'dryer', 'showerhead', 'planter_box', 'toilet', 'exam_table'],
+          zone: ['laundry', 'shower', 'garden', 'infirmary', 'canteen', 'cell'],
         });
         if (cleanSpots.length > 0) {
           const pick = cleanSpots[Math.floor(Math.random() * cleanSpots.length)];

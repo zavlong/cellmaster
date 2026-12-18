@@ -116,7 +116,8 @@ export type ZoneType =
   | 'mines'
   | 'farm'
   | 'garden'
-  | 'classroom';
+  | 'classroom'
+  | 'infirmary';
 
 export type FurnitureType =
   | 'none'
@@ -165,6 +166,13 @@ export type FurnitureType =
   | 'sewing_table'
   | 'table_saw'
   | 'dryer'
+  | 'medical_bed'
+  | 'exam_table'
+  | 'medicine_cabinet'
+  | 'vitals_monitor'
+  | 'iv_stand'
+  | 'privacy_screen'
+  | 'defibrillator'
   | 'power_generator'
   | 'water_pump'
   | 'door_controller'
@@ -455,7 +463,7 @@ export interface Inmate {
   hairColor: string;
 }
 
-export type StaffRole = 'guard' | 'cook' | 'janitor';
+export type StaffRole = 'guard' | 'cook' | 'janitor' | 'doctor';
 
 export interface StaffMember {
   id: string;
@@ -466,7 +474,7 @@ export interface StaffMember {
   z: number;
   facing: number;
   path: GridCoord[];
-  state: 'patrolling' | 'cooking' | 'searching' | 'responding' | 'idle';
+  state: 'patrolling' | 'cooking' | 'searching' | 'responding' | 'treating' | 'idle';
   thought: string;
   actionTimer: number;
 }
@@ -487,7 +495,8 @@ export type FurnitureGroup =
   | 'mines'
   | 'farm'
   | 'garden'
-  | 'classroom';
+  | 'classroom'
+  | 'medical';
 
 export interface BuildToolSelection {
   category: ToolCategory;
@@ -554,6 +563,7 @@ export interface PrisonStats {
   guardCount: number;
   cookCount: number;
   janitorCount: number;
+  doctorCount?: number;
   avgMood: number;
   incidentsToday: number;
   powerUsedKw?: number;

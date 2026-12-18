@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   Utensils,
   Sparkles,
+  HeartPulse,
   Video,
   UserCheck,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ type RoleFilter = 'all' | StaffRole;
 const ROLE_FILTERS: Array<{ id: RoleFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'guard', label: 'Guard' },
+  { id: 'doctor', label: 'Doctor' },
   { id: 'cook', label: 'Cook' },
   { id: 'janitor', label: 'Janitor' },
 ];
@@ -45,6 +47,11 @@ const ROLE_STYLES: Record<
     dot: 'bg-emerald-400',
     label: 'Janitor',
   },
+  doctor: {
+    badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+    dot: 'bg-rose-400',
+    label: 'Doctor',
+  },
 };
 
 const STATE_STYLES: Record<StaffMember['state'], string> = {
@@ -52,12 +59,14 @@ const STATE_STYLES: Record<StaffMember['state'], string> = {
   cooking: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
   searching: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
   responding: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+  treating: 'bg-teal-500/20 text-teal-300 border-teal-500/40',
   idle: 'bg-slate-700/60 text-slate-300 border-slate-600',
 };
 
 function RoleIcon({ role }: { role: StaffRole }) {
   if (role === 'guard') return <ShieldCheck className="w-3 h-3" />;
   if (role === 'cook') return <Utensils className="w-3 h-3" />;
+  if (role === 'doctor') return <HeartPulse className="w-3 h-3" />;
   return <Sparkles className="w-3 h-3" />;
 }
 

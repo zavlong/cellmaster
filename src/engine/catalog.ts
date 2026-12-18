@@ -125,6 +125,7 @@ export const FURNITURE_GROUPS: Array<{ id: FurnitureGroup; label: string }> = [
   { id: 'farm', label: 'Farm' },
   { id: 'garden', label: 'Garden' },
   { id: 'classroom', label: 'Classroom' },
+  { id: 'medical', label: 'Medical / Infirmary' },
 ];
 
 export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
@@ -158,6 +159,8 @@ export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
       return 'garden';
     case 'classroom':
       return 'classroom';
+    case 'infirmary':
+      return 'medical';
     default:
       return null;
   }
@@ -207,6 +210,7 @@ export const ZONE_TOOLS: ToolItemMeta[] = [
   { id: 'farm', label: 'Farm', cost: 0, description: 'Agricultural crop plots (Crop Plots, $15/hr)', category: 'zones', color: '#84cc16' },
   { id: 'garden', label: 'Garden', cost: 0, description: 'Calming horticulture & flowers (Planter Boxes, $10/hr + Mood)', category: 'zones', color: '#10b981' },
   { id: 'classroom', label: 'Classroom', cost: 0, description: 'Education & reform classes (Chalkboard & Desks)', category: 'zones', color: '#38bdf8' },
+  { id: 'infirmary', label: 'Infirmary', cost: 0, description: 'Medical clinic for treating injured & distressed inmates (Hospital Beds, Doctors)', category: 'zones', color: '#f43f5e' },
   { id: 'solitary', label: 'Solitary', cost: 0, description: 'Punishment cell for rulebreakers', category: 'zones', color: '#64748b' },
   { id: 'none', label: 'De-zone', cost: 0, description: 'Clears room zoning from tiles', category: 'zones', color: '#334155' },
 ];
@@ -214,13 +218,13 @@ export const ZONE_TOOLS: ToolItemMeta[] = [
 export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'bed', label: 'Prison Bed', cost: 150, description: 'Required in cells for Sleep need', category: 'furniture', groups: ['cell'] },
   { id: 'toilet', label: 'Steel Toilet', cost: 100, description: 'Satisfies Bladder need', category: 'furniture', groups: ['cell', 'bathroom'] },
-  { id: 'sink', label: 'Prison Sink', cost: 110, description: 'Freestanding sink or Toilet-Sink Combo (Hygiene)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen'] },
-  { id: 'desk', label: 'Desk', cost: 130, description: 'Writing & study desk for cells or offices', category: 'furniture', groups: ['cell', 'office', 'library', 'classroom'] },
+  { id: 'sink', label: 'Prison Sink', cost: 110, description: 'Freestanding sink or Toilet-Sink Combo (Hygiene)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen', 'medical'] },
+  { id: 'desk', label: 'Desk', cost: 130, description: 'Writing & study desk for cells or offices', category: 'furniture', groups: ['cell', 'office', 'library', 'classroom', 'medical'] },
   { id: 'simple_desk', label: 'Simple Desk', cost: 75, description: 'Clean small desk with nothing on it', category: 'furniture', groups: ['cell', 'office', 'rec', 'classroom', 'library', 'workshop'] },
   { id: 'shelf', label: 'Shelf', cost: 55, description: 'Wall-mounted shelf (use ↑/↓ to adjust height)', category: 'furniture', groups: ['cell', 'bathroom', 'kitchen', 'rec', 'office', 'workshop', 'laundry', 'library', 'farm'] },
-  { id: 'cabinet', label: 'Cabinet / Locker', cost: 95, description: 'Storage locker or filing cabinet', category: 'furniture', groups: ['cell', 'bathroom', 'office', 'workshop', 'laundry'] },
+  { id: 'cabinet', label: 'Cabinet / Locker', cost: 95, description: 'Storage locker or filing cabinet', category: 'furniture', groups: ['cell', 'bathroom', 'office', 'workshop', 'laundry', 'medical'] },
   { id: 'stool', label: 'Stool', cost: 35, description: 'Compact steel or polymer stool', category: 'furniture', groups: ['cell', 'kitchen', 'workshop'] },
-  { id: 'chair', label: 'Chair', cost: 45, description: 'Single chair for cells, offices or common rooms', category: 'furniture', groups: ['cell', 'office', 'rec', 'kitchen', 'library', 'classroom'] },
+  { id: 'chair', label: 'Chair', cost: 45, description: 'Single chair for cells, offices or common rooms', category: 'furniture', groups: ['cell', 'office', 'rec', 'kitchen', 'library', 'classroom', 'medical'] },
   { id: 'table', label: 'Dining Table', cost: 120, description: 'Canteen table for eating meals', category: 'furniture', groups: ['kitchen', 'rec', 'workshop', 'laundry'] },
   { id: 'bench', label: 'Bench', cost: 60, description: 'Seating for canteen or yard', category: 'furniture', groups: ['kitchen', 'rec', 'farm', 'garden'] },
   { id: 'serving_table', label: 'Serving Table', cost: 250, description: 'Dispenses hot meals in the Canteen', category: 'furniture', groups: ['kitchen'] },
@@ -240,7 +244,14 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'scanner_station', label: 'Booking Station', cost: 210, description: 'Mugshot backdrop & fingerprint scanner', category: 'furniture', groups: ['intake'] },
   { id: 'uniform_rack', label: 'Uniform Rack', cost: 110, description: 'Rack of fresh prison uniforms for Intake', category: 'furniture', groups: ['intake', 'cell'] },
   { id: 'guard_tower', label: 'Guard Tower', cost: 650, description: 'Elevated 2-story security watchtower with spotlight', category: 'furniture', groups: ['office'] },
-  { id: 'light', label: 'Light', cost: 45, description: 'Customizable colored light fixture (illuminates nearby rooms)', category: 'furniture', groups: ['cell', 'rec', 'kitchen', 'bathroom', 'office', 'visitation', 'intake', 'workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'classroom'] },
+  { id: 'light', label: 'Light', cost: 45, description: 'Customizable colored light fixture (illuminates nearby rooms)', category: 'furniture', groups: ['cell', 'rec', 'kitchen', 'bathroom', 'office', 'visitation', 'intake', 'workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'classroom', 'medical'] },
+  { id: 'medical_bed', label: 'Hospital Bed', cost: 260, description: 'Clinical bed with side rails for Infirmary patients (uses power)', category: 'furniture', groups: ['medical'] },
+  { id: 'exam_table', label: 'Exam Table', cost: 210, description: 'Padded clinical examination & treatment table', category: 'furniture', groups: ['medical'] },
+  { id: 'medicine_cabinet', label: 'Medicine Cabinet', cost: 160, description: 'Locked pharmaceutical supply & first-aid cabinet', category: 'furniture', groups: ['medical'] },
+  { id: 'vitals_monitor', label: 'Vitals Monitor', cost: 240, description: 'Wheeled ECG telemetry cart & patient vitals display (uses power)', category: 'furniture', groups: ['medical'] },
+  { id: 'iv_stand', label: 'IV Drip Stand', cost: 85, description: 'Chrome rolling stand with saline IV bag', category: 'furniture', groups: ['medical'] },
+  { id: 'privacy_screen', label: 'Privacy Screen', cost: 75, description: '3-panel folding medical partition screen', category: 'furniture', groups: ['medical'] },
+  { id: 'defibrillator', label: 'Crash Cart / Defib', cost: 290, description: 'Emergency resuscitation trolley & defibrillator (uses power)', category: 'furniture', groups: ['medical'] },
   { id: 'washing_machine', label: 'Washing Machine', cost: 220, description: 'Industrial washer for Laundry rooms (uses power & water)', category: 'furniture', groups: ['laundry'] },
   { id: 'dryer', label: 'Drying Machine', cost: 230, description: 'High-heat tumble dryer for Laundry rooms ($14/hr · uses power)', category: 'furniture', groups: ['laundry'] },
   { id: 'ironing_board', label: 'Ironing Board', cost: 90, description: 'Presses washed inmate uniforms in Laundry', category: 'furniture', groups: ['laundry'] },
@@ -272,6 +283,7 @@ export const UTILITY_TOOLS: ToolItemMeta[] = [
 
 export const STAFF_TOOLS: ToolItemMeta[] = [
   { id: 'guard', label: 'Hire Guard', cost: 500, description: 'Patrols, searches contraband, maintains order ($120/day)', category: 'staff' },
+  { id: 'doctor', label: 'Hire Doctor', cost: 600, description: 'Staffs the Infirmary & heals injured or stressed inmates ($160/day)', category: 'staff' },
   { id: 'cook', label: 'Hire Cook', cost: 400, description: 'Prepares meals in the Kitchen ($90/day)', category: 'staff' },
   { id: 'janitor', label: 'Hire Janitor', cost: 350, description: 'Keeps floors & facilities spotless ($75/day)', category: 'staff' },
 ];
@@ -307,6 +319,7 @@ export const ZONE_COLORS: Record<ZoneType, string> = {
   farm: '#84cc16',
   garden: '#10b981',
   classroom: '#38bdf8',
+  infirmary: '#f43f5e',
   solitary: '#64748b',
 };
 

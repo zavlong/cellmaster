@@ -636,10 +636,85 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
           <circle cx="19" cy="11" r="2.6" fill="#facc15" stroke="#0f172a" strokeWidth="0.9" />
         </svg>
       );
+    case 'medical_bed':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="4,12 15,6.5 21,9.5 10,15" fill="#38bdf8" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,12 10,15 10,18 4,15" fill="#0284c7" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="10,15 21,9.5 21,12.5 10,18" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="13,7.5 16.5,5.8 19.5,7.2 16,8.9" fill="#ffffff" stroke="#0f172a" strokeWidth="0.7" />
+        </svg>
+      );
+    case 'exam_table':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="4.5,11 14.5,6 20.5,9 10.5,14" fill="#0d9488" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="5.5,12 10.5,14.5 10.5,19.5 5.5,17" fill="#f1f5f9" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="10.5,14.5 19.5,10 19.5,15 10.5,19.5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+        </svg>
+      );
+    case 'medicine_cabinet':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,3 18,6 12,9 6,6" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="6,6 12,9 12,21 6,18" fill="#e2e8f0" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="18,6 12,9 12,21 18,18" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <line x1="15" y1="12" x2="15" y2="16" stroke="#ef4444" strokeWidth="1.6" />
+          <line x1="13" y1="14" x2="17" y2="14" stroke="#ef4444" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'vitals_monitor':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <rect x="6" y="4" width="12" height="9" rx="1.2" fill="#f1f5f9" stroke="#0f172a" strokeWidth="0.9" />
+          <rect x="7.5" y="5.5" width="9" height="6" fill="#052e16" />
+          <polyline points="8,8.5 10,8.5 11.2,6.2 12.6,10.5 14,8.5 16,8.5" fill="none" stroke="#4ade80" strokeWidth="1.2" />
+          <line x1="12" y1="13" x2="12" y2="20" stroke="#64748b" strokeWidth="1.8" />
+          <ellipse cx="12" cy="20" rx="4.5" ry="1.8" fill="#334155" />
+        </svg>
+      );
+    case 'iv_stand':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <line x1="12" y1="4" x2="12" y2="20" stroke="#cbd5e1" strokeWidth="1.6" />
+          <line x1="8.5" y1="5" x2="15.5" y2="5" stroke="#cbd5e1" strokeWidth="1.4" />
+          <rect x="8" y="6" width="3.5" height="5" rx="0.8" fill="#7dd3fc" stroke="#0f172a" strokeWidth="0.7" />
+          <line x1="8.5" y1="21" x2="15.5" y2="19" stroke="#64748b" strokeWidth="1.4" />
+          <line x1="8.5" y1="19" x2="15.5" y2="21" stroke="#64748b" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'privacy_screen':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="3,6 9,4.5 9,19.5 3,21" fill="#ccfbf1" stroke="#475569" strokeWidth="0.9" />
+          <polygon points="9,4.5 15,6 15,21 9,19.5" fill="#99f6e4" stroke="#475569" strokeWidth="0.9" />
+          <polygon points="15,6 21,4.5 21,19.5 15,21" fill="#ccfbf1" stroke="#475569" strokeWidth="0.9" />
+        </svg>
+      );
+    case 'defibrillator':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,8 19.5,11.8 12,15.5 4.5,11.8" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4.5,11.8 12,15.5 12,21 4.5,17.2" fill="#dc2626" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="19.5,11.8 12,15.5 12,21 19.5,17.2" fill="#991b1b" stroke="#0f172a" strokeWidth="0.9" />
+          <rect x="8.5" y="4.5" width="7" height="5" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.8" />
+          <rect x="9.8" y="5.7" width="4.4" height="2.6" fill="#f59e0b" />
+        </svg>
+      );
 
     // Staff
     case 'guard':
       return isoBox('#3b82f6', '#1d4ed8', '#1e3a8a');
+    case 'doctor':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,4 20,8 12,12 4,8" fill="#ffffff" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,8 12,12 12,20 4,16" fill="#e2e8f0" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="20,8 12,12 12,20 20,16" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <line x1="16" y1="12" x2="16" y2="16" stroke="#ef4444" strokeWidth="1.8" />
+          <line x1="14" y1="14" x2="18" y2="14" stroke="#ef4444" strokeWidth="1.8" />
+        </svg>
+      );
     case 'cook':
       return isoBox('#ffffff', '#e2e8f0', '#cbd5e1');
     case 'janitor':
