@@ -33,7 +33,7 @@ import {
 } from './engine/catalog';
 import { computeUtilityNetworks } from './engine/utilities';
 import { getEffectiveCellAccess } from './engine/securityAccess';
-import { evaluateCellRoomAt } from './engine/cellRooms';
+import { evaluateCellRoomAt, evaluateRoomAt, isRoomBarrier } from './engine/cellRooms';
 import {
   CellData,
   GRID_H,
@@ -634,7 +634,7 @@ export function App() {
         setHudTick((t) => t + 1);
         return;
       }
-      if (cell.zone === 'cell') {
+      if (cell.zone !== 'none' && !isRoomBarrier(cell)) {
         setSelectedEntity(null);
         setSelectedCellCoord({ floor, x, z });
       } else {
@@ -825,6 +825,7 @@ export function App() {
             }
           }
           cell.tile = 'window';
+          cell.zone = 'none';
           cell.wallKind = 'inner';
           cell.wallMaterial = inherited?.wallMaterial ?? activeTool.wallMaterial;
           cell.wallColor = inherited?.wallColor ?? activeTool.wallColor;
@@ -842,6 +843,7 @@ export function App() {
             activeTool.wallMaterial === 'iron_bars' || activeTool.wallMaterial === 'fence'
               ? 'wall_bars'
               : 'wall_brick';
+          cell.zone = 'none';
           cell.wallKind = isOuter ? 'outer' : 'inner';
           cell.wallMaterial = activeTool.wallMaterial;
           cell.wallColor = activeTool.wallColor;
@@ -929,6 +931,7 @@ export function App() {
           }
         }
         cell.tile = activeTool.id as TileType;
+        cell.zone = 'none';
         cell.wallMaterial = inherited?.wallMaterial ?? activeTool.wallMaterial;
         cell.wallColor = inherited?.wallColor ?? activeTool.wallColor;
         cell.wallThickness = inherited?.wallThickness ?? activeTool.wallThickness;
@@ -965,6 +968,10 @@ export function App() {
         pushNotification(ctx, 'Build a floor slab on this upper level first!', 'warning');
         return;
       }
+      if (activeTool.id !== 'set_access' && activeTool.id !== 'none' && isRoomBarrier(cell)) {
+        pushNotification(ctx, 'Cannot paint room zones on walls or doors — walls separate rooms.', 'warning');
+        return;
+      }
       if (activeTool.id === 'set_access') {
         cell.securityZone =
           activeTool.zoneSecurity === 'shared' ? undefined : activeTool.zoneSecurity;
@@ -980,7 +987,7 @@ export function App() {
             ? 'solitary'
             : undefined;
       }
-      sc.rebuildTile(cell);
+      sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
       if (utilityViewRef.current === 'security') {
         sc.refreshUtilityOverlay(ctx.grid);
       }
@@ -1385,6 +1392,9 @@ export function App() {
 
         if (activeTool.category === 'zones') {
           if (cell.tile === 'empty') continue;
+          if (activeTool.id !== 'set_access' && activeTool.id !== 'none' && isRoomBarrier(cell)) {
+            continue;
+          }
           if (activeTool.id === 'set_access') {
             cell.securityZone =
               activeTool.zoneSecurity === 'shared' ? undefined : activeTool.zoneSecurity;
@@ -1400,7 +1410,7 @@ export function App() {
                 ? 'solitary'
                 : undefined;
           }
-          sc.rebuildTile(cell);
+          changedCoords.push({ x, z });
           placed++;
           continue;
         }
@@ -1559,6 +1569,7 @@ export function App() {
               }
             }
             cell.tile = 'window';
+            cell.zone = 'none';
             cell.wallKind = 'inner';
             cell.wallMaterial = inherited?.wallMaterial ?? activeTool.wallMaterial;
             cell.wallColor = inherited?.wallColor ?? activeTool.wallColor;
@@ -1576,6 +1587,7 @@ export function App() {
               activeTool.wallMaterial === 'iron_bars' || activeTool.wallMaterial === 'fence'
                 ? 'wall_bars'
                 : 'wall_brick';
+            cell.zone = 'none';
             cell.wallKind = isOuter ? 'outer' : 'inner';
             cell.wallMaterial = activeTool.wallMaterial;
             cell.wallColor = activeTool.wallColor;
@@ -1643,6 +1655,7 @@ export function App() {
             }
           }
           cell.tile = activeTool.id as TileType;
+          cell.zone = 'none';
           cell.wallMaterial = inherited?.wallMaterial ?? activeTool.wallMaterial;
           cell.wallColor = inherited?.wallColor ?? activeTool.wallColor;
           cell.wallThickness = inherited?.wallThickness ?? activeTool.wallThickness;
@@ -1669,9 +1682,10 @@ export function App() {
 
       if (changedCoords.length > 0) {
         if (
-          activeTool.id !== 'demolish' ||
-          demolishTarget === 'walls' ||
-          demolishTarget === 'all'
+          activeTool.category !== 'zones' &&
+          (activeTool.id !== 'demolish' ||
+            demolishTarget === 'walls' ||
+            demolishTarget === 'all')
         ) {
           const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
           for (const uc of upperChanged) {
@@ -1739,7 +1753,7 @@ export function App() {
         } else if (zCell.zone !== 'none' || zCell.securityZone) {
           zCell.zone = 'none';
           zCell.securityZone = undefined;
-          sceneRef.current?.rebuildTile(zCell);
+          sceneRef.current?.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
           if (utilityViewRef.current === 'security') {
             sceneRef.current?.refreshUtilityOverlay(ctx.grid);
           }
@@ -2407,12 +2421,12 @@ export function App() {
     selectedEntity?.type === 'staff'
       ? ctx.staff.find((s) => s.id === selectedEntity.id) ?? null
       : null;
-  const hoverCellRoom = hoverCoord
-    ? evaluateCellRoomAt(ctx.grid, hoverCoord.floor, hoverCoord.x, hoverCoord.z, ctx.inmates)
+  const hoverRoom = hoverCoord
+    ? evaluateRoomAt(ctx.grid, hoverCoord.floor, hoverCoord.x, hoverCoord.z, ctx.inmates)
     : null;
-  const selectedCellRoom =
+  const selectedRoom =
     !selectedEntity && selectedCellCoord
-      ? evaluateCellRoomAt(
+      ? evaluateRoomAt(
           ctx.grid,
           selectedCellCoord.floor,
           selectedCellCoord.x,
@@ -2420,8 +2434,8 @@ export function App() {
           ctx.inmates
         )
       : null;
-  const selectedCellInmates = selectedCellRoom
-    ? ctx.inmates.filter((i) => selectedCellRoom.inmateIds.includes(i.id))
+  const selectedCellInmates = selectedRoom?.cell
+    ? ctx.inmates.filter((i) => selectedRoom.cell!.inmateIds.includes(i.id))
     : [];
   const profileInmate = profileInmateId
     ? ctx.inmates.find((i) => i.id === profileInmateId) ?? null
@@ -2635,7 +2649,7 @@ export function App() {
           <InspectorPanel
             inmate={selectedInmate}
             staff={selectedStaff}
-            cellRoom={selectedCellRoom}
+            room={selectedRoom}
             cellInmates={selectedCellInmates}
             rules={ctx.rules}
             isFollowing={followId !== null && followId === selectedEntity?.id}
@@ -2716,7 +2730,7 @@ export function App() {
                 ? getEffectiveCellAccess(ctx.grid[hoverCoord.floor][hoverCoord.z][hoverCoord.x])
                 : undefined
             }
-            hoverCellRoom={hoverCellRoom}
+            hoverRoom={hoverRoom}
             eyedropperActive={eyedropperActive}
             onToggleEyedropper={() => setEyedropperActive((e) => !e)}
             furnitureGroup={furnitureGroup}

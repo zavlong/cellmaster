@@ -88,6 +88,7 @@ function setWall(
   const cell = grid[0]?.[z]?.[x];
   if (!cell) return;
   cell.tile = tile;
+  cell.zone = 'none';
   cell.wallMaterial = mat;
   cell.wallColor = color;
   cell.wallKind = wallKind;
@@ -110,6 +111,7 @@ function setDoor(
   const cell = grid[0]?.[z]?.[x];
   if (!cell) return;
   cell.tile = tile;
+  cell.zone = 'none';
   cell.rot = rot;
   if (wallMat) cell.wallMaterial = wallMat;
   if (wallColor) cell.wallColor = wallColor;
@@ -126,6 +128,7 @@ function setWindow(
   const cell = grid[0]?.[z]?.[x];
   if (!cell) return;
   cell.tile = 'window';
+  cell.zone = 'none';
   cell.rot = rot;
   cell.wallMaterial = wallMat;
   cell.wallColor = wallColor;

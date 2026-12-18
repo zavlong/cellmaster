@@ -47,14 +47,14 @@ import {
 import { HsvColorPicker } from './HsvColorPicker';
 import { IsoIcon } from './IsoIcon';
 import { getAllSectorOptions, getSectorMeta } from '../engine/securityAccess';
-import { CellRoomInfo } from '../engine/cellRooms';
+import { RoomInfo, ZONE_LABELS } from '../engine/cellRooms';
 
 interface BuildDockProps {
   tool: BuildToolSelection;
   onSelectTool: (t: BuildToolSelection) => void;
   hoverCoord: { floor: number; x: number; z: number } | null;
   hoverAccess?: SectorAccess;
-  hoverCellRoom?: CellRoomInfo | null;
+  hoverRoom?: RoomInfo | null;
   eyedropperActive: boolean;
   onToggleEyedropper: () => void;
   furnitureGroup: FurnitureGroup;
@@ -113,7 +113,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onSelectTool,
   hoverCoord,
   hoverAccess,
-  hoverCellRoom,
+  hoverRoom,
   eyedropperActive,
   onToggleEyedropper,
   furnitureGroup,
@@ -285,14 +285,53 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 </span>
               );
             })()}
-            {hoverCellRoom && (
-              <span
-                title={`${hoverCellRoom.gradeLabel} · ${hoverCellRoom.singleBeds} single, ${hoverCellRoom.bunkBeds} bunk (${hoverCellRoom.tileCount} tiles) · Bonuses: ${hoverCellRoom.bonuses.join(', ') || 'None'}`}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#2c4360]/12 text-[10px] font-bold text-[#2c4360]"
-              >
-                Cell · Cap {hoverCellRoom.occupied}/{hoverCellRoom.capacity} · Q {hoverCellRoom.quality}/10
-              </span>
-            )}
+            {hoverRoom && (() => {
+              const enclosureTooltip = `${hoverRoom.openEdgeCount} open edge${
+                hoverRoom.openEdgeCount === 1 ? '' : 's'
+              }${
+                hoverRoom.touchingZones.length > 0
+                  ? ` · Unseparated from: ${hoverRoom.touchingZones
+                      .map((z) => ZONE_LABELS[z])
+                      .join(', ')}`
+                  : ''
+              }`;
+              if (hoverRoom.cell) {
+                const cell = hoverRoom.cell;
+                if (!hoverRoom.enclosed) {
+                  return (
+                    <span
+                      title={enclosureTooltip}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#8f2424]/15 text-[10px] font-bold text-[#8f2424]"
+                    >
+                      Cell · Needs Walls
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    title={`${cell.gradeLabel} · ${cell.singleBeds} single, ${cell.bunkBeds} bunk (${cell.tileCount} tiles) · Bonuses: ${cell.bonuses.join(', ') || 'None'}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#2c4360]/12 text-[10px] font-bold text-[#2c4360]"
+                  >
+                    Cell · Cap {cell.occupied}/{cell.capacity} · Q {cell.quality}/10
+                  </span>
+                );
+              }
+              return (
+                <>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#2c4360]/12 text-[10px] font-bold text-[#2c4360]">
+                    {hoverRoom.label} · {hoverRoom.tileCount} tiles
+                  </span>
+                  {!hoverRoom.isOutdoor && !hoverRoom.enclosed && (
+                    <span
+                      title={enclosureTooltip}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#8f2424]/15 text-[10px] font-bold text-[#8f2424]"
+                    >
+                      Needs Walls
+                    </span>
+                  )}
+                </>
+              );
+            })()}
           </span>
         )}
       </div>

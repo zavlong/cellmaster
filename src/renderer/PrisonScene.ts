@@ -23,6 +23,7 @@ import {
   WallMaterial,
 } from '../types/prison';
 import { isBareGroundTile, isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
+import { isOutdoorZone, isRoomBarrier } from '../engine/cellRooms';
 import { getEffectiveCellAccess, getSectorMeta } from '../engine/securityAccess';
 import { NaturalTerrainLayer } from './naturalTerrain';
 import {
@@ -1791,6 +1792,59 @@ export class PrisonScene {
       zPlane.rotation.x = -Math.PI / 2;
       zPlane.position.y = 0.02;
       grp.add(zPlane);
+
+      // Highlight open (non-wall/non-door) edges on indoor rooms so players see where walls are missing
+      if (!isOutdoorZone(cell.zone) && !isRoomBarrier(cell) && this.gridRef) {
+        const fGrid = this.gridRef[cell.floor];
+        if (fGrid) {
+          const isOpenEdge = (nx: number, nz: number): boolean => {
+            if (nx < 0 || nx >= this.gridW || nz < 0 || nz >= this.gridH) return true;
+            const nb = fGrid[nz][nx];
+            return !isRoomBarrier(nb) && nb.zone !== cell.zone;
+          };
+          const openN = isOpenEdge(cell.x, cell.z - 1);
+          const openS = isOpenEdge(cell.x, cell.z + 1);
+          const openW = isOpenEdge(cell.x - 1, cell.z);
+          const openE = isOpenEdge(cell.x + 1, cell.z);
+          if (openN || openS || openW || openE) {
+            let warnMat = this.zoneMats.get('room_open_edge');
+            if (!warnMat) {
+              warnMat = new THREE.MeshBasicMaterial({
+                color: '#dc2626',
+                transparent: true,
+                opacity: 0.85,
+                depthWrite: false,
+              });
+              warnMat.userData.shared = true;
+              this.zoneMats.set('room_open_edge', warnMat);
+            }
+            if (openN) {
+              const m = new THREE.Mesh(this.secEdgeHGeo, warnMat);
+              m.rotation.x = -Math.PI / 2;
+              m.position.set(0, 0.034, -0.94);
+              grp.add(m);
+            }
+            if (openS) {
+              const m = new THREE.Mesh(this.secEdgeHGeo, warnMat);
+              m.rotation.x = -Math.PI / 2;
+              m.position.set(0, 0.034, 0.94);
+              grp.add(m);
+            }
+            if (openW) {
+              const m = new THREE.Mesh(this.secEdgeVGeo, warnMat);
+              m.rotation.x = -Math.PI / 2;
+              m.position.set(-0.94, 0.034, 0);
+              grp.add(m);
+            }
+            if (openE) {
+              const m = new THREE.Mesh(this.secEdgeVGeo, warnMat);
+              m.rotation.x = -Math.PI / 2;
+              m.position.set(0.94, 0.034, 0);
+              grp.add(m);
+            }
+          }
+        }
+      }
     }
 
     // Subtle security/punishment perimeter trim when restricted
@@ -3013,8 +3067,9 @@ export class PrisonScene {
       const nx = x + dx;
       const nz = z + dz;
       if (nx >= 0 && nx < this.gridW && nz >= 0 && nz < this.gridH) {
-        if (isWallTile(grid[floor][nz][nx].tile)) {
-          this.rebuildTile(grid[floor][nz][nx]);
+        const nb = grid[floor][nz][nx];
+        if (isWallTile(nb.tile) || (Math.abs(dx) + Math.abs(dz) === 1 && nb.zone !== 'none')) {
+          this.rebuildTile(nb);
         }
       }
     }
@@ -3050,7 +3105,10 @@ export class PrisonScene {
         const nz = z + dz;
         if (nx < 0 || nx >= this.gridW || nz < 0 || nz >= this.gridH) continue;
         if (dx !== 0 || dz !== 0) {
-          if (!isWallTile(grid[floor][nz][nx].tile)) continue;
+          const nb = grid[floor][nz][nx];
+          if (!isWallTile(nb.tile) && !(Math.abs(dx) + Math.abs(dz) === 1 && nb.zone !== 'none')) {
+            continue;
+          }
         }
         const key = `${nx},${nz}`;
         if (rebuilt.has(key)) continue;

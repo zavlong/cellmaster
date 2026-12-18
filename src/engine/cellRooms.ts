@@ -4,9 +4,41 @@ import {
   GridCoord,
   Inmate,
   SectorAccess,
+  ZoneType,
 } from '../types/prison';
 import { isDoorTile, isWallTile } from './catalog';
 import { getEffectiveCellAccess } from './securityAccess';
+
+export const OUTDOOR_ZONES = new Set<ZoneType>(['yard', 'mines', 'farm', 'garden']);
+
+export function isOutdoorZone(zone: ZoneType): boolean {
+  return OUTDOOR_ZONES.has(zone);
+}
+
+export function isRoomBarrier(cell: CellData | undefined): boolean {
+  return Boolean(cell && (isWallTile(cell.tile) || isDoorTile(cell.tile)));
+}
+
+export const ZONE_LABELS: Record<ZoneType, string> = {
+  none: 'Unzoned',
+  cell: 'Cell',
+  solitary: 'Solitary',
+  canteen: 'Canteen',
+  kitchen: 'Kitchen',
+  shower: 'Shower',
+  yard: 'Yard',
+  common: 'Common Room',
+  visitation: 'Visitation',
+  intake: 'Intake',
+  library: 'Library',
+  laundry: 'Laundry',
+  workshop: 'Workshop',
+  mines: 'Mines',
+  farm: 'Farm',
+  garden: 'Garden',
+  classroom: 'Classroom',
+  infirmary: 'Infirmary',
+};
 
 export interface CellRoomInfo {
   floor: number;
@@ -14,6 +46,7 @@ export interface CellRoomInfo {
   tileCount: number;
   singleBeds: number;
   bunkBeds: number;
+  bedCapacity: number;
   capacity: number;
   occupied: number;
   inmateIds: string[];
@@ -23,6 +56,23 @@ export interface CellRoomInfo {
   bonuses: string[];
   tips: string[];
   tilesPerInmate: number;
+  enclosed: boolean;
+  openEdgeCount: number;
+  touchingZones: ZoneType[];
+}
+
+export interface RoomInfo {
+  zone: ZoneType;
+  label: string;
+  floor: number;
+  anchor: GridCoord;
+  tileCount: number;
+  sector: SectorAccess;
+  isOutdoor: boolean;
+  enclosed: boolean;
+  openEdgeCount: number;
+  touchingZones: ZoneType[];
+  cell?: CellRoomInfo;
 }
 
 const SEATING_TYPES = new Set<FurnitureType>([
@@ -49,30 +99,44 @@ const COMFORT_TYPES = new Set<FurnitureType>([
   'vending_machine',
 ]);
 
-function isCellRoomTile(c: CellData | undefined): c is CellData {
-  return Boolean(c && c.zone === 'cell' && !isWallTile(c.tile) && !isDoorTile(c.tile));
+interface RoomComponent {
+  zone: ZoneType;
+  anchor: GridCoord;
+  roomCells: CellData[];
+  visited: Set<string>;
+  openEdgeCount: number;
+  touchingZones: ZoneType[];
+  isOutdoor: boolean;
+  enclosed: boolean;
 }
 
-export function evaluateCellRoomAt(
-  grid: CellData[][][],
+const CARDINAL_DIRS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+function collectRoomComponent(
+  fGrid: CellData[][],
   floor: number,
-  x: number,
-  z: number,
-  inmates: Inmate[]
-): CellRoomInfo | null {
-  const fGrid = grid[floor];
-  if (!fGrid) return null;
+  startX: number,
+  startZ: number
+): RoomComponent | null {
   const gridH = fGrid.length;
   const gridW = fGrid[0]?.length ?? 0;
-  if (x < 0 || x >= gridW || z < 0 || z >= gridH) return null;
+  if (startX < 0 || startX >= gridW || startZ < 0 || startZ >= gridH) return null;
 
-  const start = fGrid[z][x];
-  if (!isCellRoomTile(start)) return null;
+  const start = fGrid[startZ][startX];
+  if (!start || start.zone === 'none' || isRoomBarrier(start)) return null;
 
-  const visited = new Set<string>([`${x},${z}`]);
+  const zone = start.zone;
+  const visited = new Set<string>([`${startX},${startZ}`]);
   const queue: CellData[] = [start];
   const roomCells: CellData[] = [];
-  let anchor: GridCoord = { floor, x, z };
+  let anchor: GridCoord = { floor, x: startX, z: startZ };
+  let openEdgeCount = 0;
+  const touchingZonesSet = new Set<ZoneType>();
 
   for (let head = 0; head < queue.length; head++) {
     const cur = queue[head];
@@ -80,28 +144,125 @@ export function evaluateCellRoomAt(
     if (cur.z < anchor.z || (cur.z === anchor.z && cur.x < anchor.x)) {
       anchor = { floor, x: cur.x, z: cur.z };
     }
-    for (const [dx, dz] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
+    for (const [dx, dz] of CARDINAL_DIRS) {
       const nx = cur.x + dx;
       const nz = cur.z + dz;
-      if (nx < 0 || nx >= gridW || nz < 0 || nz >= gridH) continue;
-      const key = `${nx},${nz}`;
-      if (visited.has(key)) continue;
+      if (nx < 0 || nx >= gridW || nz < 0 || nz >= gridH) {
+        openEdgeCount++;
+        continue;
+      }
       const nb = fGrid[nz][nx];
-      if (isCellRoomTile(nb)) {
-        visited.add(key);
-        queue.push(nb);
+      if (isRoomBarrier(nb)) {
+        continue;
+      }
+      if (nb.zone === zone) {
+        const key = `${nx},${nz}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          queue.push(nb);
+        }
+      } else {
+        openEdgeCount++;
+        if (nb.zone !== 'none') {
+          touchingZonesSet.add(nb.zone);
+        }
       }
     }
   }
 
+  const isOutdoor = isOutdoorZone(zone);
+  const enclosed = isOutdoor || openEdgeCount === 0;
+  return {
+    zone,
+    anchor,
+    roomCells,
+    visited,
+    openEdgeCount,
+    touchingZones: Array.from(touchingZonesSet),
+    isOutdoor,
+    enclosed,
+  };
+}
+
+/**
+ * Computes a fast per-floor validity mask (O(W*H)) marking non-barrier tiles
+ * that are valid active rooms: outdoor zones OR wall/door-enclosed indoor rooms.
+ */
+export function computeValidIndoorZoneMask(fGrid: CellData[][]): Uint8Array {
+  const gridH = fGrid.length;
+  const gridW = fGrid[0]?.length ?? 0;
+  const mask = new Uint8Array(gridW * gridH);
+  const seen = new Uint8Array(gridW * gridH);
+
+  for (let z = 0; z < gridH; z++) {
+    for (let x = 0; x < gridW; x++) {
+      const idx = z * gridW + x;
+      if (seen[idx]) continue;
+      seen[idx] = 1;
+      const start = fGrid[z][x];
+      if (!start || start.zone === 'none' || isRoomBarrier(start)) continue;
+
+      const zone = start.zone;
+      if (isOutdoorZone(zone)) {
+        mask[idx] = 1;
+        continue;
+      }
+
+      const compIndices: number[] = [idx];
+      let openEdges = 0;
+      for (let head = 0; head < compIndices.length; head++) {
+        const cIdx = compIndices[head];
+        const cx = cIdx % gridW;
+        const cz = (cIdx - cx) / gridW;
+        for (const [dx, dz] of CARDINAL_DIRS) {
+          const nx = cx + dx;
+          const nz = cz + dz;
+          if (nx < 0 || nx >= gridW || nz < 0 || nz >= gridH) {
+            openEdges++;
+            continue;
+          }
+          const nb = fGrid[nz][nx];
+          if (isRoomBarrier(nb)) continue;
+          if (nb.zone === zone) {
+            const nIdx = nz * gridW + nx;
+            if (!seen[nIdx]) {
+              seen[nIdx] = 1;
+              compIndices.push(nIdx);
+            }
+          } else {
+            openEdges++;
+          }
+        }
+      }
+
+      if (openEdges === 0) {
+        for (const cIdx of compIndices) {
+          mask[cIdx] = 1;
+        }
+      }
+    }
+  }
+  return mask;
+}
+
+function deriveSectorFromCells(roomCells: CellData[]): SectorAccess {
+  for (const c of roomCells) {
+    const acc = getEffectiveCellAccess(c);
+    if (acc !== 'shared') return acc;
+  }
+  return 'shared';
+}
+
+function evaluateCellFromComponent(
+  fGrid: CellData[][],
+  floor: number,
+  comp: RoomComponent,
+  inmates: Inmate[],
+  sector: SectorAccess
+): CellRoomInfo {
+  const { roomCells, visited, anchor, enclosed, openEdgeCount, touchingZones } = comp;
   let singleBeds = 0;
   let bunkBeds = 0;
-  let sector: SectorAccess = 'shared';
   let hasToilet = false;
   let hasWash = false;
   let hasLight = false;
@@ -135,26 +296,34 @@ export function evaluateCellRoomAt(
     if (COMFORT_TYPES.has(type)) hasComfort = true;
   };
 
-  for (const c of roomCells) {
-    if (sector === 'shared') {
-      const acc = getEffectiveCellAccess(c);
-      if (acc !== 'shared') sector = acc;
+  const inspectWallMount = (nb: CellData) => {
+    if (nb.furnitureList && nb.furnitureList.length > 0) {
+      for (const item of nb.furnitureList) {
+        if (item.type === 'light') hasLight = true;
+        if (item.type === 'shelf') hasStorageOrBooks = true;
+      }
+    } else if (nb.furniture === 'light') {
+      hasLight = true;
+    } else if (nb.furniture === 'shelf') {
+      hasStorageOrBooks = true;
     }
+  };
+
+  const seenWallNeighbors = new Set<string>();
+  for (const c of roomCells) {
     if (c.floorTile === 'floor_wood' || c.floorTile === 'floor_tile') {
       finishedTiles++;
     }
-    if (!hasWindow) {
-      for (const [dx, dz] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const nb = fGrid[c.z + dz]?.[c.x + dx];
-        if (nb && nb.tile === 'window') {
-          hasWindow = true;
-          break;
-        }
+    for (const [dx, dz] of CARDINAL_DIRS) {
+      const nx = c.x + dx;
+      const nz = c.z + dz;
+      const nb = fGrid[nz]?.[nx];
+      if (!nb || !isRoomBarrier(nb)) continue;
+      if (nb.tile === 'window') hasWindow = true;
+      const wKey = `${nx},${nz}`;
+      if (!seenWallNeighbors.has(wKey)) {
+        seenWallNeighbors.add(wKey);
+        inspectWallMount(nb);
       }
     }
     if (c.furnitureList && c.furnitureList.length > 0) {
@@ -167,7 +336,7 @@ export function evaluateCellRoomAt(
   }
 
   const tileCount = roomCells.length;
-  const capacity = singleBeds + bunkBeds * 2;
+  const bedCapacity = singleBeds + bunkBeds * 2;
   const inmateIds: string[] = [];
   for (const inm of inmates) {
     if (
@@ -181,8 +350,39 @@ export function evaluateCellRoomAt(
 
   const bonuses: string[] = [];
   const tips: string[] = [];
-  let score = 0;
 
+  if (!enclosed) {
+    tips.push('Enclose with walls & doors — rooms must be separated by walls');
+    if (touchingZones.length > 0) {
+      tips.push(
+        `Add a dividing wall between this Cell and ${touchingZones
+          .map((z) => ZONE_LABELS[z])
+          .join(', ')}`
+      );
+    }
+    return {
+      floor,
+      anchor,
+      tileCount,
+      singleBeds,
+      bunkBeds,
+      bedCapacity,
+      capacity: 0,
+      occupied: inmateIds.length,
+      inmateIds,
+      sector,
+      quality: 0,
+      gradeLabel: 'Not Enclosed',
+      bonuses,
+      tips,
+      tilesPerInmate: 0,
+      enclosed,
+      openEdgeCount,
+      touchingZones,
+    };
+  }
+
+  const capacity = bedCapacity;
   if (capacity === 0) {
     return {
       floor,
@@ -190,6 +390,7 @@ export function evaluateCellRoomAt(
       tileCount,
       singleBeds,
       bunkBeds,
+      bedCapacity,
       capacity: 0,
       occupied: inmateIds.length,
       inmateIds,
@@ -199,9 +400,13 @@ export function evaluateCellRoomAt(
       bonuses,
       tips: ['Place a Bed (+1) or Bunk Bed (+2) to add capacity'],
       tilesPerInmate: 0,
+      enclosed,
+      openEdgeCount,
+      touchingZones,
     };
   }
 
+  let score = 0;
   const tilesPerInmate = tileCount / capacity;
   if (tilesPerInmate >= 6) {
     score += 2;
@@ -295,6 +500,7 @@ export function evaluateCellRoomAt(
     tileCount,
     singleBeds,
     bunkBeds,
+    bedCapacity,
     capacity,
     occupied: inmateIds.length,
     inmateIds,
@@ -304,5 +510,54 @@ export function evaluateCellRoomAt(
     bonuses,
     tips,
     tilesPerInmate,
+    enclosed,
+    openEdgeCount,
+    touchingZones,
+  };
+}
+
+export function evaluateCellRoomAt(
+  grid: CellData[][][],
+  floor: number,
+  x: number,
+  z: number,
+  inmates: Inmate[]
+): CellRoomInfo | null {
+  const fGrid = grid[floor];
+  if (!fGrid) return null;
+  const comp = collectRoomComponent(fGrid, floor, x, z);
+  if (!comp || comp.zone !== 'cell') return null;
+  const sector = deriveSectorFromCells(comp.roomCells);
+  return evaluateCellFromComponent(fGrid, floor, comp, inmates, sector);
+}
+
+export function evaluateRoomAt(
+  grid: CellData[][][],
+  floor: number,
+  x: number,
+  z: number,
+  inmates: Inmate[]
+): RoomInfo | null {
+  const fGrid = grid[floor];
+  if (!fGrid) return null;
+  const comp = collectRoomComponent(fGrid, floor, x, z);
+  if (!comp) return null;
+  const sector = deriveSectorFromCells(comp.roomCells);
+  const cell =
+    comp.zone === 'cell'
+      ? evaluateCellFromComponent(fGrid, floor, comp, inmates, sector)
+      : undefined;
+  return {
+    zone: comp.zone,
+    label: ZONE_LABELS[comp.zone],
+    floor,
+    anchor: comp.anchor,
+    tileCount: comp.roomCells.length,
+    sector,
+    isOutdoor: comp.isOutdoor,
+    enclosed: comp.enclosed,
+    openEdgeCount: comp.openEdgeCount,
+    touchingZones: comp.touchingZones,
+    cell,
   };
 }

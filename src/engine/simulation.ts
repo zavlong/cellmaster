@@ -23,7 +23,12 @@ import {
   canInmateEnterCell,
   getEffectiveCellAccess,
 } from './securityAccess';
-import { evaluateCellRoomAt } from './cellRooms';
+import {
+  computeValidIndoorZoneMask,
+  evaluateCellRoomAt,
+  isOutdoorZone,
+  isRoomBarrier,
+} from './cellRooms';
 import {
   computeUtilityNetworks,
   getFurnitureUtilityNeed,
@@ -124,6 +129,14 @@ function isCellUtilityReady(
   return checkItem(cell.furniture);
 }
 
+export function buildValidZoneMasks(grid: CellData[][][]): Uint8Array[] {
+  const masks: Uint8Array[] = [];
+  for (let f = 0; f < NUM_FLOORS; f++) {
+    masks.push(grid[f] ? computeValidIndoorZoneMask(grid[f]) : new Uint8Array(0));
+  }
+  return masks;
+}
+
 export function findNearestTargets(
   grid: CellData[][][],
   from: GridCoord,
@@ -132,12 +145,14 @@ export function findNearestTargets(
     zone?: ZoneType[];
     sector?: SectorAccess[];
     canEnter?: (cell: CellData) => boolean;
+    validMasks?: Uint8Array[];
   }
 ): GridCoord[] {
   const gridH = grid[0]?.length ?? 32;
   const gridW = grid[0]?.[0]?.length ?? 32;
   const matches: Array<{ coord: GridCoord; dist: number }> = [];
   for (let f = 0; f < NUM_FLOORS; f++) {
+    const fMask = opts.validMasks?.[f];
     for (let z = 0; z < gridH; z++) {
       for (let x = 0; x < gridW; x++) {
         const c = grid[f][z][x];
@@ -148,7 +163,12 @@ export function findNearestTargets(
           opts.furniture &&
           (opts.furniture.includes(c.furniture) ||
             Boolean(c.furnitureList?.some((fl) => opts.furniture!.includes(fl.type))));
-        const zoneMatch = opts.zone && opts.zone.includes(c.zone);
+        const zoneMatch =
+          opts.zone &&
+          c.zone !== 'none' &&
+          !isRoomBarrier(c) &&
+          opts.zone.includes(c.zone) &&
+          (isOutdoorZone(c.zone) || !fMask || fMask[z * gridW + x] === 1);
         const typeMatch =
           opts.furniture || opts.zone
             ? Boolean(furnMatch || zoneMatch)
@@ -188,8 +208,10 @@ export function countCellCapacity(grid: CellData[][][]): number {
   const gridW = grid[0]?.[0]?.length ?? 32;
   let beds = 0;
   for (let f = 0; f < NUM_FLOORS; f++) {
+    const mask = computeValidIndoorZoneMask(grid[f]);
     for (let z = 0; z < gridH; z++) {
       for (let x = 0; x < gridW; x++) {
+        if (mask[z * gridW + x] !== 1) continue;
         const c = grid[f][z][x];
         if (c.zone === 'cell') {
           const acc = getEffectiveCellAccess(c);
@@ -206,10 +228,12 @@ export function countCellCapacity(grid: CellData[][][]): number {
 function findFreeCellForSecurity(
   ctx: SimContext,
   security: SecurityLevel,
-  excludeInmateId?: string
+  excludeInmateId?: string,
+  validMasks?: Uint8Array[]
 ): GridCoord | null {
   const gridH = ctx.grid[0]?.length ?? 32;
   const gridW = ctx.grid[0]?.[0]?.length ?? 32;
+  const masks = validMasks ?? buildValidZoneMasks(ctx.grid);
   const occupancy = new Map<string, number>();
   for (const inm of ctx.inmates) {
     if (inm.id === excludeInmateId || !inm.assignedCell) continue;
@@ -219,8 +243,10 @@ function findFreeCellForSecurity(
 
   let sharedFallback: GridCoord | null = null;
   for (let f = 0; f < NUM_FLOORS; f++) {
+    const fMask = masks[f];
     for (let z = 0; z < gridH; z++) {
       for (let x = 0; x < gridW; x++) {
+        if (fMask[z * gridW + x] !== 1) continue;
         const c = ctx.grid[f][z][x];
         if (!canInmateBeAssignedCell(security, c)) continue;
         const cap = countBedsOnCell(c);
@@ -361,7 +387,8 @@ function assignInmateGoal(
   ctx: SimContext,
   inmate: Inmate,
   regime: RegimeActivity,
-  utilNet: UtilityNetworkState
+  utilNet: UtilityNetworkState,
+  validMasks: Uint8Array[]
 ) {
   const gridW = ctx.grid[0]?.[0]?.length ?? 32;
   const here: GridCoord = {
@@ -406,6 +433,7 @@ function assignInmateGoal(
       const punSpots = findNearestTargets(ctx.grid, here, {
         sector: [pType],
         canEnter: inmateCanEnter,
+        validMasks,
       });
       if (punSpots.length > 0) {
         const preferred =
@@ -478,6 +506,7 @@ function assignInmateGoal(
       furniture: ['bench', 'table', 'serving_table'],
       zone: ['canteen'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     if (tables.length > 0) {
       const pick = tables[Math.floor(Math.random() * Math.min(4, tables.length))];
@@ -504,6 +533,7 @@ function assignInmateGoal(
       furniture: ['showerhead', 'shower_stall', 'sink'],
       zone: ['shower'],
       canEnter: inmateCanEnter,
+      validMasks,
     }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
     if (showers.length > 0) {
       const pick = showers[Math.floor(Math.random() * showers.length)];
@@ -525,6 +555,7 @@ function assignInmateGoal(
       furniture: ['weight_bench', 'bench'],
       zone: ['yard'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     if (yardSpots.length > 0) {
       const pick = yardSpots[Math.floor(Math.random() * yardSpots.length)];
@@ -547,6 +578,7 @@ function assignInmateGoal(
       furniture: ['medical_bed', 'exam_table'],
       zone: ['infirmary'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     if (medSpots.length > 0) {
       const m = medSpots[0];
@@ -608,6 +640,7 @@ function assignInmateGoal(
       ],
       zone: ['workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'kitchen'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     const workSpots = rawSpots.filter((s) => {
       const sc = ctx.grid[s.floor][s.z][s.x];
@@ -658,6 +691,7 @@ function assignInmateGoal(
       furniture: ['chalkboard', 'reading_table', 'bookshelf', 'simple_desk', 'desk', 'chair'],
       zone: ['classroom', 'library', 'common'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     if (classSpots.length > 0) {
       const pick = classSpots[Math.floor(Math.random() * classSpots.length)];
@@ -679,6 +713,7 @@ function assignInmateGoal(
       furniture: ['tv', 'bookshelf', 'weight_bench', 'bench'],
       zone: ['common', 'yard'],
       canEnter: inmateCanEnter,
+      validMasks,
     });
     if (recSpots.length > 0) {
       const pick = recSpots[Math.floor(Math.random() * recSpots.length)];
@@ -758,7 +793,9 @@ export function stepSimulation(
     );
   }
 
-  // Per-tick cache for evaluated Cell room quality (0..10)
+  // Per-tick valid room mask & Cell room quality cache (0..10)
+  const validMasks = buildValidZoneMasks(ctx.grid);
+  const maskGridW = ctx.grid[0]?.[0]?.length ?? 32;
   const cellQualityCache = new Map<string, number>();
   const getCellQuality = (coord: GridCoord): number => {
     const key = `${coord.floor},${coord.x},${coord.z}`;
@@ -780,11 +817,13 @@ export function stepSimulation(
 
     if (inm.assignedCell) {
       const ac = ctx.grid[inm.assignedCell.floor]?.[inm.assignedCell.z]?.[inm.assignedCell.x];
-      if (!ac || !canInmateBeAssignedCell(inm.security, ac) || countBedsOnCell(ac) <= 0) {
-        inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id);
+      const cellMaskOk =
+        validMasks[inm.assignedCell.floor]?.[inm.assignedCell.z * maskGridW + inm.assignedCell.x] === 1;
+      if (!ac || !cellMaskOk || !canInmateBeAssignedCell(inm.security, ac) || countBedsOnCell(ac) <= 0) {
+        inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id, validMasks);
       }
     } else {
-      inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id);
+      inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id, validMasks);
     }
 
     if (inm.punishmentTimer > 0) {
@@ -963,7 +1002,7 @@ export function stepSimulation(
       const arrived = moveEntityAlongPath(inm, 2.2 * speedMultiplier, dtRealSec);
       if (arrived) {
         inm.status = 'idle';
-        assignInmateGoal(ctx, inm, inmRegime, utilNet);
+        assignInmateGoal(ctx, inm, inmRegime, utilNet, validMasks);
       }
     } else if (inm.actionTimer > 0) {
       inm.actionTimer -= dtGameMin;
@@ -971,7 +1010,7 @@ export function stepSimulation(
         inm.status = 'idle';
       }
     } else {
-      assignInmateGoal(ctx, inm, inmRegime, utilNet);
+      assignInmateGoal(ctx, inm, inmRegime, utilNet, validMasks);
     }
   }
 
@@ -1017,6 +1056,7 @@ export function stepSimulation(
         const stoves = findNearestTargets(ctx.grid, here, {
           furniture: ['stove', 'serving_table', 'fridge'],
           zone: ['kitchen', 'canteen'],
+          validMasks,
         });
         const activeStoves = stoves.filter(
           (s) =>
@@ -1131,6 +1171,7 @@ export function stepSimulation(
         const patrolSpots = findNearestTargets(ctx.grid, here, {
           furniture: ['guard_tower', 'intake_desk', 'metal_detector', 'door_controller', 'light_controller'],
           zone: ['workshop', 'mines', 'yard', 'canteen', 'cell'],
+          validMasks,
         });
         if (patrolSpots.length > 0) {
           const pick = patrolSpots[Math.floor(Math.random() * patrolSpots.length)];
@@ -1190,6 +1231,7 @@ export function stepSimulation(
         const clinicSpots = findNearestTargets(ctx.grid, here, {
           furniture: ['medical_bed', 'exam_table', 'vitals_monitor', 'medicine_cabinet', 'defibrillator'],
           zone: ['infirmary'],
+          validMasks,
         });
         if (clinicSpots.length > 0) {
           const pick = clinicSpots[Math.floor(Math.random() * clinicSpots.length)];
@@ -1214,6 +1256,7 @@ export function stepSimulation(
         const cleanSpots = findNearestTargets(ctx.grid, here, {
           furniture: ['washing_machine', 'dryer', 'showerhead', 'shower_stall', 'planter_box', 'toilet', 'exam_table'],
           zone: ['laundry', 'shower', 'garden', 'infirmary', 'canteen', 'cell'],
+          validMasks,
         });
         if (cleanSpots.length > 0) {
           const pick = cleanSpots[Math.floor(Math.random() * cleanSpots.length)];
