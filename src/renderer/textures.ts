@@ -22,6 +22,8 @@ export interface PrisonTextures {
   grass: THREE.CanvasTexture;
   dirt: THREE.CanvasTexture;
   stone: THREE.CanvasTexture;
+  sand: THREE.CanvasTexture;
+  gravel: THREE.CanvasTexture;
   concrete: THREE.CanvasTexture;
   tile: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
@@ -153,6 +155,71 @@ export function createPrisonTextures(): PrisonTextures {
 
   // Neutral high-luminance grayscale detail maps for tintable manufactured floors
 
+  // Sand (warm golden-tan quartz sand with subtle wind ripples)
+  const [sac, sax] = makeCanvas(256);
+  sax.fillStyle = '#d6be8a';
+  sax.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 340; i++) {
+    const px = Math.random() * 256;
+    const py = Math.random() * 256;
+    const r = 4 + Math.random() * 10;
+    sax.fillStyle =
+      i % 3 === 0
+        ? 'rgba(226, 204, 155, 0.34)'
+        : i % 3 === 1
+        ? 'rgba(199, 174, 122, 0.34)'
+        : 'rgba(184, 158, 108, 0.24)';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+        sax.beginPath();
+        sax.ellipse(px + ox, py + oy, r * 1.35, r * 0.65, 0.25, 0, Math.PI * 2);
+        sax.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 1800; i++) {
+    sax.fillStyle =
+      i % 4 === 0 ? '#ebd9ae' : i % 4 === 1 ? '#bfa472' : i % 4 === 2 ? '#e2cc9b' : '#c7ae7a';
+    sax.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+  }
+  const sand = finalizeTexture(sac);
+
+  // Gravel (crushed multi-tone pebbles with subtle gaps)
+  const [grc, grx] = makeCanvas(256);
+  grx.fillStyle = '#8f8d88';
+  grx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    const px = Math.random() * 256;
+    const py = Math.random() * 256;
+    const rx = 2 + Math.random() * 3.5;
+    const ry = 1.6 + Math.random() * 2.8;
+    const ang = Math.random() * Math.PI;
+    grx.fillStyle =
+      i % 5 === 0
+        ? '#a3a09a'
+        : i % 5 === 1
+        ? '#787671'
+        : i % 5 === 2
+        ? '#64625e'
+        : i % 5 === 3
+        ? '#b4b0a8'
+        : '#85827d';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        if (px + ox < -5 || px + ox > 261 || py + oy < -5 || py + oy > 261) continue;
+        grx.beginPath();
+        grx.ellipse(px + ox, py + oy, rx, ry, ang, 0, Math.PI * 2);
+        grx.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 700; i++) {
+    grx.fillStyle = i % 2 === 0 ? 'rgba(75, 73, 70, 0.45)' : 'rgba(195, 191, 184, 0.32)';
+    grx.fillRect(Math.random() * 256, Math.random() * 256, 1.8, 1.8);
+  }
+  const gravel = finalizeTexture(grc);
+
   // Concrete
   const [cc, cx] = makeCanvas(128);
   cx.fillStyle = '#f2f2f2';
@@ -268,5 +335,5 @@ export function createPrisonTextures(): PrisonTextures {
   cwx.fillRect(0, 63, 128, 2);
   const concreteWall = finalizeTexture(cwc);
 
-  return { grass, dirt, stone, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
+  return { grass, dirt, stone, sand, gravel, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
 }

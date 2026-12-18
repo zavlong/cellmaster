@@ -432,6 +432,8 @@ export function App() {
         grass: '#3f6237',
         dirt: '#6b4c35',
         stone: '#78716c',
+        sand: '#d6be8a',
+        gravel: '#8f8d88',
         stairs_up: '#f59e0b',
         stairs_down: '#f59e0b',
       };
@@ -735,7 +737,7 @@ export function App() {
         cell.floorColor = isBareGroundTile(chosenFloor)
           ? undefined
           : activeTool.floorColor || undefined;
-        if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
+        if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'sand' || cell.tile === 'gravel' || cell.tile === 'empty') {
           cell.tile = chosenFloor as TileType;
         }
       } else if (
@@ -1375,7 +1377,7 @@ export function App() {
           cell.floorColor = isBareGroundTile(chosenFloor)
             ? undefined
             : activeTool.floorColor || undefined;
-          if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'empty') {
+          if (cell.tile === 'concrete' || cell.tile === 'floor_tile' || cell.tile === 'floor_wood' || cell.tile === 'floor_yard' || cell.tile === 'grass' || cell.tile === 'dirt' || cell.tile === 'stone' || cell.tile === 'sand' || cell.tile === 'gravel' || cell.tile === 'empty') {
             cell.tile = chosenFloor as TileType;
           }
         } else if (

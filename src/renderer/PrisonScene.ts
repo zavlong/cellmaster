@@ -159,6 +159,8 @@ export class PrisonScene {
   private matGrass: THREE.MeshStandardMaterial;
   private matDirt: THREE.MeshStandardMaterial;
   private matStone: THREE.MeshStandardMaterial;
+  private matSand: THREE.MeshStandardMaterial;
+  private matGravel: THREE.MeshStandardMaterial;
   private matConcrete: THREE.MeshStandardMaterial;
   private matTile: THREE.MeshStandardMaterial;
   private matWood: THREE.MeshStandardMaterial;
@@ -212,6 +214,8 @@ export class PrisonScene {
     this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.95 });
     this.matDirt = new THREE.MeshStandardMaterial({ map: this.textures.dirt, roughness: 0.95 });
     this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9 });
+    this.matSand = new THREE.MeshStandardMaterial({ map: this.textures.sand, roughness: 0.96 });
+    this.matGravel = new THREE.MeshStandardMaterial({ map: this.textures.gravel, roughness: 0.94 });
     this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0x9ca3af, roughness: 0.85 });
     this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, color: 0xcbd5e1, roughness: 0.65 });
     this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, color: 0x8b5a3c, roughness: 0.75 });
@@ -225,6 +229,8 @@ export class PrisonScene {
       this.matGrass,
       this.matDirt,
       this.matStone,
+      this.matSand,
+      this.matGravel,
       this.matConcrete,
       this.matTile,
       this.matWood,
@@ -1944,6 +1950,12 @@ export class PrisonScene {
       case 'stone':
         base = this.matStone;
         break;
+      case 'sand':
+        base = this.matSand;
+        break;
+      case 'gravel':
+        base = this.matGravel;
+        break;
       case 'concrete':
       case 'wall_brick':
       case 'wall_bars':
@@ -3110,6 +3122,8 @@ export class PrisonScene {
         this.textures.grass,
         this.textures.dirt,
         this.textures.stone,
+        this.textures.sand,
+        this.textures.gravel,
         f
       );
       terrainLayer.syncFloor(grid[f]);

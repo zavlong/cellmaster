@@ -2,23 +2,28 @@ import * as THREE from 'three';
 import { CellData, FLOOR_HEIGHT, FloorTileType } from '../types/prison';
 
 /**
- * Per-floor seamless natural terrain renderer (grass, dirt, bare stone).
- * Uses an RGBA splat DataTexture + domain-warped world-space shader so natural
+ * Per-floor seamless natural terrain renderer (grass, dirt, bare stone, sand, gravel).
+ * Uses dual RGBA splat DataTextures + domain-warped world-space shader so natural
  * terrain blends smoothly across tile boundaries and shows zero grid seams.
  */
 export class NaturalTerrainLayer {
   public readonly mesh: THREE.Mesh;
   private readonly gridW: number;
   private readonly gridH: number;
-  private readonly data: Uint8Array;
-  private readonly splatTex: THREE.DataTexture;
+  private readonly dataA: Uint8Array;
+  private readonly dataB: Uint8Array;
+  private readonly splatTexA: THREE.DataTexture;
+  private readonly splatTexB: THREE.DataTexture;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly geometry: THREE.PlaneGeometry;
   private readonly uniforms: {
-    uTerrainSplat: { value: THREE.DataTexture };
+    uTerrainSplatA: { value: THREE.DataTexture };
+    uTerrainSplatB: { value: THREE.DataTexture };
     uGrassTex: { value: THREE.Texture };
     uDirtTex: { value: THREE.Texture };
     uStoneTex: { value: THREE.Texture };
+    uSandTex: { value: THREE.Texture };
+    uGravelTex: { value: THREE.Texture };
     uTerrainGridSize: { value: THREE.Vector2 };
     uTerrainOpacity: { value: number };
   };
@@ -31,30 +36,43 @@ export class NaturalTerrainLayer {
     grassTex: THREE.Texture,
     dirtTex: THREE.Texture,
     stoneTex: THREE.Texture,
+    sandTex: THREE.Texture,
+    gravelTex: THREE.Texture,
     floor: number
   ) {
     this.gridW = gridW;
     this.gridH = gridH;
-    this.data = new Uint8Array(gridW * gridH * 4);
-    this.splatTex = new THREE.DataTexture(
-      this.data,
-      gridW,
-      gridH,
-      THREE.RGBAFormat,
-      THREE.UnsignedByteType
-    );
-    this.splatTex.minFilter = THREE.LinearFilter;
-    this.splatTex.magFilter = THREE.LinearFilter;
-    this.splatTex.wrapS = THREE.ClampToEdgeWrapping;
-    this.splatTex.wrapT = THREE.ClampToEdgeWrapping;
-    this.splatTex.flipY = false;
-    this.splatTex.needsUpdate = true;
+    this.dataA = new Uint8Array(gridW * gridH * 4);
+    this.dataB = new Uint8Array(gridW * gridH * 4);
+
+    const makeSplatTex = (buf: Uint8Array) => {
+      const tex = new THREE.DataTexture(
+        buf,
+        gridW,
+        gridH,
+        THREE.RGBAFormat,
+        THREE.UnsignedByteType
+      );
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    this.splatTexA = makeSplatTex(this.dataA);
+    this.splatTexB = makeSplatTex(this.dataB);
 
     this.uniforms = {
-      uTerrainSplat: { value: this.splatTex },
+      uTerrainSplatA: { value: this.splatTexA },
+      uTerrainSplatB: { value: this.splatTexB },
       uGrassTex: { value: grassTex },
       uDirtTex: { value: dirtTex },
       uStoneTex: { value: stoneTex },
+      uSandTex: { value: sandTex },
+      uGravelTex: { value: gravelTex },
       uTerrainGridSize: { value: new THREE.Vector2(gridW, gridH) },
       uTerrainOpacity: { value: 1.0 },
     };
@@ -70,7 +88,7 @@ export class NaturalTerrainLayer {
       polygonOffsetUnits: -1,
     });
     this.material.userData.shared = true;
-    this.material.customProgramCacheKey = () => 'natural_terrain_splat_v1';
+    this.material.customProgramCacheKey = () => 'natural_terrain_splat_v2';
 
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -94,10 +112,13 @@ vTerrainWorldXZ = _terrainWp.xz;`
         .replace(
           '#include <common>',
           `#include <common>
-uniform sampler2D uTerrainSplat;
+uniform sampler2D uTerrainSplatA;
+uniform sampler2D uTerrainSplatB;
 uniform sampler2D uGrassTex;
 uniform sampler2D uDirtTex;
 uniform sampler2D uStoneTex;
+uniform sampler2D uSandTex;
+uniform sampler2D uGravelTex;
 uniform vec2 uTerrainGridSize;
 uniform float uTerrainOpacity;
 varying vec2 vTerrainSplatUv;
@@ -131,26 +152,32 @@ float _tFbm(vec2 p) {
           `#include <map_fragment>
 float nEdge = _tFbm(vTerrainWorldXZ * 1.15);
 float nEdge2 = _tFbm(vTerrainWorldXZ * 1.15 + vec2(17.3, 9.1));
-vec2 warpUv = vTerrainSplatUv + (vec2(nEdge, nEdge2) - 0.5) * (0.42 / uTerrainGridSize);
-vec4 splat = texture2D(uTerrainSplat, clamp(warpUv, vec2(0.0), vec2(1.0)));
+vec2 warpUv = clamp(vTerrainSplatUv + (vec2(nEdge, nEdge2) - 0.5) * (0.42 / uTerrainGridSize), vec2(0.0), vec2(1.0));
+vec4 splatA = texture2D(uTerrainSplatA, warpUv);
+vec4 splatB = texture2D(uTerrainSplatB, warpUv);
 
-float cov = smoothstep(0.16, 0.72, splat.a + (nEdge - 0.5) * 0.28);
+float cov = smoothstep(0.16, 0.72, splatA.a + (nEdge - 0.5) * 0.28);
 if (cov < 0.01) discard;
 
 vec2 uv1 = vTerrainWorldXZ * 0.24;
 vec2 uv2 = vTerrainWorldXZ * 0.095 + vec2(0.37, 0.61);
-vec3 cGrass = mix(texture2D(uGrassTex, uv1).rgb, texture2D(uGrassTex, uv2).rgb, 0.38);
-vec3 cDirt  = mix(texture2D(uDirtTex, uv1).rgb, texture2D(uDirtTex, uv2).rgb, 0.38);
-vec3 cStone = mix(texture2D(uStoneTex, uv1).rgb, texture2D(uStoneTex, uv2).rgb, 0.38);
+vec3 cGrass  = mix(texture2D(uGrassTex, uv1).rgb,  texture2D(uGrassTex, uv2).rgb,  0.38);
+vec3 cDirt   = mix(texture2D(uDirtTex, uv1).rgb,   texture2D(uDirtTex, uv2).rgb,   0.38);
+vec3 cStone  = mix(texture2D(uStoneTex, uv1).rgb,  texture2D(uStoneTex, uv2).rgb,  0.38);
+vec3 cSand   = mix(texture2D(uSandTex, uv1).rgb,   texture2D(uSandTex, uv2).rgb,   0.38);
+vec3 cGravel = mix(texture2D(uGravelTex, uv1).rgb, texture2D(uGravelTex, uv2).rgb, 0.38);
 
-vec3 w = max(splat.rgb, vec3(0.0));
-float wSum = w.r + w.g + w.b;
+vec3 wA = max(splatA.rgb, vec3(0.0));
+vec2 wB = max(splatB.rg, vec2(0.0));
+float wSum = wA.r + wA.g + wA.b + wB.r + wB.g;
 if (wSum > 0.0001) {
-  w /= wSum;
+  wA /= wSum;
+  wB /= wSum;
 } else {
-  w = vec3(1.0, 0.0, 0.0);
+  wA = vec3(1.0, 0.0, 0.0);
+  wB = vec2(0.0, 0.0);
 }
-vec3 terrainCol = cGrass * w.r + cDirt * w.g + cStone * w.b;
+vec3 terrainCol = cGrass * wA.r + cDirt * wA.g + cStone * wA.b + cSand * wB.r + cGravel * wB.g;
 float macroVar = 0.90 + 0.20 * _tFbm(vTerrainWorldXZ * 0.14);
 terrainCol *= macroVar;
 
@@ -174,11 +201,13 @@ diffuseColor.a = cov * uTerrainOpacity;`
     };
   }
 
-  private encodeFloorTile(tile: FloorTileType): [number, number, number, number] {
-    if (tile === 'grass') return [255, 0, 0, 255];
-    if (tile === 'dirt') return [0, 255, 0, 255];
-    if (tile === 'stone') return [0, 0, 255, 255];
-    return [0, 0, 0, 0];
+  private encodeFloorTile(tile: FloorTileType): [number, number, number, number, number, number] {
+    if (tile === 'grass') return [255, 0, 0, 255, 0, 0];
+    if (tile === 'dirt') return [0, 255, 0, 255, 0, 0];
+    if (tile === 'stone') return [0, 0, 255, 255, 0, 0];
+    if (tile === 'sand') return [0, 0, 0, 255, 255, 0];
+    if (tile === 'gravel') return [0, 0, 0, 255, 0, 255];
+    return [0, 0, 0, 0, 0, 0];
   }
 
   public syncFloor(floorGrid: CellData[][]) {
@@ -187,17 +216,22 @@ diffuseColor.a = cov * uTerrainOpacity;`
       const texRow = this.gridH - 1 - z;
       for (let x = 0; x < this.gridW; x++) {
         const cell = floorGrid[z]?.[x];
-        const [r, g, b, a] = this.encodeFloorTile(cell ? cell.floorTile : 'empty');
-        if (a > 0) count++;
+        const [rA, gA, bA, aA, rB, gB] = this.encodeFloorTile(cell ? cell.floorTile : 'empty');
+        if (aA > 0) count++;
         const idx = (texRow * this.gridW + x) * 4;
-        this.data[idx] = r;
-        this.data[idx + 1] = g;
-        this.data[idx + 2] = b;
-        this.data[idx + 3] = a;
+        this.dataA[idx] = rA;
+        this.dataA[idx + 1] = gA;
+        this.dataA[idx + 2] = bA;
+        this.dataA[idx + 3] = aA;
+        this.dataB[idx] = rB;
+        this.dataB[idx + 1] = gB;
+        this.dataB[idx + 2] = 0;
+        this.dataB[idx + 3] = 255;
       }
     }
     this.naturalCount = count;
-    this.splatTex.needsUpdate = true;
+    this.splatTexA.needsUpdate = true;
+    this.splatTexB.needsUpdate = true;
     this.mesh.visible = !this.hiddenByGhost && this.naturalCount > 0;
   }
 
@@ -205,17 +239,22 @@ diffuseColor.a = cov * uTerrainOpacity;`
     if (x < 0 || x >= this.gridW || z < 0 || z >= this.gridH) return;
     const texRow = this.gridH - 1 - z;
     const idx = (texRow * this.gridW + x) * 4;
-    const wasNatural = this.data[idx + 3] > 0;
-    const [r, g, b, a] = this.encodeFloorTile(floorTile);
-    const isNatural = a > 0;
+    const wasNatural = this.dataA[idx + 3] > 0;
+    const [rA, gA, bA, aA, rB, gB] = this.encodeFloorTile(floorTile);
+    const isNatural = aA > 0;
     if (wasNatural !== isNatural) {
       this.naturalCount = Math.max(0, this.naturalCount + (isNatural ? 1 : -1));
     }
-    this.data[idx] = r;
-    this.data[idx + 1] = g;
-    this.data[idx + 2] = b;
-    this.data[idx + 3] = a;
-    this.splatTex.needsUpdate = true;
+    this.dataA[idx] = rA;
+    this.dataA[idx + 1] = gA;
+    this.dataA[idx + 2] = bA;
+    this.dataA[idx + 3] = aA;
+    this.dataB[idx] = rB;
+    this.dataB[idx + 1] = gB;
+    this.dataB[idx + 2] = 0;
+    this.dataB[idx + 3] = 255;
+    this.splatTexA.needsUpdate = true;
+    this.splatTexB.needsUpdate = true;
     this.mesh.visible = !this.hiddenByGhost && this.naturalCount > 0;
   }
 
@@ -227,7 +266,8 @@ diffuseColor.a = cov * uTerrainOpacity;`
 
   public dispose() {
     this.geometry.dispose();
-    this.splatTex.dispose();
+    this.splatTexA.dispose();
+    this.splatTexB.dispose();
     this.material.dispose();
   }
 }

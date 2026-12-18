@@ -167,7 +167,7 @@ export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
 }
 
 export const FLOOR_MATERIALS: Array<{
-  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard' | 'grass' | 'dirt' | 'stone';
+  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard' | 'grass' | 'dirt' | 'stone' | 'sand' | 'gravel';
   label: string;
   cost: number;
   defaultColor: string;
@@ -179,10 +179,12 @@ export const FLOOR_MATERIALS: Array<{
   { id: 'grass', label: 'Grass', cost: 10, defaultColor: '#3f6237' },
   { id: 'dirt', label: 'Dirt', cost: 10, defaultColor: '#6b4c35' },
   { id: 'stone', label: 'Bare Stone', cost: 15, defaultColor: '#78716c' },
+  { id: 'sand', label: 'Sand', cost: 10, defaultColor: '#d6be8a' },
+  { id: 'gravel', label: 'Gravel', cost: 12, defaultColor: '#8f8d88' },
 ];
 
 export const STRUCTURE_TOOLS: ToolItemMeta[] = [
-  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard, or bare grass/dirt/stone)', category: 'structure' },
+  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard tarmac, or bare grass/dirt/stone/sand/gravel)', category: 'structure' },
   { id: 'wall_inner', label: 'Inner / Building Wall', cost: 50, description: 'Enclosed building wall — automatically forms indoor rooms & ceilings', category: 'structure' },
   { id: 'wall_outer', label: 'Outer Wall / Fence', cost: 40, description: 'Ground-floor perimeter wall or fence (custom height & width, barbed wire & electric upgrades; no ceiling)', category: 'structure' },
   { id: 'window', label: 'Window', cost: 65, description: 'Wall with recessed glass pane (drag to span multiple blocks)', category: 'structure' },
@@ -337,7 +339,13 @@ export function isWalkableTile(t: TileType): boolean {
 }
 
 export function isBareGroundTile(floorTile: FloorTileType): boolean {
-  return floorTile === 'stone' || floorTile === 'grass' || floorTile === 'dirt';
+  return (
+    floorTile === 'stone' ||
+    floorTile === 'grass' ||
+    floorTile === 'dirt' ||
+    floorTile === 'sand' ||
+    floorTile === 'gravel'
+  );
 }
 
 export function requiresBareGround(f: FurnitureType): boolean {
