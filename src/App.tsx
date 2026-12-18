@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   BuildToolSelection,
   CameraMode,
+  DemolishTarget,
   FloorLine,
   FloorTileType,
   FurnitureGroup,
@@ -120,6 +121,45 @@ function clearCellFloor(cell: CellData, floor: number) {
   }
 }
 
+function inferDemolishTargetFromTool(t: BuildToolSelection): DemolishTarget | null {
+  if (t.category === 'furniture') return 'furniture';
+  if (t.category === 'zones' && t.id !== 'none') return 'zones';
+  if (
+    t.category === 'utilities' &&
+    (t.id === 'power_generator' ||
+      t.id === 'water_pump' ||
+      t.id === 'door_controller' ||
+      t.id === 'light_controller')
+  ) {
+    return 'furniture';
+  }
+  if (t.category === 'structure') {
+    if (
+      t.id === 'floor' ||
+      t.id === 'concrete' ||
+      t.id === 'floor_tile' ||
+      t.id === 'floor_wood' ||
+      t.id === 'floor_yard' ||
+      t.id === 'floor_line'
+    ) {
+      return 'floors';
+    }
+    if (
+      t.id === 'wall' ||
+      t.id === 'wall_inner' ||
+      t.id === 'wall_outer' ||
+      t.id === 'window' ||
+      t.id === 'door_jail' ||
+      t.id === 'door_wooden' ||
+      t.id === 'door_fence' ||
+      t.id === 'stairs_up'
+    ) {
+      return 'walls';
+    }
+  }
+  return null;
+}
+
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PrisonScene | null>(null);
@@ -224,6 +264,7 @@ export function App() {
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const manualRotRef = useRef(false);
+  const lastBuildTargetRef = useRef<DemolishTarget>('all');
 
   const [selectedEntity, setSelectedEntity] = useState<{
     type: 'inmate' | 'staff';
@@ -391,6 +432,7 @@ export function App() {
       };
       ctx.floorLines.push(line);
       sc.refreshFloorLines(ctx.floorLines);
+      lastBuildTargetRef.current = 'floors';
       setHudTick((v) => v + 1);
     },
     [pushUndo]
@@ -911,6 +953,8 @@ export function App() {
       }
 
       sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
+      const inferred = inferDemolishTargetFromTool(activeTool);
+      if (inferred) lastBuildTargetRef.current = inferred;
       manualRotRef.current = false;
       setHudTick((t) => t + 1);
       return;
@@ -940,6 +984,8 @@ export function App() {
       if (utilityViewRef.current === 'security') {
         sc.refreshUtilityOverlay(ctx.grid);
       }
+      const inferred = inferDemolishTargetFromTool(activeTool);
+      if (inferred) lastBuildTargetRef.current = inferred;
       manualRotRef.current = false;
       setHudTick((t) => t + 1);
       return;
@@ -1050,6 +1096,7 @@ export function App() {
       }
 
       sc.rebuildTile(cell);
+      lastBuildTargetRef.current = 'furniture';
       setHudTick((t) => t + 1);
       return;
     }
@@ -1125,6 +1172,7 @@ export function App() {
         if (activeTool.id === 'light_controller') cell.controllerOn = true;
         sc.rebuildTile(cell);
         sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+        lastBuildTargetRef.current = 'furniture';
       } else if (activeTool.id === 'remote_wire') {
         if (
           cell.furniture === 'door_controller' ||
@@ -1646,6 +1694,10 @@ export function App() {
 
       if (outOfFunds) {
         pushNotification(ctx, `Built ${placed} blocks (stopped: insufficient funds).`, 'warning');
+      }
+      if (placed > 0 && activeTool.id !== 'demolish') {
+        const inferred = inferDemolishTargetFromTool(activeTool);
+        if (inferred) lastBuildTargetRef.current = inferred;
       }
       manualRotRef.current = false;
       setHudTick((t) => t + 1);
@@ -2296,7 +2348,12 @@ export function App() {
             return;
           }
         }
-        setTool((t) => ({ ...t, category: 'structure', id: 'demolish' }));
+        setTool((t) => ({
+          ...t,
+          category: 'structure',
+          id: 'demolish',
+          demolishTarget: t.id === 'demolish' ? t.demolishTarget : lastBuildTargetRef.current,
+        }));
       } else if (e.code === 'Escape') {
         if (rulesOpenRef.current) {
           setRulesOpen(false);
@@ -2550,6 +2607,7 @@ export function App() {
               sceneRef.current?.setFollowEntity(null);
               clipboardRef.current = [];
               wireSourceRef.current = null;
+              lastBuildTargetRef.current = 'all';
               sceneRef.current?.setClipboardCoords(null);
               sceneRef.current?.setRules(loaded.sim.rules);
               sceneRef.current?.rebuildAll(loaded.sim.grid);
@@ -2606,7 +2664,14 @@ export function App() {
               if (editingTileRef.current && nextTool.id !== tool.id) {
                 setEditingTile(null);
               }
-              setTool(nextTool);
+              const enteringDemolish =
+                nextTool.category === 'structure' &&
+                nextTool.id === 'demolish' &&
+                !(tool.category === 'structure' && tool.id === 'demolish');
+              const resolvedTool = enteringDemolish
+                ? { ...nextTool, demolishTarget: lastBuildTargetRef.current }
+                : nextTool;
+              setTool(resolvedTool);
               if (nextTool.category === 'utilities') {
                 if (nextTool.id === 'power_generator' || nextTool.id === 'power_cable') {
                   setUtilityView('power');
@@ -2753,6 +2818,7 @@ export function App() {
             sceneRef.current?.setFollowEntity(null);
             clipboardRef.current = [];
             wireSourceRef.current = null;
+            lastBuildTargetRef.current = 'all';
             sceneRef.current?.setClipboardCoords(null);
             sceneRef.current?.setRules(loaded.sim.rules);
             sceneRef.current?.rebuildAll(loaded.sim.grid);
@@ -2804,6 +2870,7 @@ export function App() {
           sceneRef.current?.setFollowEntity(null);
           clipboardRef.current = [];
           wireSourceRef.current = null;
+          lastBuildTargetRef.current = 'all';
           sceneRef.current?.setClipboardCoords(null);
           sceneRef.current?.setRules(fresh.rules);
           sceneRef.current?.rebuildAll(fresh.grid);
