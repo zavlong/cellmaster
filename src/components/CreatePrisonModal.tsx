@@ -49,25 +49,27 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090a0c]/90 prison-bars-bg backdrop-blur-sm p-4">
       {step === 'menu' ? (
-        <div className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-7 shadow-2xl text-center space-y-6">
+        <div className="w-full max-w-md prison-panel rounded-sm overflow-hidden shadow-2xl text-center">
+          <div className="prison-hazard-bar" />
+          <div className="p-7 space-y-6 prison-bars-bg">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold tracking-widest uppercase">
-              3D Prison Architect &amp; Life Sim
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-amber-500/15 border border-amber-500/50 text-amber-300 prison-mono text-[10px] font-bold tracking-widest uppercase">
+              DEPT. OF CORRECTIONS · ARCHITECT CONSOLE
             </div>
-            <h1 className="text-4xl font-black tracking-wider text-slate-100">
+            <h1 className="prison-heading text-5xl font-extrabold tracking-widest text-slate-100">
               CELLMASTER
             </h1>
             <p className="text-xs text-slate-400">
-              Design multi-floor facilities, set rules &amp; daily regimes, and follow every inmate.
+              Construct cellblocks, enforce security regimes, and oversee facility operations.
             </p>
           </div>
 
           <div className="space-y-2.5 pt-2">
             <button
               onClick={() => setStep('setup')}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-sm bg-amber-500 hover:bg-amber-400 text-slate-950 prison-heading font-extrabold text-base tracking-wider shadow-lg border border-amber-300 transition cursor-pointer"
             >
               <Building2 className="w-4 h-4" />
               <span>Create Prison</span>
@@ -75,18 +77,18 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
 
             <button
               onClick={() => handleLaunch(true)}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-amber-200 prison-heading font-bold text-base tracking-wider shadow-lg transition cursor-pointer"
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle className="w-4 h-4 text-amber-400" />
               <span>Generate Random Prison</span>
             </button>
 
             <button
               onClick={() => importInputRef.current?.click()}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-sm transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm bg-slate-900 hover:bg-slate-800 border border-slate-600 text-slate-100 prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-sky-400" />
-              <span>Import .cellmaster Prison</span>
+              <Upload className="w-4 h-4 text-amber-400" />
+              <span>Import .cellmaster File</span>
             </button>
             <input
               ref={importInputRef}
@@ -105,19 +107,22 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
             {hasActivePrison && onResume && (
               <button
                 onClick={onResume}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-xs transition cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-600/60 text-emerald-200 prison-heading font-bold text-sm tracking-wider transition cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Resume Current Prison</span>
+                <span>Resume Current Facility</span>
               </button>
             )}
           </div>
+          </div>
+          <div className="prison-hazard-bar" />
         </div>
       ) : (
-        <div className="w-full max-w-xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-xs">
-          <div className="flex items-center justify-between px-5 py-4 bg-slate-800/80 border-b border-slate-700">
+        <div className="w-full max-w-xl prison-panel rounded-sm shadow-2xl overflow-hidden text-xs">
+          <div className="prison-hazard-bar" />
+          <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 prison-bars-bg">
             <div>
-              <h2 className="text-base font-bold text-slate-100">
+              <h2 className="prison-heading text-xl font-extrabold text-slate-100">
                 Create New Prison
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -272,16 +277,16 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
           <div className="px-5 py-3.5 bg-slate-800/70 border-t border-slate-700 flex items-center justify-end gap-2.5">
             <button
               onClick={() => handleLaunch(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-amber-200 prison-heading font-bold text-sm shadow-lg transition cursor-pointer"
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle className="w-4 h-4 text-amber-400" />
               <span>Generate Random Prison</span>
             </button>
             <button
               onClick={() => handleLaunch(false)}
-              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg transition cursor-pointer"
+              className="px-5 py-2 rounded-sm bg-amber-500 hover:bg-amber-400 text-slate-950 prison-heading font-extrabold text-sm tracking-wider shadow-lg border border-amber-300 transition cursor-pointer"
             >
-              Launch Prison ({lotSize}×{lotSize})
+              Launch Facility ({lotSize}×{lotSize})
             </button>
           </div>
         </div>

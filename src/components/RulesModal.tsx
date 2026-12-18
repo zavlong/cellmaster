@@ -367,12 +367,13 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-5xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090a0c]/85 prison-bars-bg backdrop-blur-sm p-4">
+      <div className="w-full max-w-5xl prison-panel rounded-sm shadow-2xl overflow-hidden text-xs">
+        <div className="prison-hazard-bar" />
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700">
+        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 prison-bars-bg">
           <div>
-            <h2 className="text-base font-bold text-slate-100">
+            <h2 className="prison-heading text-xl font-extrabold text-slate-100">
               Prison Rules, Regime &amp; Uniforms
             </h2>
             <p className="text-slate-400 text-[11px]">
@@ -381,7 +382,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700"
+            className="p-1.5 rounded-sm text-slate-400 hover:text-white hover:bg-slate-700"
           >
             <X className="w-5 h-5" />
           </button>

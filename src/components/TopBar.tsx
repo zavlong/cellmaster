@@ -92,25 +92,36 @@ export const TopBar: React.FC<TopBarProps> = ({
   const net = stats.dailyIncome - stats.dailyExpense;
 
   return (
-    <header className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 backdrop-blur-md border-b border-slate-700/70 px-3 py-2 text-xs shadow-xl">
-      {/* Left: Brand + Time + Speed + Regime */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onOpenCreateMenu}
-          title="Main Menu / Create New Prison"
-          className="flex items-center gap-2 pr-2 border-r border-slate-700 hover:opacity-85 transition cursor-pointer"
-        >
-          <div className="w-2.5 h-2.5 rounded-sm bg-amber-500 shadow-[0_0_8px_#f59e0b]" />
-          <span className="font-black tracking-wider text-sm text-slate-100">
-            {prisonName}
-          </span>
-        </button>
+    <header className="pointer-events-auto prison-panel text-xs">
+      <div className={rules.emergencyLockdown ? 'prison-hazard-red animate-pulse' : 'prison-hazard-bar'} />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+        {/* Left: Brand + Time + Speed + Regime */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onOpenCreateMenu}
+            title="Facility Charter / Main Menu"
+            className="flex items-center gap-2 pr-2.5 border-r border-slate-700 hover:opacity-90 transition cursor-pointer"
+          >
+            <div className="flex items-center justify-center gap-[2px] w-5 h-5 rounded-sm bg-amber-500/15 border border-amber-500/60 px-1">
+              <span className="w-[2px] h-3 bg-amber-400" />
+              <span className="w-[2px] h-3 bg-amber-400" />
+              <span className="w-[2px] h-3 bg-amber-400" />
+            </div>
+            <div className="text-left leading-none">
+              <div className="text-[8px] prison-mono tracking-widest text-amber-400/90 uppercase">
+                DOC FACILITY
+              </div>
+              <span className="prison-heading text-base font-extrabold text-slate-100">
+                {prisonName}
+              </span>
+            </div>
+          </button>
 
         <div className="flex items-center gap-1 pr-2 border-r border-slate-700">
           <button
             onClick={onSavePrison}
             title="Save prison as .cellmaster file"
-            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-2 py-1 rounded-md transition cursor-pointer"
+            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold px-2 py-1 rounded-sm transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
             <span>Save</span>
@@ -118,9 +129,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             onClick={() => fileInputRef.current?.click()}
             title="Import .cellmaster prison file"
-            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-2 py-1 rounded-md transition cursor-pointer"
+            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold px-2 py-1 rounded-sm transition cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-sky-400" />
+            <Upload className="w-3.5 h-3.5 text-amber-400" />
             <span>Import</span>
           </button>
           <input
@@ -138,8 +149,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-md px-2.5 py-1">
-          <span className="font-mono font-semibold text-slate-100">{timeStr}</span>
+        <div className="flex items-center gap-1.5 prison-inset rounded-sm px-2.5 py-1">
+          <span className="prison-mono font-bold text-amber-300">{timeStr}</span>
           <div className="flex items-center gap-0.5 ml-1.5">
             <button
               onClick={() => onSetSpeed(0)}
@@ -181,8 +192,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div
-          className={`px-2.5 py-1 rounded-md font-bold tracking-wide uppercase text-[11px] text-white shadow-sm ${
-            rules.emergencyLockdown ? 'bg-red-600 animate-pulse' : regimeInfo.bg
+          className={`px-2.5 py-1 rounded-sm prison-heading font-extrabold tracking-wider text-xs text-white border border-white/15 shadow-sm ${
+            rules.emergencyLockdown ? 'bg-red-700 animate-pulse border-red-400' : regimeInfo.bg
           }`}
         >
           {rules.emergencyLockdown ? 'EMERGENCY LOCKDOWN' : regimeInfo.label}
@@ -190,11 +201,11 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Center: Economy & Prison Metrics */}
-      <div className="flex items-center gap-3 bg-slate-800/70 border border-slate-700/80 rounded-md px-3 py-1">
+      <div className="flex items-center gap-3 prison-inset rounded-sm px-3 py-1">
         <div className="flex items-center gap-1" title={`Daily Net: ${net >= 0 ? '+' : ''}$${net}`}>
           <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="font-bold text-slate-100">${stats.budget.toLocaleString()}</span>
-          <span className={`text-[10px] ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+          <span className="prison-mono font-bold text-slate-100">${stats.budget.toLocaleString()}</span>
+          <span className={`prison-mono text-[10px] ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             ({net >= 0 ? '+' : ''}${net}/d)
           </span>
         </div>
@@ -231,17 +242,17 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="flex items-center gap-2">
         {/* Floor Level Switcher */}
         <div
-          className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-md px-2 py-1"
-          title="Switch Floor Level (PgUp / PgDn)"
+          className="flex items-center gap-1 prison-inset rounded-sm px-2 py-1"
+          title="Switch Floor Level (F1–F6)"
         >
-          <Layers className="w-3.5 h-3.5 text-sky-400 mr-0.5" />
+          <Layers className="w-3.5 h-3.5 text-amber-400 mr-0.5" />
           {Array.from({ length: unlockedFloors }, (_, f) => (
             <button
               key={f}
               onClick={() => onSetFloor(f)}
-              className={`px-1.5 py-0.5 rounded font-bold text-[11px] transition ${
+              className={`px-1.5 py-0.5 rounded-sm prison-mono font-bold text-[11px] transition ${
                 currentFloor === f
-                  ? 'bg-sky-500 text-slate-950'
+                  ? 'bg-amber-500 text-slate-950'
                   : 'text-slate-300 hover:bg-slate-700'
               }`}
             >
@@ -252,17 +263,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             <button
               onClick={onAddFloor}
               title="Add Upper Floor"
-              className="px-1.5 py-0.5 rounded font-bold text-[11px] bg-emerald-600/80 hover:bg-emerald-500 text-white transition"
+              className="px-1.5 py-0.5 rounded-sm font-bold text-[11px] bg-emerald-700/90 hover:bg-emerald-600 text-white transition"
             >
-              + Floor
+              + Tier
             </button>
           )}
           <button
             onClick={onToggleGhostFloors}
             title="Toggle Transparent Ghost Floors Above/Below (G)"
-            className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition ${
+            className={`ml-1 px-1.5 py-0.5 rounded-sm text-[10px] font-semibold border transition ${
               showGhostFloors
-                ? 'bg-sky-500/20 border-sky-400/60 text-sky-300'
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                 : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -271,8 +282,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Camera Mode Switcher */}
-        <div className="flex items-center gap-0.5 bg-slate-800 border border-slate-700 rounded-md p-0.5">
-          <Eye className="w-3.5 h-3.5 text-indigo-400 mx-1" />
+        <div className="flex items-center gap-0.5 prison-inset rounded-sm p-0.5">
+          <Eye className="w-3.5 h-3.5 text-amber-400 mx-1" />
           {(
             [
               ['topdown', '2D Top'],
@@ -285,9 +296,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               key={mode}
               onClick={() => onSetCameraMode(mode)}
               title={tooltip}
-              className={`px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+              className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold transition ${
                 cameraMode === mode
-                  ? 'bg-indigo-500 text-white'
+                  ? 'bg-amber-500 text-slate-950 font-bold'
                   : 'text-slate-300 hover:bg-slate-700'
               }`}
             >
@@ -311,7 +322,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Utility Overlay Toggles */}
-        <div className="flex items-center gap-0.5 bg-slate-800 border border-slate-700 rounded-md p-0.5">
+        <div className="flex items-center gap-0.5 prison-inset rounded-sm p-0.5">
           <button
             onClick={() => onSetUtilityView?.(utilityView === 'power' ? 'none' : 'power')}
             title="Toggle Power Grid Overlay"
@@ -353,7 +364,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onIntakeInmate}
           title="Accept 1 New Inmate"
-          className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-2.5 py-1 rounded-md transition"
+          className="flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white prison-heading font-bold tracking-wider px-2.5 py-1 rounded-sm border border-emerald-500/60 transition"
         >
           <UserPlus className="w-3.5 h-3.5" />
           <span>Intake</span>
@@ -361,17 +372,17 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenDirectory}
-          title="Open Inmate Directory"
-          className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold px-2.5 py-1 rounded-md border border-slate-600 transition"
+          title="Open Inmate Roster"
+          className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-100 prison-heading font-bold tracking-wider px-2.5 py-1 rounded-sm border border-slate-600 transition"
         >
-          <Users className="w-3.5 h-3.5 text-sky-400" />
+          <Users className="w-3.5 h-3.5 text-amber-400" />
           <span>Inmates</span>
         </button>
 
         <button
           onClick={onOpenStaffDirectory}
-          title="Open Staff Directory"
-          className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold px-2.5 py-1 rounded-md border border-slate-600 transition"
+          title="Open Staff Roster"
+          className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-100 prison-heading font-bold tracking-wider px-2.5 py-1 rounded-sm border border-slate-600 transition"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
           <span>Staff</span>
@@ -379,7 +390,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenRules}
-          className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold px-2.5 py-1 rounded-md border border-slate-600 transition"
+          className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-100 prison-heading font-bold tracking-wider px-2.5 py-1 rounded-sm border border-slate-600 transition"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
           <span>Rules &amp; Regime</span>
@@ -388,15 +399,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onToggleEmergencyLockdown}
           title="Toggle Emergency Lockdown"
-          className={`flex items-center gap-1 font-bold px-2.5 py-1 rounded-md transition ${
+          className={`flex items-center gap-1 prison-heading font-extrabold tracking-wider px-2.5 py-1 rounded-sm transition ${
             rules.emergencyLockdown
-              ? 'bg-red-600 hover:bg-red-500 text-white'
-              : 'bg-slate-800 hover:bg-red-900/60 text-red-400 border border-red-900/60'
+              ? 'bg-red-600 hover:bg-red-500 text-white border border-red-400'
+              : 'bg-slate-900 hover:bg-red-950 text-red-400 border border-red-800/70'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
           <span>Lockdown</span>
         </button>
+        </div>
       </div>
     </header>
   );

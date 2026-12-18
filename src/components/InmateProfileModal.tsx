@@ -145,37 +145,38 @@ export const InmateProfileModal: React.FC<InmateProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#090a0c]/85 prison-bars-bg backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden text-xs max-h-[90vh] flex flex-col"
+        className="w-full max-w-3xl prison-panel rounded-sm shadow-2xl overflow-hidden text-xs max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="prison-hazard-bar shrink-0" />
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 prison-bars-bg shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {onBackToDirectory && (
               <button
                 onClick={onBackToDirectory}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700/80 hover:bg-slate-600 border border-slate-600 text-slate-200 font-semibold text-[11px] transition shrink-0"
-                title="Back to Inmate Directory"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-[11px] transition shrink-0"
+                title="Back to Inmate Roster"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Directory</span>
+                <span>Roster</span>
               </button>
             )}
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-amber-400 font-bold text-xs">
+                <span className="prison-mono text-amber-400 font-bold text-xs">
                   {inmate.code}
                 </span>
-                <h2 className="text-base font-bold text-slate-100 truncate">
+                <h2 className="prison-heading text-xl font-extrabold text-slate-100 truncate">
                   {inmate.name}
                 </h2>
                 <span
-                  className={`uppercase text-[10px] font-bold px-2 py-0.5 rounded border ${secBadge}`}
+                  className={`uppercase text-[10px] font-bold px-2 py-0.5 rounded-sm border ${secBadge}`}
                 >
                   {inmate.security.toUpperCase()}
                 </span>
@@ -185,14 +186,14 @@ export const InmateProfileModal: React.FC<InmateProfileModalProps> = ({
                 <span>·</span>
                 <span>Age {inmate.age}</span>
                 <span>·</span>
-                <span>Floor {inmate.floor + 1}</span>
+                <span>Tier {inmate.floor + 1}</span>
               </div>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition shrink-0"
+            className="p-1.5 rounded-sm text-slate-400 hover:text-white hover:bg-slate-700 transition shrink-0"
             aria-label="Close inmate profile"
           >
             <X className="w-5 h-5" />

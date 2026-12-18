@@ -157,7 +157,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-1.5">
       {/* Sub-bar description & controls hint */}
-      <div className="flex items-center gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-full px-4 py-1 text-[11px] text-slate-300 shadow-lg">
+      <div className="flex items-center gap-3 prison-inset rounded-sm border border-amber-500/35 px-3.5 py-1 text-[11px] text-slate-200 shadow-lg">
         {editingCoord && (
           <div className="flex items-center gap-2 pr-2 border-r border-slate-700">
             <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold">
@@ -227,7 +227,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
       </div>
 
       {/* Main Dock */}
-      <div className="flex flex-col gap-1.5 bg-slate-900/92 backdrop-blur-md border border-slate-700/80 rounded-xl p-2 shadow-2xl max-w-[95vw]">
+      <div className="flex flex-col gap-1.5 prison-panel rounded-sm border-t-2 border-t-amber-500/80 p-2 max-w-[95vw]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             {CATEGORIES.map((cat) => (
@@ -248,10 +248,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       : STAFF_TOOLS[0].id;
                   onSelectTool({ ...tool, category: cat.id, id: defaultId });
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-sm prison-heading text-xs font-bold border transition ${
                   tool.category === cat.id
-                    ? 'bg-sky-500 text-slate-950 shadow'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                    : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 {cat.icon}
@@ -1698,10 +1698,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 key={fg.id}
                 onClick={() => onSelectFurnitureGroup(fg.id)}
-                className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition ${
+                className={`px-2.5 py-0.5 rounded-sm text-[11px] font-semibold whitespace-nowrap border transition ${
                   furnitureGroup === fg.id
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-sm'
+                    : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 {fg.label}
@@ -1718,10 +1718,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTool({ ...tool, id: item.id })}
-                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-sm text-xs font-medium border transition ${
                     selected
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                      : 'bg-slate-800/70 border-slate-700/70 text-slate-300 hover:bg-slate-700/80'
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-inner'
+                      : 'bg-[#101216]/90 border-slate-700 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
                   <IsoIcon id={item.id} color={item.color} />
