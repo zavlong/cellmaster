@@ -32,6 +32,7 @@ import {
 } from './engine/catalog';
 import { computeUtilityNetworks } from './engine/utilities';
 import { getEffectiveCellAccess } from './engine/securityAccess';
+import { evaluateCellRoomAt } from './engine/cellRooms';
 import {
   CellData,
   GRID_H,
@@ -171,6 +172,9 @@ export function App() {
   } | null>(null);
   const selectedRef = useRef(selectedEntity);
   selectedRef.current = selectedEntity;
+  const [selectedCellCoord, setSelectedCellCoord] = useState<GridCoord | null>(null);
+  const selectedCellRef = useRef(selectedCellCoord);
+  selectedCellRef.current = selectedCellCoord;
 
   const [followId, setFollowId] = useState<string | null>(null);
   const followIdRef = useRef(followId);
@@ -527,6 +531,13 @@ export function App() {
         cell.doorOpen = !cell.doorOpen;
         sc.rebuildTile(cell);
         setHudTick((t) => t + 1);
+        return;
+      }
+      if (cell.zone === 'cell') {
+        setSelectedEntity(null);
+        setSelectedCellCoord({ floor, x, z });
+      } else {
+        setSelectedCellCoord(null);
       }
       return;
     }
@@ -1657,6 +1668,7 @@ export function App() {
         }
       },
       onEntityClick: (type, id) => {
+        setSelectedCellCoord(null);
         setSelectedEntity({ type, id });
         setTool((prev) => ({ ...prev, category: 'inspect', id: 'select' }));
       },
@@ -2107,6 +2119,7 @@ export function App() {
           editingTileRef.current !== null ||
           toolRef.current.category !== 'inspect' ||
           selectedRef.current !== null ||
+          selectedCellRef.current !== null ||
           followIdRef.current !== null ||
           eyedropperRef.current
         ) {
@@ -2123,6 +2136,7 @@ export function App() {
           setFollowId(null);
           sceneRef.current?.setFollowEntity(null);
           setSelectedEntity(null);
+          setSelectedCellCoord(null);
           setTool((prev) => ({ ...prev, category: 'inspect', id: 'select' }));
         } else {
           setCreateOpen(true);
@@ -2146,6 +2160,34 @@ export function App() {
     selectedEntity?.type === 'staff'
       ? ctx.staff.find((s) => s.id === selectedEntity.id) ?? null
       : null;
+  const hoverCellRoom = hoverCoord
+    ? evaluateCellRoomAt(ctx.grid, hoverCoord.floor, hoverCoord.x, hoverCoord.z, ctx.inmates)
+    : null;
+  const selectedCellRoom =
+    !selectedEntity && selectedCellCoord
+      ? evaluateCellRoomAt(
+          ctx.grid,
+          selectedCellCoord.floor,
+          selectedCellCoord.x,
+          selectedCellCoord.z,
+          ctx.inmates
+        )
+      : null;
+  const selectedCellInmates = selectedCellRoom
+    ? ctx.inmates.filter((i) => selectedCellRoom.inmateIds.includes(i.id))
+    : [];
+  const profileInmate = profileInmateId
+    ? ctx.inmates.find((i) => i.id === profileInmateId) ?? null
+    : null;
+  const profileInmateCellRoom = profileInmate?.assignedCell
+    ? evaluateCellRoomAt(
+        ctx.grid,
+        profileInmate.assignedCell.floor,
+        profileInmate.assignedCell.x,
+        profileInmate.assignedCell.z,
+        ctx.inmates
+      )
+    : null;
 
   const handleSetFloor = (f: number) => {
     setCurrentFloor(f);
@@ -2311,6 +2353,7 @@ export function App() {
               setUnlockedFloors(loaded.unlockedFloors);
               setCurrentFloor(0);
               setSelectedEntity(null);
+              setSelectedCellCoord(null);
               setFollowId(null);
               setProfileInmateId(null);
               sceneRef.current?.setFloor(0);
@@ -2344,16 +2387,24 @@ export function App() {
           <InspectorPanel
             inmate={selectedInmate}
             staff={selectedStaff}
+            cellRoom={selectedCellRoom}
+            cellInmates={selectedCellInmates}
+            rules={ctx.rules}
             isFollowing={followId !== null && followId === selectedEntity?.id}
             onToggleFollow={handleToggleFollow}
             onClose={() => {
               setSelectedEntity(null);
+              setSelectedCellCoord(null);
               setFollowId(null);
               sceneRef.current?.setFollowEntity(null);
             }}
             onSearchInmate={handleSearchInmate}
             onPunishInmate={handlePunishInmate}
             onOpenProfile={(id) => setProfileInmateId(id)}
+            onSelectInmate={(id) => {
+              setSelectedCellCoord(null);
+              setSelectedEntity({ type: 'inmate', id });
+            }}
           />
         </div>
 
@@ -2410,6 +2461,7 @@ export function App() {
                 ? getEffectiveCellAccess(ctx.grid[hoverCoord.floor][hoverCoord.z][hoverCoord.x])
                 : undefined
             }
+            hoverCellRoom={hoverCellRoom}
             eyedropperActive={eyedropperActive}
             onToggleEyedropper={() => setEyedropperActive((e) => !e)}
             furnitureGroup={furnitureGroup}
@@ -2441,12 +2493,9 @@ export function App() {
 
       {/* Inmate Profile Modal */}
       <InmateProfileModal
-        inmate={
-          profileInmateId
-            ? ctx.inmates.find((i) => i.id === profileInmateId) ?? null
-            : null
-        }
+        inmate={profileInmate}
         rules={ctx.rules}
+        assignedCellInfo={profileInmateCellRoom}
         isFollowing={followId !== null && followId === profileInmateId}
         onToggleFollow={() => {
           if (!profileInmateId) return;
@@ -2507,6 +2556,7 @@ export function App() {
             setUnlockedFloors(loaded.unlockedFloors);
             setCurrentFloor(0);
             setSelectedEntity(null);
+            setSelectedCellCoord(null);
             setFollowId(null);
             setProfileInmateId(null);
             sceneRef.current?.setFloor(0);
@@ -2558,6 +2608,7 @@ export function App() {
           setUnlockedFloors(1);
           setCurrentFloor(0);
           setSelectedEntity(null);
+          setSelectedCellCoord(null);
           setFollowId(null);
           sceneRef.current?.setFloor(0);
           sceneRef.current?.setFollowEntity(null);

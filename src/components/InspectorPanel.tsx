@@ -7,18 +7,26 @@ import {
   AlertTriangle,
   Sparkles,
   User,
+  BedDouble,
+  CheckCircle2,
 } from 'lucide-react';
-import { Inmate, InmateNeeds, StaffMember } from '../types/prison';
+import { Inmate, InmateNeeds, PrisonRules, StaffMember } from '../types/prison';
+import { CellRoomInfo } from '../engine/cellRooms';
+import { getSectorMeta } from '../engine/securityAccess';
 
 interface InspectorPanelProps {
   inmate: Inmate | null;
   staff: StaffMember | null;
+  cellRoom?: CellRoomInfo | null;
+  cellInmates?: Inmate[];
+  rules?: PrisonRules;
   isFollowing: boolean;
   onToggleFollow: () => void;
   onClose: () => void;
   onSearchInmate: (id: string) => void;
   onPunishInmate: (id: string, hours: number) => void;
   onOpenProfile?: (id: string) => void;
+  onSelectInmate?: (id: string) => void;
 }
 
 const NEED_LABELS: Array<{ key: keyof InmateNeeds; label: string }> = [
@@ -33,14 +41,139 @@ const NEED_LABELS: Array<{ key: keyof InmateNeeds; label: string }> = [
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   inmate,
   staff,
+  cellRoom,
+  cellInmates,
+  rules,
   isFollowing,
   onToggleFollow,
   onClose,
   onSearchInmate,
   onPunishInmate,
   onOpenProfile,
+  onSelectInmate,
 }) => {
-  if (!inmate && !staff) return null;
+  if (!inmate && !staff && !cellRoom) return null;
+
+  if (!inmate && !staff && cellRoom) {
+    const secMeta = getSectorMeta(cellRoom.sector, rules);
+    const qualPct = Math.max(0, Math.min(100, cellRoom.quality * 10));
+    return (
+      <aside className="pointer-events-auto w-80 prison-panel rounded-none overflow-hidden text-xs max-h-[75vh] flex flex-col">
+        <div className="px-3.5 py-2 bg-[#ebe2ce] paper-rule-header flex items-center justify-between shrink-0">
+          <span className="prison-mono text-[10px] font-bold tracking-widest text-[#4c4335] uppercase">
+            FORM DOC-C2 · CELL ASSESSMENT
+          </span>
+          <button onClick={onClose} className="text-[#4c4335] hover:text-[#14110d] p-0.5 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-3.5 space-y-3 overflow-y-auto">
+          <div className="flex items-start justify-between border-b border-[#8e7f64]/35 pb-2.5">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-xs bg-[#e8dec8] border border-[#3c3429] flex items-center justify-center">
+                <BedDouble className="w-5 h-5 text-[#2c4360]" />
+              </div>
+              <div>
+                <h3 className="prison-heading font-bold text-base text-[#14110d]">Cell</h3>
+                <div className="text-[11px] prison-mono text-[#4c4335]">
+                  F{cellRoom.floor + 1} [{cellRoom.anchor.x}, {cellRoom.anchor.z}] · {cellRoom.tileCount} tiles
+                </div>
+              </div>
+            </div>
+            <span
+              className="paper-stamp text-[10px] font-bold px-1.5 py-0.5 inline-flex items-center gap-1"
+              style={{ color: secMeta.color }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full inline-block"
+                style={{ backgroundColor: secMeta.color }}
+              />
+              {secMeta.shortLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="prison-inset rounded-xs p-2.5">
+              <div className="text-[10px] uppercase text-[#5a4f3f] font-bold">Capacity</div>
+              <div className="prison-mono text-lg font-bold text-[#14110d] mt-0.5">
+                {cellRoom.occupied} / {cellRoom.capacity}
+              </div>
+              <div className="text-[10px] text-[#4c4335] mt-0.5">
+                {cellRoom.singleBeds} Single · {cellRoom.bunkBeds} Bunk
+              </div>
+            </div>
+
+            <div className="prison-inset rounded-xs p-2.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-[10px] uppercase text-[#5a4f3f] font-bold">Quality</span>
+                <span className="text-[10px] font-bold text-[#2c4360]">{cellRoom.gradeLabel}</span>
+              </div>
+              <div className="prison-mono text-lg font-bold text-[#2c4360] mt-0.5">
+                {cellRoom.quality} / 10
+              </div>
+              <div className="h-1.5 rounded-xs bg-[#cfc3a8] overflow-hidden mt-1.5">
+                <div
+                  className="h-full bg-[#2c4360] transition-all"
+                  style={{ width: `${qualPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="prison-inset rounded-xs p-2.5 space-y-1.5">
+            <div className="text-[10px] uppercase text-[#5a4f3f] font-bold">Quality Factors</div>
+            {cellRoom.bonuses.length > 0 ? (
+              <div className="space-y-1">
+                {cellRoom.bonuses.map((b) => (
+                  <div key={b} className="flex items-center gap-1.5 text-[11px] text-[#24593a] font-medium">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>{b}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-[#665b49] italic">No quality bonuses yet.</div>
+            )}
+            {cellRoom.tips.length > 0 && (
+              <div className="pt-1.5 mt-1 border-t border-[#8e7f64]/25 space-y-0.5">
+                {cellRoom.tips.slice(0, 4).map((t) => (
+                  <div key={t} className="text-[10px] text-[#665b49]">
+                    + {t}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {cellInmates && cellInmates.length > 0 && (
+            <div className="prison-inset rounded-xs p-2.5 space-y-1.5">
+              <div className="text-[10px] uppercase text-[#5a4f3f] font-bold">
+                Assigned Occupants ({cellInmates.length})
+              </div>
+              <div className="space-y-1">
+                {cellInmates.map((occ) => (
+                  <button
+                    key={occ.id}
+                    onClick={() => onSelectInmate?.(occ.id)}
+                    className="w-full flex items-center justify-between px-2 py-1 rounded-xs bg-[#eae1cb]/80 hover:bg-[#cfc3a8] text-left transition cursor-pointer"
+                  >
+                    <span className="truncate font-semibold text-[#14110d]">
+                      <span className="prison-mono text-[#8f2424] mr-1.5">{occ.code}</span>
+                      {occ.name}
+                    </span>
+                    <span className="uppercase text-[9px] font-bold text-[#2c4360] shrink-0 ml-2">
+                      {occ.security}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
 
   if (staff) {
     return (

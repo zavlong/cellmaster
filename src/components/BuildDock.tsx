@@ -46,12 +46,14 @@ import {
 import { HsvColorPicker } from './HsvColorPicker';
 import { IsoIcon } from './IsoIcon';
 import { getAllSectorOptions, getSectorMeta } from '../engine/securityAccess';
+import { CellRoomInfo } from '../engine/cellRooms';
 
 interface BuildDockProps {
   tool: BuildToolSelection;
   onSelectTool: (t: BuildToolSelection) => void;
   hoverCoord: { floor: number; x: number; z: number } | null;
   hoverAccess?: SectorAccess;
+  hoverCellRoom?: CellRoomInfo | null;
   eyedropperActive: boolean;
   onToggleEyedropper: () => void;
   furnitureGroup: FurnitureGroup;
@@ -110,6 +112,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onSelectTool,
   hoverCoord,
   hoverAccess,
+  hoverCellRoom,
   eyedropperActive,
   onToggleEyedropper,
   furnitureGroup,
@@ -267,6 +270,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 </span>
               );
             })()}
+            {hoverCellRoom && (
+              <span
+                title={`${hoverCellRoom.gradeLabel} · ${hoverCellRoom.singleBeds} single, ${hoverCellRoom.bunkBeds} bunk (${hoverCellRoom.tileCount} tiles) · Bonuses: ${hoverCellRoom.bonuses.join(', ') || 'None'}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#2c4360]/12 text-[10px] font-bold text-[#2c4360]"
+              >
+                Cell · Cap {hoverCellRoom.occupied}/{hoverCellRoom.capacity} · Q {hoverCellRoom.quality}/10
+              </span>
+            )}
           </span>
         )}
       </div>

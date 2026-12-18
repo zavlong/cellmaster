@@ -15,10 +15,12 @@ import {
   Package,
 } from 'lucide-react';
 import { Inmate, InmateNeeds, PrisonRules } from '../types/prison';
+import { CellRoomInfo } from '../engine/cellRooms';
 
 interface InmateProfileModalProps {
   inmate: Inmate | null;
   rules: PrisonRules;
+  assignedCellInfo?: CellRoomInfo | null;
   isFollowing: boolean;
   onToggleFollow: () => void;
   onSearchInmate: (id: string) => void;
@@ -66,6 +68,7 @@ function buildBarcodeBars(seed: string): number[] {
 export const InmateProfileModal: React.FC<InmateProfileModalProps> = ({
   inmate,
   rules,
+  assignedCellInfo,
   isFollowing,
   onToggleFollow,
   onSearchInmate,
@@ -508,6 +511,11 @@ export const InmateProfileModal: React.FC<InmateProfileModalProps> = ({
                           Assigned Cell
                         </div>
                         <div className="font-mono text-slate-100 mt-0.5">{cellText}</div>
+                        {assignedCellInfo && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Cap {assignedCellInfo.occupied}/{assignedCellInfo.capacity} · Quality {assignedCellInfo.quality}/10 ({assignedCellInfo.gradeLabel})
+                          </div>
+                        )}
                       </div>
 
                       <div>

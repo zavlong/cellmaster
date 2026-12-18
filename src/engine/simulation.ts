@@ -23,6 +23,7 @@ import {
   canInmateEnterCell,
   getEffectiveCellAccess,
 } from './securityAccess';
+import { evaluateCellRoomAt } from './cellRooms';
 import {
   computeUtilityNetworks,
   getFurnitureUtilityNeed,
@@ -757,6 +758,18 @@ export function stepSimulation(
     );
   }
 
+  // Per-tick cache for evaluated Cell room quality (0..10)
+  const cellQualityCache = new Map<string, number>();
+  const getCellQuality = (coord: GridCoord): number => {
+    const key = `${coord.floor},${coord.x},${coord.z}`;
+    const hit = cellQualityCache.get(key);
+    if (hit !== undefined) return hit;
+    const info = evaluateCellRoomAt(ctx.grid, coord.floor, coord.x, coord.z, ctx.inmates);
+    const q = info?.quality ?? 2;
+    cellQualityCache.set(key, q);
+    return q;
+  };
+
   // Update Inmates
   for (const inm of ctx.inmates) {
     const inmSecRules = ctx.rules.securityRules?.[inm.security];
@@ -801,6 +814,18 @@ export function stepSimulation(
     const standingCell = ctx.grid[inm.floor][gz][gx];
 
     // Apply current activity replenishment & work revenue
+    if (inm.assignedCell && (inm.status === 'sleeping' || inm.status === 'lockdown')) {
+      const cq = getCellQuality(inm.assignedCell);
+      if (cq >= 6) {
+        inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.03 * (cq - 5), 0, 100);
+        if (inm.status === 'sleeping') {
+          inm.needs.sleep = clamp(inm.needs.sleep + dtGameMin * 0.04 * (cq - 5), 0, 100);
+        }
+      } else if (cq <= 1 && inm.status === 'lockdown') {
+        inm.needs.freedom = clamp(inm.needs.freedom - dtGameMin * 0.05, 0, 100);
+      }
+    }
+
     if (inm.status === 'sleeping') {
       inm.needs.sleep = clamp(inm.needs.sleep + dtGameMin * 0.85, 0, 100);
     } else if (inm.status === 'eating') {
