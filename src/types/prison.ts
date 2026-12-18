@@ -49,6 +49,27 @@ export type BedBase = 'metal' | 'slab';
 export type BedMount = 'freestanding' | 'wall';
 export type SinkMount = 'freestanding' | 'toilet_combo';
 export type LightStyle = 'pendant' | 'floodlight' | 'standing_lamp' | 'fluoro';
+export type LightMode = 'schedule' | 'on' | 'off';
+export type FloorLineStyle = 'solid' | 'dashed' | 'double';
+
+export interface FloorLine {
+  id: string;
+  floor: number;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  color: string;
+  width: number;
+  style: FloorLineStyle;
+}
+
+export interface RemoteWireLink {
+  id: string;
+  controller: GridCoord;
+  target: GridCoord;
+  kind: 'door' | 'light';
+}
 
 export type FloorTileType =
   | 'empty'
@@ -139,10 +160,17 @@ export type FurnitureType =
   | 'quarry_pit'
   | 'supply_box'
   | 'tree_plot'
+  | 'furnace'
+  | 'metal_workbench'
+  | 'sewing_table'
+  | 'table_saw'
+  | 'dryer'
   | 'power_generator'
-  | 'water_pump';
+  | 'water_pump'
+  | 'door_controller'
+  | 'light_controller';
 
-export type UtilityViewMode = 'none' | 'power' | 'water';
+export type UtilityViewMode = 'none' | 'power' | 'water' | 'wiring';
 
 export interface PlacedFurniture {
   type: FurnitureType;
@@ -162,6 +190,7 @@ export interface PlacedFurniture {
   cabinetScale?: number;
   lightIntensity?: number;
   lightStyle?: LightStyle;
+  lightMode?: LightMode;
 }
 
 export interface CellData {
@@ -231,6 +260,8 @@ export interface CellData {
   cabinetScale?: number;
   lightIntensity?: number;
   lightStyle?: LightStyle;
+  lightMode?: LightMode;
+  controllerOn?: boolean;
   /** Underground utility conduits */
   powerCable?: boolean;
   waterPipe?: boolean;
@@ -348,6 +379,8 @@ export interface PrisonRules {
   infractions: Record<string, InfractionPolicy>;
   /** Hours (0..23) at which a Count / Roll Call occurs (at the start of that hour) */
   rollCallHours?: number[];
+  /** 24-hour global light schedule (index 0..23, true = lights ON) */
+  lightSchedule?: boolean[];
 }
 
 export type SecurityLevel = 'min' | 'med' | 'max';
@@ -497,8 +530,12 @@ export interface BuildToolSelection {
   cabinetScale: number;
   floorMaterial: FloorTileType;
   floorColor: string;
+  floorLineColor: string;
+  floorLineWidth: number;
+  floorLineStyle: FloorLineStyle;
   lightIntensity: number;
   lightStyle: LightStyle;
+  lightMode: LightMode;
 }
 
 export interface GameNotification {

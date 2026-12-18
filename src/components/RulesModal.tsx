@@ -853,7 +853,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
               </div>
 
               <label className="flex items-center justify-between pt-1 cursor-pointer">
-                <span className="text-slate-200 font-medium">Lights Out at Night (Global 22:00–06:00)</span>
+                <span className="text-slate-200 font-medium">Lights Out at Night (Fallback 22:00–06:00)</span>
                 <input
                   type="checkbox"
                   checked={rules.lightsOutAtNight}
@@ -863,6 +863,63 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   className="w-4 h-4 accent-amber-500"
                 />
               </label>
+
+              {/* 24-Hour Global Lighting Schedule */}
+              <div className="pt-1 border-t border-slate-700/70">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-slate-300 font-semibold text-[11px]">
+                    24h Automated Lighting Schedule
+                  </span>
+                  <div className="flex items-center gap-1 text-[10px]">
+                    {[
+                      { label: 'Day 06–22', fn: (h: number) => h >= 6 && h < 22 },
+                      { label: 'Night 18–07', fn: (h: number) => h >= 18 || h < 7 },
+                      { label: 'All On', fn: () => true },
+                      { label: 'All Off', fn: () => false },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        onClick={() =>
+                          onUpdateRules({
+                            ...rules,
+                            lightSchedule: Array.from({ length: 24 }, (_, h) => preset.fn(h)),
+                          })
+                        }
+                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-12 gap-1">
+                  {Array.from({ length: 24 }, (_, h) => {
+                    const sched =
+                      rules.lightSchedule && rules.lightSchedule.length === 24
+                        ? rules.lightSchedule
+                        : Array.from({ length: 24 }, (_, i) => !(rules.lightsOutAtNight && (i >= 22 || i < 6)));
+                    const isOn = sched[h];
+                    return (
+                      <button
+                        key={h}
+                        onClick={() => {
+                          const next = [...sched];
+                          next[h] = !isOn;
+                          onUpdateRules({ ...rules, lightSchedule: next });
+                        }}
+                        title={`${h.toString().padStart(2, '0')}:00 — Lights ${isOn ? 'ON' : 'OFF'}`}
+                        className={`py-1 rounded font-mono text-[10px] font-bold border transition ${
+                          isOn
+                            ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                            : 'bg-slate-900/70 border-slate-700 text-slate-500 hover:text-slate-300'
+                        }`}
+                      >
+                        {h.toString().padStart(2, '0')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <label className="flex items-center justify-between cursor-pointer">
                 <span className="text-slate-200 font-medium">Allow Family Visitation</span>

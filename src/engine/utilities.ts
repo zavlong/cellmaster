@@ -9,8 +9,15 @@ export const POWER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
   metal_detector: 4,
   cctv: 2,
   washing_machine: 5,
+  dryer: 5,
   ironing_board: 2,
   workshop_press: 6,
+  furnace: 6,
+  metal_workbench: 4,
+  sewing_table: 2,
+  table_saw: 5,
+  door_controller: 4,
+  light_controller: 2,
   vending_machine: 3,
   scanner_station: 3,
 };
@@ -72,6 +79,13 @@ export function getFurnitureUtilityNeed(
     case 'vending_machine':
     case 'scanner_station':
     case 'workshop_press':
+    case 'furnace':
+    case 'metal_workbench':
+    case 'sewing_table':
+    case 'table_saw':
+    case 'dryer':
+    case 'door_controller':
+    case 'light_controller':
       return 'power';
     default:
       return 'none';
@@ -170,12 +184,16 @@ function propagateUtility(
       }
     }
 
-    // 4-neighbor conduit propagation on same floor
+    // 8-neighbor conduit propagation on same floor (supports diagonal pipes/cables)
     const dirs = [
       [1, 0],
       [-1, 0],
       [0, 1],
       [0, -1],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
     ];
     for (const [dx, dz] of dirs) {
       const nx = x + dx;

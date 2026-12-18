@@ -5,11 +5,15 @@ import {
   CellData,
   DoorMaterial,
   FLOOR_HEIGHT,
+  FloorLine,
   FurnitureType,
   GRID_H,
   GRID_W,
+  GridCoord,
   Inmate,
+  LightMode,
   NUM_FLOORS,
+  RemoteWireLink,
   SecurityLevel,
   StaffMember,
   TileType,
@@ -38,6 +42,7 @@ import { computeEnclosedIndoorMask } from '../engine/autoFloor';
 export interface SceneCallbacks {
   onTileClick: (floor: number, x: number, z: number) => void;
   onTileRangeBuild?: (floor: number, coords: Array<{ x: number; z: number }>) => void;
+  onFloorLineDraw?: (floor: number, x1: number, z1: number, x2: number, z2: number) => void;
   onAreaSelect?: (
     floor: number,
     minX: number,
@@ -74,11 +79,18 @@ export class PrisonScene {
   private hoverMesh: THREE.Mesh;
   private previewGroup = new THREE.Group();
   private dragPreviewGroup = new THREE.Group();
+  private floorLinesGroup = new THREE.Group();
+  private floorLinePreviewGroup = new THREE.Group();
   private areaSelectGroup = new THREE.Group();
   private pastePreviewGroup = new THREE.Group();
   private utilityOverlayGroup = new THREE.Group();
+  private wireOverlayGroup = new THREE.Group();
   private utilityView: UtilityViewMode = 'none';
   private lastUtilityNet: UtilityNetworkState | null = null;
+  private scheduledLightsOn = true;
+  private floorLinesRef: FloorLine[] = [];
+  private wireLinksRef: RemoteWireLink[] = [];
+  private activeWireSource: GridCoord | null = null;
   private clipboardCoords: Array<{ dx: number; dz: number }> = [];
   private selectedWallSegment: {
     floor: number;
@@ -267,12 +279,17 @@ export class PrisonScene {
     this.scene.add(this.previewGroup);
     this.dragPreviewGroup.visible = false;
     this.scene.add(this.dragPreviewGroup);
+    this.scene.add(this.floorLinesGroup);
+    this.floorLinePreviewGroup.visible = false;
+    this.scene.add(this.floorLinePreviewGroup);
     this.areaSelectGroup.visible = false;
     this.scene.add(this.areaSelectGroup);
     this.pastePreviewGroup.visible = false;
     this.scene.add(this.pastePreviewGroup);
     this.utilityOverlayGroup.visible = false;
     this.scene.add(this.utilityOverlayGroup);
+    this.wireOverlayGroup.visible = false;
+    this.scene.add(this.wireOverlayGroup);
 
     this.bindEvents();
     this.animate();
@@ -315,6 +332,9 @@ export class PrisonScene {
       if (e.button === 2 || e.button === 1) {
         this.isDraggingLook = true;
       } else if (e.button === 0) {
+        if (this.clipboardCoords.length > 0 && this.cameraMode !== 'firstperson') {
+          return;
+        }
         if (
           this.cameraMode !== 'firstperson' &&
           (!this.previewTool || this.previewTool.category === 'inspect') &&
@@ -448,9 +468,19 @@ export class PrisonScene {
           this.dragEnd &&
           (this.dragStart.x !== this.dragEnd.x || this.dragStart.z !== this.dragEnd.z)
         ) {
-          const coords = this.computeDragCoords();
-          if (coords.length > 0) {
-            this.callbacks.onTileRangeBuild?.(this.currentFloor, coords);
+          if (this.previewTool?.id === 'floor_line') {
+            this.callbacks.onFloorLineDraw?.(
+              this.currentFloor,
+              this.dragStart.x,
+              this.dragStart.z,
+              this.dragEnd.x,
+              this.dragEnd.z
+            );
+          } else {
+            const coords = this.computeDragCoords();
+            if (coords.length > 0) {
+              this.callbacks.onTileRangeBuild?.(this.currentFloor, coords);
+            }
           }
         } else if (moved < 6) {
           this.handleLeftClick(e);
@@ -466,6 +496,7 @@ export class PrisonScene {
       this.dragStart = null;
       this.dragEnd = null;
       this.dragPreviewGroup.visible = false;
+      this.floorLinePreviewGroup.visible = false;
       this.isDraggingLook = false;
       this.isDraggingBuild = false;
     };
@@ -668,7 +699,10 @@ export class PrisonScene {
     } else if (
       t.category === 'furniture' ||
       (t.category === 'utilities' &&
-        (t.id === 'power_generator' || t.id === 'water_pump'))
+        (t.id === 'power_generator' ||
+          t.id === 'water_pump' ||
+          t.id === 'door_controller' ||
+          t.id === 'light_controller'))
     ) {
       const fMesh = createFurnitureMesh(t.id as FurnitureType, {
         bedStyle: t.bedStyle,
@@ -683,6 +717,7 @@ export class PrisonScene {
         cabinetScale: t.cabinetScale,
         lightIntensity: t.lightIntensity,
         lightStyle: t.lightStyle,
+        isLit: t.lightMode !== 'off',
         isGhost: true,
       });
       const angle = (t.rot * Math.PI) / 2;
@@ -748,7 +783,7 @@ export class PrisonScene {
   private computeDragCoords(): Array<{ x: number; z: number }> {
     if (!this.dragStart || !this.dragEnd || !this.previewTool) return [];
 
-    // Orthogonal L-path for cables and water pipes
+    // Diagonal / straight Bresenham line for cables and water pipes
     if (
       this.previewTool.category === 'utilities' &&
       (this.previewTool.id === 'power_cable' ||
@@ -762,24 +797,20 @@ export class PrisonScene {
       const tz = this.dragEnd.z;
       const dx = Math.abs(tx - cx);
       const dz = Math.abs(tz - cz);
-      coords.push({ x: cx, z: cz });
-      if (dx >= dz) {
-        while (cx !== tx) {
-          cx += Math.sign(tx - cx);
-          coords.push({ x: cx, z: cz });
+      const sx = cx < tx ? 1 : -1;
+      const sz = cz < tz ? 1 : -1;
+      let err = dx - dz;
+      while (true) {
+        coords.push({ x: cx, z: cz });
+        if (cx === tx && cz === tz) break;
+        const e2 = 2 * err;
+        if (e2 > -dz) {
+          err -= dz;
+          cx += sx;
         }
-        while (cz !== tz) {
-          cz += Math.sign(tz - cz);
-          coords.push({ x: cx, z: cz });
-        }
-      } else {
-        while (cz !== tz) {
-          cz += Math.sign(tz - cz);
-          coords.push({ x: cx, z: cz });
-        }
-        while (cx !== tx) {
-          cx += Math.sign(tx - cx);
-          coords.push({ x: cx, z: cz });
+        if (e2 < dx) {
+          err += dx;
+          cz += sz;
         }
       }
       return coords;
@@ -814,6 +845,33 @@ export class PrisonScene {
 
   private refreshDragPreview() {
     this.clearGroup(this.dragPreviewGroup);
+    this.clearGroup(this.floorLinePreviewGroup);
+    this.floorLinePreviewGroup.visible = false;
+
+    if (
+      this.previewTool?.id === 'floor_line' &&
+      this.dragStart &&
+      this.dragEnd &&
+      (this.dragStart.x !== this.dragEnd.x || this.dragStart.z !== this.dragEnd.z)
+    ) {
+      this.dragPreviewGroup.visible = false;
+      const y = this.currentFloor * FLOOR_HEIGHT + 0.065;
+      const previewLine: FloorLine = {
+        id: 'preview',
+        floor: this.currentFloor,
+        x1: this.dragStart.x,
+        z1: this.dragStart.z,
+        x2: this.dragEnd.x,
+        z2: this.dragEnd.z,
+        color: this.previewTool.floorLineColor,
+        width: this.previewTool.floorLineWidth,
+        style: this.previewTool.floorLineStyle,
+      };
+      this.floorLinePreviewGroup.add(this.buildFloorLineMeshes(previewLine, y, true));
+      this.floorLinePreviewGroup.visible = true;
+      return;
+    }
+
     const coords = this.computeDragCoords();
     if (coords.length <= 1) {
       this.dragPreviewGroup.visible = false;
@@ -1024,6 +1082,7 @@ export class PrisonScene {
     this.camera.updateProjectionMatrix();
     this.cameraMode = mode;
     this.updateFloorVisibility();
+    this.refreshFloorLines(this.floorLinesRef);
   }
 
   public rotateCameraStep(deltaYaw: number) {
@@ -1059,6 +1118,7 @@ export class PrisonScene {
     this.target.y = clamped * FLOOR_HEIGHT;
     this.fpPos.y = clamped * FLOOR_HEIGHT + 1.7;
     this.updateFloorVisibility();
+    this.refreshFloorLines(this.floorLinesRef);
     if (this.gridRef && this.utilityView !== 'none') {
       this.refreshUtilityOverlay(this.gridRef, this.lastUtilityNet ?? undefined);
     }
@@ -1069,7 +1129,136 @@ export class PrisonScene {
     if (net) this.lastUtilityNet = net;
     if (this.gridRef) {
       this.refreshUtilityOverlay(this.gridRef, this.lastUtilityNet ?? undefined);
+    } else if (mode === 'wiring') {
+      this.refreshWireOverlay(this.wireLinksRef, this.activeWireSource);
+    } else {
+      this.wireOverlayGroup.visible = false;
     }
+  }
+
+  public refreshFloorLines(lines: FloorLine[]) {
+    this.floorLinesRef = lines;
+    this.clearGroup(this.floorLinesGroup);
+    if (!lines || lines.length === 0) {
+      this.floorLinesGroup.visible = false;
+      return;
+    }
+    const showAll = this.cameraMode === 'exterior' || this.cameraMode === 'firstperson';
+    for (const line of lines) {
+      if (!showAll && line.floor !== this.currentFloor) continue;
+      const y = line.floor * FLOOR_HEIGHT + 0.055;
+      this.floorLinesGroup.add(this.buildFloorLineMeshes(line, y, false));
+    }
+    this.floorLinesGroup.visible = this.floorLinesGroup.children.length > 0;
+  }
+
+  private buildFloorLineMeshes(line: FloorLine, y: number, isPreview: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const dx = (line.x2 - line.x1) * 2;
+    const dz = (line.z2 - line.z1) * 2;
+    const len = Math.hypot(dx, dz) + 0.16;
+    if (len < 0.05) return grp;
+
+    const ang = Math.atan2(dx, dz);
+    const midX = (line.x1 + line.x2);
+    const midZ = (line.z1 + line.z2);
+    grp.position.set(midX, y, midZ);
+    grp.rotation.y = ang;
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: line.color,
+      transparent: isPreview,
+      opacity: isPreview ? 0.65 : 0.96,
+      depthWrite: !isPreview,
+    });
+    const w = Math.max(0.06, Math.min(0.65, line.width));
+
+    if (line.style === 'double') {
+      const gap = Math.max(0.08, w * 0.85);
+      const stripeGeo = new THREE.BoxGeometry(w * 0.62, 0.02, len);
+      const s1 = new THREE.Mesh(stripeGeo, mat);
+      s1.position.x = -gap;
+      const s2 = new THREE.Mesh(stripeGeo, mat);
+      s2.position.x = gap;
+      grp.add(s1, s2);
+    } else if (line.style === 'dashed') {
+      const dashLen = 0.72;
+      const step = 1.25;
+      const dashGeo = new THREE.BoxGeometry(w, 0.02, dashLen);
+      const count = Math.max(1, Math.floor(len / step));
+      for (let i = 0; i < count; i++) {
+        const zOff = -len / 2 + (i + 0.5) * (len / count);
+        const m = new THREE.Mesh(dashGeo, mat);
+        m.position.z = zOff;
+        grp.add(m);
+      }
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, len), mat);
+      grp.add(m);
+    }
+    return grp;
+  }
+
+  public refreshWireOverlay(links: RemoteWireLink[], activeSource?: GridCoord | null) {
+    this.wireLinksRef = links;
+    if (activeSource !== undefined) {
+      this.activeWireSource = activeSource;
+    }
+    this.clearGroup(this.wireOverlayGroup);
+
+    if (this.utilityView !== 'wiring') {
+      this.wireOverlayGroup.visible = false;
+      return;
+    }
+
+    if (this.activeWireSource && this.activeWireSource.floor === this.currentFloor) {
+      const ringGeo = new THREE.RingGeometry(0.65, 0.95, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ring = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: 0xf472b6, side: THREE.DoubleSide })
+      );
+      ring.position.set(
+        this.activeWireSource.x * 2,
+        this.activeWireSource.floor * FLOOR_HEIGHT + 0.25,
+        this.activeWireSource.z * 2
+      );
+      this.wireOverlayGroup.add(ring);
+    }
+
+    for (const link of links) {
+      if (link.controller.floor !== this.currentFloor && link.target.floor !== this.currentFloor) {
+        continue;
+      }
+      const p1 = new THREE.Vector3(
+        link.controller.x * 2,
+        link.controller.floor * FLOOR_HEIGHT + 1.35,
+        link.controller.z * 2
+      );
+      const p2 = new THREE.Vector3(
+        link.target.x * 2,
+        link.target.floor * FLOOR_HEIGHT + 1.35,
+        link.target.z * 2
+      );
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      mid.y += 0.9;
+      const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+      const pts = curve.getPoints(18);
+      const color = link.kind === 'door' ? 0xc084fc : 0xfacc15;
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const lineMat = new THREE.LineBasicMaterial({ color });
+      this.wireOverlayGroup.add(new THREE.Line(lineGeo, lineMat));
+
+      const nodeGeo = new THREE.SphereGeometry(0.14, 10, 8);
+      const nodeMat = new THREE.MeshBasicMaterial({ color });
+      const n1 = new THREE.Mesh(nodeGeo, nodeMat);
+      n1.position.copy(p1);
+      const n2 = new THREE.Mesh(nodeGeo, nodeMat);
+      n2.position.copy(p2);
+      this.wireOverlayGroup.add(n1, n2);
+    }
+
+    this.wireOverlayGroup.visible = this.wireOverlayGroup.children.length > 0;
   }
 
   public refreshUtilityOverlay(grid: CellData[][][], net?: UtilityNetworkState) {
@@ -1077,6 +1266,12 @@ export class PrisonScene {
     if (net) {
       this.syncUtilityVisuals(grid, net);
     }
+    if (this.utilityView === 'wiring') {
+      this.utilityOverlayGroup.visible = false;
+      this.refreshWireOverlay(this.wireLinksRef, this.activeWireSource);
+      return;
+    }
+    this.wireOverlayGroup.visible = false;
     if (this.utilityView === 'none') {
       this.utilityOverlayGroup.visible = false;
       return;
@@ -1115,6 +1310,7 @@ export class PrisonScene {
     const nodeGeo = new THREE.BoxGeometry(0.32, 0.08, 0.32);
     const armXGeo = new THREE.BoxGeometry(1.0, 0.06, 0.18);
     const armZGeo = new THREE.BoxGeometry(0.18, 0.06, 1.0);
+    const armDiagGeo = new THREE.BoxGeometry(0.18, 0.06, Math.SQRT2 * 2);
     const ringGeo = new THREE.RingGeometry(0.55, 0.88, 20);
     ringGeo.rotateX(-Math.PI / 2);
 
@@ -1154,6 +1350,30 @@ export class PrisonScene {
             link.position.set(x * 2, y, z * 2 + 1);
             this.utilityOverlayGroup.add(link);
           }
+          if (
+            x + 1 < w &&
+            z + 1 < h &&
+            hasConduit(fGrid[z + 1][x + 1]) &&
+            !hasConduit(fGrid[z][x + 1]) &&
+            !hasConduit(fGrid[z + 1][x])
+          ) {
+            const link = new THREE.Mesh(armDiagGeo, conduitMat);
+            link.position.set(x * 2 + 1, y, z * 2 + 1);
+            link.rotation.y = Math.PI / 4;
+            this.utilityOverlayGroup.add(link);
+          }
+          if (
+            x - 1 >= 0 &&
+            z + 1 < h &&
+            hasConduit(fGrid[z + 1][x - 1]) &&
+            !hasConduit(fGrid[z][x - 1]) &&
+            !hasConduit(fGrid[z + 1][x])
+          ) {
+            const link = new THREE.Mesh(armDiagGeo, conduitMat);
+            link.position.set(x * 2 - 1, y, z * 2 + 1);
+            link.rotation.y = -Math.PI / 4;
+            this.utilityOverlayGroup.add(link);
+          }
         }
 
         const demand = isPower ? getCellPowerDemand(cell) : getCellWaterDemand(cell);
@@ -1169,7 +1389,31 @@ export class PrisonScene {
     this.utilityOverlayGroup.visible = true;
   }
 
-  public syncUtilityVisuals(grid: CellData[][][], net: UtilityNetworkState) {
+  private isLightCellLit(cell: CellData, itemMode?: LightMode): boolean {
+    if (itemMode === 'off') return false;
+    if (itemMode === 'on') return true;
+    for (const link of this.wireLinksRef) {
+      if (
+        link.kind === 'light' &&
+        link.target.floor === cell.floor &&
+        link.target.x === cell.x &&
+        link.target.z === cell.z &&
+        this.gridRef
+      ) {
+        const ctrl = this.gridRef[link.controller.floor]?.[link.controller.z]?.[link.controller.x];
+        if (
+          ctrl &&
+          ctrl.controllerOn !== undefined &&
+          isTilePowered(this.lastUtilityNet, link.controller.floor, link.controller.x, link.controller.z, this.gridW)
+        ) {
+          return ctrl.controllerOn;
+        }
+      }
+    }
+    return this.scheduledLightsOn;
+  }
+
+  public syncUtilityVisuals(grid: CellData[][][], net: UtilityNetworkState | null) {
     this.lastUtilityNet = net;
     this.gridRef = grid;
     const floors = Math.min(NUM_FLOORS, this.tileMeshes.length);
@@ -1183,9 +1427,15 @@ export class PrisonScene {
             cell.furniture !== 'none' ||
             (cell.furnitureList && cell.furnitureList.length > 0);
           if (!hasReactive) continue;
+          const lightItemMode =
+            cell.furnitureList?.find((i) => i.type === 'light')?.lightMode ?? cell.lightMode;
+          const litBit = this.isLightCellLit(cell, lightItemMode) ? 4 : 0;
+          const ctrlBit = cell.controllerOn === true ? 8 : cell.controllerOn === false ? 16 : 0;
           const nextBit =
             (isTilePowered(net, f, x, z, this.gridW) ? 1 : 0) |
-            (isTileWatered(net, f, x, z, this.gridW) ? 2 : 0);
+            (isTileWatered(net, f, x, z, this.gridW) ? 2 : 0) |
+            litBit |
+            ctrlBit;
           const prevBit = this.tileUtilState[f]?.[z]?.[x] ?? -1;
           if (nextBit !== prevBit) {
             this.rebuildTile(cell);
@@ -1327,7 +1577,7 @@ export class PrisonScene {
     });
   }
 
-  public updateLighting(hour: number, lightsOutAtNight: boolean) {
+  public updateLighting(hour: number, lightsOutAtNight: boolean, lightSchedule?: boolean[]) {
     const isNight = hour >= 22 || hour < 6;
     if (isNight) {
       this.ambientLight.intensity = lightsOutAtNight ? 0.32 : 0.52;
@@ -1340,6 +1590,17 @@ export class PrisonScene {
       this.sunLight.intensity = 1.0 + noonFactor * 0.45;
       this.sunLight.color.setHex(0xfffbeb);
       (this.scene.background as THREE.Color).setHex(0x0f172a);
+    }
+
+    const nextSchedOn =
+      lightSchedule && lightSchedule.length === 24
+        ? Boolean(lightSchedule[hour])
+        : !(lightsOutAtNight && isNight);
+    if (nextSchedOn !== this.scheduledLightsOn) {
+      this.scheduledLightsOn = nextSchedOn;
+      if (this.gridRef) {
+        this.syncUtilityVisuals(this.gridRef, this.lastUtilityNet);
+      }
     }
   }
 
@@ -1464,6 +1725,7 @@ export class PrisonScene {
               cabinetScale: cell.cabinetScale,
               lightIntensity: cell.lightIntensity,
               lightStyle: cell.lightStyle,
+              lightMode: cell.lightMode,
             },
           ]
         : [];
@@ -1471,7 +1733,12 @@ export class PrisonScene {
     const powered = isTilePowered(this.lastUtilityNet, cell.floor, cell.x, cell.z, this.gridW);
     const watered = isTileWatered(this.lastUtilityNet, cell.floor, cell.x, cell.z, this.gridW);
     if (this.tileUtilState[cell.floor]?.[cell.z]) {
-      this.tileUtilState[cell.floor][cell.z][cell.x] = (powered ? 1 : 0) | (watered ? 2 : 0);
+      const lightItemMode =
+        cell.furnitureList?.find((i) => i.type === 'light')?.lightMode ?? cell.lightMode;
+      const litBit = this.isLightCellLit(cell, lightItemMode) ? 4 : 0;
+      const ctrlBit = cell.controllerOn === true ? 8 : cell.controllerOn === false ? 16 : 0;
+      this.tileUtilState[cell.floor][cell.z][cell.x] =
+        (powered ? 1 : 0) | (watered ? 2 : 0) | litBit | ctrlBit;
     }
 
     grp.userData.tileCoord = { x: cell.x, z: cell.z };
@@ -1492,6 +1759,8 @@ export class PrisonScene {
         isGhost: false,
         isPowered: powered,
         isWatered: watered,
+        isLit: this.isLightCellLit(cell, item.lightMode),
+        controllerOn: cell.controllerOn,
       });
       fMesh.rotation.y = (item.rot * Math.PI) / 2;
       if (item.flip) fMesh.scale.x = -1;
@@ -2098,10 +2367,21 @@ export class PrisonScene {
       const hasS = isWallOrDoor(cell.x, cell.z + 1);
       const hasW = isWallOrDoor(cell.x - 1, cell.z);
       const hasE = isWallOrDoor(cell.x + 1, cell.z);
-      const anyNeighbor = hasN || hasS || hasW || hasE;
+      const diagNE = !hasN && !hasE && isWallOrDoor(cell.x + 1, cell.z - 1);
+      const diagNW = !hasN && !hasW && isWallOrDoor(cell.x - 1, cell.z - 1);
+      const diagSE = !hasS && !hasE && isWallOrDoor(cell.x + 1, cell.z + 1);
+      const diagSW = !hasS && !hasW && isWallOrDoor(cell.x - 1, cell.z + 1);
+      const diagList: Array<[number, number]> = [];
+      if (diagNE) diagList.push([1, -1]);
+      if (diagNW) diagList.push([-1, -1]);
+      if (diagSE) diagList.push([1, 1]);
+      if (diagSW) diagList.push([-1, 1]);
 
-      const ewMode = anyNeighbor ? hasE || hasW : cell.rot % 2 === 0;
-      const nsMode = anyNeighbor ? hasN || hasS : cell.rot % 2 === 1;
+      const anyOrth = hasN || hasS || hasW || hasE;
+      const anyNeighbor = anyOrth || diagList.length > 0;
+
+      const ewMode = anyOrth ? hasE || hasW : !anyNeighbor && cell.rot % 2 === 0;
+      const nsMode = anyOrth ? hasN || hasS : !anyNeighbor && cell.rot % 2 === 1;
       const postX = nsMode ? offsetWorld : 0;
       const postZ = ewMode ? offsetWorld : 0;
 
@@ -2115,24 +2395,25 @@ export class PrisonScene {
       post.castShadow = !isGhost;
       grp.add(post);
 
-      const addOpenArm = (dx: number, dz: number, seg: 'n' | 's' | 'e' | 'w') => {
-        if (removed?.[seg]) return;
-        const edgeDist =
-          dx !== 0 ? 1 - dx * postX : 1 - dz * postZ;
+      const addOpenArmVec = (vx: number, vz: number, seg?: 'n' | 's' | 'e' | 'w') => {
+        if (seg && removed?.[seg]) return;
+        const edgeDist = Math.hypot(vx, vz) + (seg ? 0 : 0.05);
         if (edgeDist <= 0.05) return;
-        const midX = postX + dx * (edgeDist / 2);
-        const midZ = postZ + dz * (edgeDist / 2);
+        const armGrp = new THREE.Group();
+        armGrp.position.set(postX, 0, postZ);
+        armGrp.rotation.y = Math.atan2(vx, vz);
 
         if (matType === 'iron_bars') {
-          const railW = dx !== 0 ? edgeDist : Math.max(0.14, tWorld * 0.28);
-          const railD = dz !== 0 ? edgeDist : Math.max(0.14, tWorld * 0.28);
-          const topR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.14, railD), mat);
-          topR.position.set(midX, wallH - 0.16, midZ);
-          const botR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.12, railD), mat);
-          botR.position.set(midX, 0.06, midZ);
-          tagSegment(topR, seg);
-          tagSegment(botR, seg);
-          grp.add(topR, botR);
+          const railW = Math.max(0.14, tWorld * 0.28);
+          const topR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.14, edgeDist), mat);
+          topR.position.set(0, wallH - 0.16, edgeDist / 2);
+          const botR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.12, edgeDist), mat);
+          botR.position.set(0, 0.06, edgeDist / 2);
+          if (seg) {
+            tagSegment(topR, seg);
+            tagSegment(botR, seg);
+          }
+          armGrp.add(topR, botR);
 
           const barRadius = 0.03 + thickness * 0.04;
           const barGeo = new THREE.CylinderGeometry(barRadius, barRadius, wallH, 8);
@@ -2140,70 +2421,65 @@ export class PrisonScene {
           for (let i = 1; i <= count; i++) {
             const frac = i / (count + 0.3);
             const bar = new THREE.Mesh(barGeo, mat);
-            bar.position.set(
-              postX + dx * edgeDist * frac,
-              wallH / 2,
-              postZ + dz * edgeDist * frac
-            );
+            bar.position.set(0, wallH / 2, edgeDist * frac);
             bar.castShadow = !isGhost;
-            tagSegment(bar, seg);
-            grp.add(bar);
+            if (seg) tagSegment(bar, seg);
+            armGrp.add(bar);
           }
         } else {
-          // Fence arm: top/mid/bot rails + criss-cross wire strands
-          const railW = dx !== 0 ? edgeDist : 0.07;
-          const railD = dz !== 0 ? edgeDist : 0.07;
-          const topR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.08, railD), mat);
-          topR.position.set(midX, wallH - 0.12, midZ);
-          const midR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.06, railD), mat);
-          midR.position.set(midX, wallH * 0.48, midZ);
-          const botR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.08, railD), mat);
-          botR.position.set(midX, 0.05, midZ);
-          tagSegment(topR, seg);
-          tagSegment(midR, seg);
-          tagSegment(botR, seg);
-          grp.add(topR, midR, botR);
+          const topR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, edgeDist), mat);
+          topR.position.set(0, wallH - 0.12, edgeDist / 2);
+          const midR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, edgeDist), mat);
+          midR.position.set(0, wallH * 0.48, edgeDist / 2);
+          const botR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, edgeDist), mat);
+          botR.position.set(0, 0.05, edgeDist / 2);
+          if (seg) {
+            tagSegment(topR, seg);
+            tagSegment(midR, seg);
+            tagSegment(botR, seg);
+          }
+          armGrp.add(topR, midR, botR);
 
           const wireGeo = new THREE.BoxGeometry(0.025, wallH - 0.2, 0.025);
           const wCount = Math.max(3, Math.round(edgeDist / 0.24));
           for (let i = 1; i <= wCount; i++) {
             const frac = (i - 0.5) / wCount;
-            const wx = postX + dx * edgeDist * frac;
-            const wz = postZ + dz * edgeDist * frac;
+            const wz = edgeDist * frac;
             const w1 = new THREE.Mesh(wireGeo, mat);
-            w1.position.set(wx, wallH / 2, wz);
+            w1.position.set(0, wallH / 2, wz);
+            w1.rotation.x = 0.24;
             const w2 = new THREE.Mesh(wireGeo, mat);
-            w2.position.set(wx, wallH / 2, wz);
-            if (dx !== 0) {
-              w1.rotation.z = 0.24;
-              w2.rotation.z = -0.24;
-            } else {
-              w1.rotation.x = 0.24;
-              w2.rotation.x = -0.24;
+            w2.position.set(0, wallH / 2, wz);
+            w2.rotation.x = -0.24;
+            if (seg) {
+              tagSegment(w1, seg);
+              tagSegment(w2, seg);
             }
-            tagSegment(w1, seg);
-            tagSegment(w2, seg);
-            grp.add(w1, w2);
+            armGrp.add(w1, w2);
           }
         }
+        grp.add(armGrp);
       };
 
       if (anyNeighbor) {
-        if (hasN) addOpenArm(0, -1, 'n');
-        if (hasS) addOpenArm(0, 1, 's');
-        if (hasW) addOpenArm(-1, 0, 'w');
-        if (hasE) addOpenArm(1, 0, 'e');
+        if (hasN) addOpenArmVec(0, -1 - postZ, 'n');
+        if (hasS) addOpenArmVec(0, 1 - postZ, 's');
+        if (hasW) addOpenArmVec(-1 - postX, 0, 'w');
+        if (hasE) addOpenArmVec(1 - postX, 0, 'e');
+        for (const [dx, dz] of diagList) {
+          addOpenArmVec(dx - postX, dz - postZ);
+        }
       } else {
         if (cell.rot % 2 === 0) {
-          addOpenArm(-1, 0, 'w');
-          addOpenArm(1, 0, 'e');
+          addOpenArmVec(-1 - postX, 0, 'w');
+          addOpenArmVec(1 - postX, 0, 'e');
         } else {
-          addOpenArm(0, -1, 'n');
-          addOpenArm(0, 1, 's');
+          addOpenArmVec(0, -1 - postZ, 'n');
+          addOpenArmVec(0, 1 - postZ, 's');
         }
       }
       if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
-        this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost);
+        this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost, diagList, anyOrth);
       }
       return grp;
     }
@@ -2219,21 +2495,58 @@ export class PrisonScene {
       wall.castShadow = !isGhost && matType !== 'glass';
       wall.receiveShadow = !isGhost;
       grp.add(wall);
+
+      const hasN = isWallOrDoor(cell.x, cell.z - 1);
+      const hasS = isWallOrDoor(cell.x, cell.z + 1);
+      const hasW = isWallOrDoor(cell.x - 1, cell.z);
+      const hasE = isWallOrDoor(cell.x + 1, cell.z);
+      const diagList: Array<[number, number]> = [];
+      if (!hasN && !hasE && isWallOrDoor(cell.x + 1, cell.z - 1)) diagList.push([1, -1]);
+      if (!hasN && !hasW && isWallOrDoor(cell.x - 1, cell.z - 1)) diagList.push([-1, -1]);
+      if (!hasS && !hasE && isWallOrDoor(cell.x + 1, cell.z + 1)) diagList.push([1, 1]);
+      if (!hasS && !hasW && isWallOrDoor(cell.x - 1, cell.z + 1)) diagList.push([-1, 1]);
+      for (const [dx, dz] of diagList) {
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.42, wallH, 1.42), mat);
+        bridge.position.set(dx * 0.5, wallH / 2, dz * 0.5);
+        bridge.rotation.y = Math.PI / 4;
+        bridge.castShadow = !isGhost && matType !== 'glass';
+        bridge.receiveShadow = !isGhost;
+        grp.add(bridge);
+      }
+
       if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
-        this.addOuterWallUpgrades(grp, cell, wallH, 0, 0, cell.rot % 2 === 0, cell.rot % 2 === 1, isGhost);
+        this.addOuterWallUpgrades(
+          grp,
+          cell,
+          wallH,
+          0,
+          0,
+          cell.rot % 2 === 0,
+          cell.rot % 2 === 1,
+          isGhost,
+          diagList,
+          hasN || hasS || hasW || hasE
+        );
       }
       return grp;
     }
 
-    // Thin walls (< 1.0m): central post + connected neighbor arms (with lateral offset)
+    // Thin walls (< 1.0m): central post + connected neighbor arms (orthogonal + diagonal)
     const hasN = isWallOrDoor(cell.x, cell.z - 1);
     const hasS = isWallOrDoor(cell.x, cell.z + 1);
     const hasW = isWallOrDoor(cell.x - 1, cell.z);
     const hasE = isWallOrDoor(cell.x + 1, cell.z);
-    const anyNeighbor = hasN || hasS || hasW || hasE;
+    const diagList: Array<[number, number]> = [];
+    if (!hasN && !hasE && isWallOrDoor(cell.x + 1, cell.z - 1)) diagList.push([1, -1]);
+    if (!hasN && !hasW && isWallOrDoor(cell.x - 1, cell.z - 1)) diagList.push([-1, -1]);
+    if (!hasS && !hasE && isWallOrDoor(cell.x + 1, cell.z + 1)) diagList.push([1, 1]);
+    if (!hasS && !hasW && isWallOrDoor(cell.x - 1, cell.z + 1)) diagList.push([-1, 1]);
 
-    const ewMode = anyNeighbor ? hasE || hasW : cell.rot % 2 === 0;
-    const nsMode = anyNeighbor ? hasN || hasS : cell.rot % 2 === 1;
+    const anyOrth = hasN || hasS || hasW || hasE;
+    const anyNeighbor = anyOrth || diagList.length > 0;
+
+    const ewMode = anyOrth ? hasE || hasW : !anyNeighbor && cell.rot % 2 === 0;
+    const nsMode = anyOrth ? hasN || hasS : !anyNeighbor && cell.rot % 2 === 1;
     const postX = nsMode ? offsetWorld : 0;
     const postZ = ewMode ? offsetWorld : 0;
 
@@ -2267,11 +2580,27 @@ export class PrisonScene {
       }
     };
 
+    const addDiagArm = (dx: number, dz: number) => {
+      const vx = dx - postX;
+      const vz = dz - postZ;
+      const armLen = Math.hypot(vx, vz) + tWorld * 0.25;
+      const armGrp = new THREE.Group();
+      armGrp.position.set(postX, 0, postZ);
+      armGrp.rotation.y = Math.atan2(vx, vz);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, armLen), mat);
+      beam.position.set(0, wallH / 2, armLen / 2);
+      beam.castShadow = !isGhost && matType !== 'glass';
+      beam.receiveShadow = !isGhost;
+      armGrp.add(beam);
+      grp.add(armGrp);
+    };
+
     if (anyNeighbor) {
       if (hasN) addArm(0, -1, 'n');
       if (hasS) addArm(0, 1, 's');
       if (hasW) addArm(-1, 0, 'w');
       if (hasE) addArm(1, 0, 'e');
+      for (const [dx, dz] of diagList) addDiagArm(dx, dz);
     } else {
       if (cell.rot % 2 === 0) {
         addArm(-1, 0, 'w');
@@ -2283,7 +2612,7 @@ export class PrisonScene {
     }
 
     if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
-      this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost);
+      this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost, diagList, anyOrth);
     }
 
     return grp;
@@ -2297,7 +2626,9 @@ export class PrisonScene {
     postZ: number,
     ewMode: boolean,
     nsMode: boolean,
-    isGhost: boolean
+    isGhost: boolean,
+    diagList: Array<[number, number]> = [],
+    hasOrth = true
   ) {
     const wireMat = new THREE.MeshStandardMaterial({
       color: 0xcbd5e1,
@@ -2315,37 +2646,56 @@ export class PrisonScene {
     });
 
     const spanEW = ewMode || !nsMode;
+    const drawOrthUpgrades = hasOrth || diagList.length === 0;
     if (cell.barbedWire) {
-      // Angled Y-brackets
-      for (const offset of [-0.6, 0.6]) {
-        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
-        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
-        if (spanEW) {
-          b1.position.set(offset, wallH + 0.14, postZ - 0.08);
-          b1.rotation.x = -0.45;
-          b2.position.set(offset, wallH + 0.14, postZ + 0.08);
-          b2.rotation.x = 0.45;
-        } else {
-          b1.position.set(postX - 0.08, wallH + 0.14, offset);
-          b1.rotation.z = 0.45;
-          b2.position.set(postX + 0.08, wallH + 0.14, offset);
-          b2.rotation.z = -0.45;
+      if (drawOrthUpgrades) {
+        for (const offset of [-0.6, 0.6]) {
+          const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
+          const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
+          if (spanEW) {
+            b1.position.set(offset, wallH + 0.14, postZ - 0.08);
+            b1.rotation.x = -0.45;
+            b2.position.set(offset, wallH + 0.14, postZ + 0.08);
+            b2.rotation.x = 0.45;
+          } else {
+            b1.position.set(postX - 0.08, wallH + 0.14, offset);
+            b1.rotation.z = 0.45;
+            b2.position.set(postX + 0.08, wallH + 0.14, offset);
+            b2.rotation.z = -0.45;
+          }
+          grp.add(b1, b2);
         }
-        grp.add(b1, b2);
-      }
 
-      // Razor/barbed wire coils along top
-      const coilGeo = new THREE.TorusGeometry(0.16, 0.016, 6, 12);
-      for (let i = -3; i <= 3; i++) {
-        const coil = new THREE.Mesh(coilGeo, wireMat);
-        if (spanEW) {
-          coil.position.set(i * 0.27, wallH + 0.22, postZ);
-          coil.rotation.y = Math.PI / 2 + 0.22;
-        } else {
-          coil.position.set(postX, wallH + 0.22, i * 0.27);
-          coil.rotation.y = 0.22;
+        const coilGeo = new THREE.TorusGeometry(0.16, 0.016, 6, 12);
+        for (let i = -3; i <= 3; i++) {
+          const coil = new THREE.Mesh(coilGeo, wireMat);
+          if (spanEW) {
+            coil.position.set(i * 0.27, wallH + 0.22, postZ);
+            coil.rotation.y = Math.PI / 2 + 0.22;
+          } else {
+            coil.position.set(postX, wallH + 0.22, i * 0.27);
+            coil.rotation.y = 0.22;
+          }
+          grp.add(coil);
         }
-        grp.add(coil);
+      }
+      if (diagList.length > 0) {
+        const coilGeo = new THREE.TorusGeometry(0.15, 0.015, 6, 10);
+        for (const [dx, dz] of diagList) {
+          const vx = dx - postX;
+          const vz = dz - postZ;
+          const armLen = Math.hypot(vx, vz);
+          const armGrp = new THREE.Group();
+          armGrp.position.set(postX, 0, postZ);
+          armGrp.rotation.y = Math.atan2(vx, vz);
+          for (let i = 1; i <= 3; i++) {
+            const coil = new THREE.Mesh(coilGeo, wireMat);
+            coil.position.set(0, wallH + 0.22, (i / 3.2) * armLen);
+            coil.rotation.y = 0.22;
+            armGrp.add(coil);
+          }
+          grp.add(armGrp);
+        }
       }
     }
 
@@ -2383,21 +2733,37 @@ export class PrisonScene {
             roughness: 0.7,
           });
 
-      // Glowing electrified lines
-      for (const dy of [0, 0.12]) {
-        const wire = new THREE.Mesh(
-          new THREE.BoxGeometry(spanEW ? 2.0 : 0.025, 0.025, spanEW ? 0.025 : 2.0),
-          elecMat
-        );
-        wire.position.set(spanEW ? 0 : postX, elecY + dy, spanEW ? postZ : 0);
-        grp.add(wire);
-      }
+      if (drawOrthUpgrades) {
+        for (const dy of [0, 0.12]) {
+          const wire = new THREE.Mesh(
+            new THREE.BoxGeometry(spanEW ? 2.0 : 0.025, 0.025, spanEW ? 0.025 : 2.0),
+            elecMat
+          );
+          wire.position.set(spanEW ? 0 : postX, elecY + dy, spanEW ? postZ : 0);
+          grp.add(wire);
+        }
 
-      // Insulator nodes at ends
-      for (const off of [-0.75, 0.75]) {
-        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8), insulatorMat);
-        ins.position.set(spanEW ? off : postX, elecY + 0.05, spanEW ? postZ : off);
-        grp.add(ins);
+        for (const off of [-0.75, 0.75]) {
+          const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8), insulatorMat);
+          ins.position.set(spanEW ? off : postX, elecY + 0.05, spanEW ? postZ : off);
+          grp.add(ins);
+        }
+      }
+      if (diagList.length > 0) {
+        for (const [dx, dz] of diagList) {
+          const vx = dx - postX;
+          const vz = dz - postZ;
+          const armLen = Math.hypot(vx, vz) + 0.06;
+          const armGrp = new THREE.Group();
+          armGrp.position.set(postX, 0, postZ);
+          armGrp.rotation.y = Math.atan2(vx, vz);
+          for (const dy of [0, 0.12]) {
+            const wire = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, armLen), elecMat);
+            wire.position.set(0, elecY + dy, armLen / 2);
+            armGrp.add(wire);
+          }
+          grp.add(armGrp);
+        }
       }
     }
   }
@@ -2478,6 +2844,10 @@ export class PrisonScene {
       [-1, 0],
       [0, 1],
       [0, -1],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
     ];
     for (const [dx, dz] of dirs) {
       const nx = x + dx;
@@ -2509,6 +2879,10 @@ export class PrisonScene {
       [-1, 0],
       [0, 1],
       [0, -1],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
     ];
     for (const { x, z } of coords) {
       for (const [dx, dz] of dirs) {
@@ -2880,9 +3254,12 @@ export class PrisonScene {
     for (const grp of this.floorGroups) this.clearGroup(grp);
     this.clearGroup(this.previewGroup);
     this.clearGroup(this.dragPreviewGroup);
+    this.clearGroup(this.floorLinesGroup);
+    this.clearGroup(this.floorLinePreviewGroup);
     this.clearGroup(this.areaSelectGroup);
     this.clearGroup(this.pastePreviewGroup);
     this.clearGroup(this.utilityOverlayGroup);
+    this.clearGroup(this.wireOverlayGroup);
     this.clearGroup(this.characterLayer);
     this.sharedGeos.forEach((g) => g.dispose());
     this.coloredFloorMats.forEach((m) => m.dispose());

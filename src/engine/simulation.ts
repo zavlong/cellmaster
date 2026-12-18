@@ -1,5 +1,6 @@
 import {
   CellData,
+  FloorLine,
   FurnitureType,
   GameNotification,
   GridCoord,
@@ -9,12 +10,13 @@ import {
   PrisonRules,
   PrisonStats,
   RegimeActivity,
+  RemoteWireLink,
   SecurityLevel,
   StaffMember,
   ZoneType,
 } from '../types/prison';
 import { findPath } from './pathfinding';
-import { isBareGroundTile, isWalkableTile, requiresBareGround } from './catalog';
+import { isBareGroundTile, isDoorTile, isWalkableTile, requiresBareGround } from './catalog';
 import {
   computeUtilityNetworks,
   getFurnitureUtilityNeed,
@@ -36,6 +38,9 @@ export interface SimContext {
   incidentsToday: number;
   notifications: GameNotification[];
   nextIdCounter: number;
+  floorLines: FloorLine[];
+  wireLinks: RemoteWireLink[];
+  dirtyTiles?: GridCoord[];
 }
 
 export function formatGameTime(totalMinutes: number): {
@@ -472,8 +477,13 @@ function assignInmateGoal(
     const rawSpots = findNearestTargets(ctx.grid, here, {
       furniture: [
         'workshop_press',
+        'furnace',
+        'metal_workbench',
+        'sewing_table',
+        'table_saw',
         'workbench',
         'washing_machine',
+        'dryer',
         'ironing_board',
         'ore_cart',
         'quarry_pit',
@@ -495,6 +505,11 @@ function assignInmateGoal(
       const destCell = ctx.grid[pick.floor][pick.z][pick.x];
       const workThoughtFor = (c: CellData): string => {
         if (c.furniture === 'quarry_pit') return 'Quarrying stone & ore';
+        if (c.furniture === 'furnace') return 'Smelting ore in Furnace';
+        if (c.furniture === 'metal_workbench') return 'Fabricating metalwork';
+        if (c.furniture === 'sewing_table') return 'Stitching prison textiles';
+        if (c.furniture === 'table_saw') return 'Cutting timber on Table Saw';
+        if (c.furniture === 'dryer') return 'Running industrial Laundry Dryer';
         if (c.furniture === 'tree_plot') return 'Harvesting orchard/timber trees';
         if (c.zone === 'mines' || c.furniture === 'ore_cart') return 'Excavating ore in Mines';
         if (c.zone === 'workshop' || c.furniture === 'workshop_press' || c.furniture === 'workbench') {
@@ -696,7 +711,11 @@ export function stepSimulation(
             : 'Workstation unpowered!';
       } else {
         let hourlyPay = 12;
-        if (standingCell.furniture === 'quarry_pit') hourlyPay = 24;
+        if (standingCell.furniture === 'quarry_pit' || standingCell.furniture === 'furnace') hourlyPay = 24;
+        else if (standingCell.furniture === 'metal_workbench') hourlyPay = 22;
+        else if (standingCell.furniture === 'table_saw') hourlyPay = 21;
+        else if (standingCell.furniture === 'sewing_table') hourlyPay = 16;
+        else if (standingCell.furniture === 'dryer') hourlyPay = 14;
         else if (standingCell.furniture === 'tree_plot') {
           hourlyPay = 16;
           inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.45, 0, 100);
@@ -922,9 +941,46 @@ export function stepSimulation(
           continue;
         }
 
+        // Priority 3.5: Man remote door/light controller consoles if unstaffed & powered
+        const ctrlGridW = ctx.grid[0]?.[0]?.length ?? 32;
+        const ctrlSpots = findNearestTargets(ctx.grid, here, {
+          furniture: ['door_controller', 'light_controller'],
+        }).filter((c) => {
+          if (!isTilePowered(utilNet, c.floor, c.x, c.z, ctrlGridW)) return false;
+          const alreadyManned = ctx.staff.some(
+            (other) =>
+              other.id !== st.id &&
+              other.role === 'guard' &&
+              other.floor === c.floor &&
+              Math.hypot(other.x - c.x, other.z - c.z) < 2.2
+          );
+          return !alreadyManned;
+        });
+        if (ctrlSpots.length > 0 && Math.random() < 0.72) {
+          const pick = ctrlSpots[0];
+          const destCell = ctx.grid[pick.floor][pick.z][pick.x];
+          if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
+            st.state = 'patrolling';
+            st.thought =
+              destCell.furniture === 'door_controller'
+                ? 'Operating Door Controller'
+                : 'Monitoring Light Controller';
+            st.actionTimer = 26;
+          } else {
+            st.path = findPath(ctx.grid, here, pick);
+            st.state = 'patrolling';
+            st.thought =
+              destCell.furniture === 'door_controller'
+                ? 'Heading to Door Controller'
+                : 'Heading to Light Controller';
+            st.actionTimer = 24;
+          }
+          continue;
+        }
+
         // Priority 4: Smart zone / guard tower patrol
         const patrolSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['guard_tower', 'intake_desk', 'metal_detector'],
+          furniture: ['guard_tower', 'intake_desk', 'metal_detector', 'door_controller', 'light_controller'],
           zone: ['workshop', 'mines', 'yard', 'canteen', 'cell'],
         });
         if (patrolSpots.length > 0) {
@@ -952,7 +1008,7 @@ export function stepSimulation(
       } else {
         // Janitor: clean laundry, showers, gardens, canteen & cellblocks
         const cleanSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['washing_machine', 'showerhead', 'planter_box', 'toilet'],
+          furniture: ['washing_machine', 'dryer', 'showerhead', 'planter_box', 'toilet'],
           zone: ['laundry', 'shower', 'garden', 'canteen', 'cell'],
         });
         if (cleanSpots.length > 0) {
@@ -972,6 +1028,61 @@ export function stepSimulation(
             st.thought = 'Cleaning facilities';
             st.actionTimer = 12;
           }
+        }
+      }
+    }
+  }
+
+  // Evaluate remote Door & Light Controller wire links
+  if (ctx.wireLinks && ctx.wireLinks.length > 0) {
+    const netW = ctx.grid[0]?.[0]?.length ?? 32;
+    const guards = ctx.staff.filter((s) => s.role === 'guard');
+    const markDirty = (coord: GridCoord) => {
+      if (!ctx.dirtyTiles) ctx.dirtyTiles = [];
+      ctx.dirtyTiles.push(coord);
+    };
+
+    for (const link of ctx.wireLinks) {
+      const ctrl = ctx.grid[link.controller.floor]?.[link.controller.z]?.[link.controller.x];
+      const tgt = ctx.grid[link.target.floor]?.[link.target.z]?.[link.target.x];
+      if (!ctrl || !tgt) continue;
+      if (!isTilePowered(utilNet, link.controller.floor, link.controller.x, link.controller.z, netW)) {
+        continue;
+      }
+
+      if (link.kind === 'door' && isDoorTile(tgt.tile)) {
+        const hasGuardNearby = guards.some(
+          (g) =>
+            g.floor === link.controller.floor &&
+            Math.hypot(g.x - link.controller.x, g.z - link.controller.z) < 2.6
+        );
+
+        let desiredOpen: boolean | null = null;
+        if (ctrl.controllerOn === true) {
+          desiredOpen = true;
+        } else if (hasGuardNearby) {
+          const staffAtDoor = ctx.staff.some(
+            (s) =>
+              s.floor === link.target.floor &&
+              Math.hypot(s.x - link.target.x, s.z - link.target.z) < 2.4
+          );
+          const authorizedInmateAtDoor =
+            !ctx.rules.emergencyLockdown &&
+            ctx.inmates.some(
+              (i) =>
+                i.floor === link.target.floor &&
+                i.punishmentTimer <= 0 &&
+                i.status !== 'fighting' &&
+                i.status !== 'lockdown' &&
+                i.status !== 'solitary' &&
+                Math.hypot(i.x - link.target.x, i.z - link.target.z) < 2.4
+            );
+          desiredOpen = staffAtDoor || authorizedInmateAtDoor;
+        }
+
+        if (desiredOpen !== null && Boolean(tgt.doorOpen) !== desiredOpen) {
+          tgt.doorOpen = desiredOpen;
+          markDirty(link.target);
         }
       }
     }

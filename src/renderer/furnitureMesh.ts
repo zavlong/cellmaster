@@ -55,6 +55,8 @@ export interface FurnitureMeshOpts {
   isGhost?: boolean;
   isPowered?: boolean;
   isWatered?: boolean;
+  isLit?: boolean;
+  controllerOn?: boolean;
 }
 
 function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex: string): THREE.MeshStandardMaterial {
@@ -465,16 +467,30 @@ export function createFurnitureMesh(
     }
 
     case 'bookshelf': {
-      g.add(box(1.54, 2.05, 0.72, matWood, 0, 1.025, 0));
-      const bookColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e, 0xa855f7];
-      for (const sy of [0.48, 0.98, 1.48]) {
-        g.add(box(1.44, 0.06, 0.68, matDarkMetal, 0, sy, 0.03));
-        for (let b = 0; b < 6; b++) {
+      // Open-front bookcase carcass so shelves and colorful books are clearly visible
+      const backWood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78 });
+      // Back panel, left & right side walls, top cornice, bottom plinth
+      g.add(box(1.54, 2.04, 0.08, backWood, 0, 1.02, -0.32));
+      g.add(box(0.08, 2.04, 0.70, matWood, -0.73, 1.02, 0));
+      g.add(box(0.08, 2.04, 0.70, matWood, 0.73, 1.02, 0));
+      g.add(box(1.58, 0.08, 0.74, matWood, 0, 2.02, 0));
+      g.add(box(1.54, 0.12, 0.70, matWood, 0, 0.06, 0));
+
+      const bookColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e, 0xa855f7, 0xf97316, 0xec4899];
+      for (const sy of [0.14, 0.58, 1.04, 1.50]) {
+        g.add(box(1.40, 0.05, 0.62, matWood, 0, sy, 0));
+        for (let b = 0; b < 7; b++) {
+          const bh = 0.27 + ((b * 3 + Math.round(sy * 10)) % 3) * 0.055;
           const bMat = new THREE.MeshStandardMaterial({
-            color: bookColors[(b + Math.round(sy * 10)) % bookColors.length],
-            roughness: 0.75,
+            color: bookColors[(b + Math.round(sy * 7)) % bookColors.length],
+            roughness: 0.72,
           });
-          g.add(box(0.16, 0.32 + (b % 2) * 0.07, 0.42, bMat, -0.52 + b * 0.21, sy + 0.19, 0.1));
+          const book = box(0.14, bh, 0.44, bMat, -0.54 + b * 0.18, sy + 0.025 + bh / 2, 0.08);
+          if (b === 6 && sy < 1.2) {
+            book.rotation.z = 0.14;
+            book.position.x -= 0.02;
+          }
+          g.add(book);
         }
       }
       break;
@@ -626,11 +642,11 @@ export function createFurnitureMesh(
     }
 
     case 'light': {
-      const powered = opts?.isGhost || opts?.isPowered !== false;
+      const lit = opts?.isGhost || (opts?.isPowered !== false && opts?.isLit !== false);
       const lightColorHex = opts?.seatingColor ?? opts?.bedColor ?? '#fef08a';
       const intensity = Math.max(0.3, Math.min(3.0, opts?.lightIntensity ?? 1.2));
       const style: LightStyle = opts?.lightStyle ?? 'pendant';
-      const bulbMat = powered
+      const bulbMat = lit
         ? new THREE.MeshStandardMaterial({
             color: lightColorHex,
             emissive: lightColorHex,
@@ -666,9 +682,9 @@ export function createFurnitureMesh(
         g.add(cyl(0.22, 0.24, 0.06, matDarkMetal, 0, 0.03, 0, 14));
         g.add(cyl(0.03, 0.035, 1.58, matChrome, 0, 0.82, 0, 10));
         const shadeMat = new THREE.MeshStandardMaterial({
-          color: powered ? 0xf1f5f9 : 0x94a3b8,
+          color: lit ? 0xf1f5f9 : 0x94a3b8,
           emissive: lightColorHex,
-          emissiveIntensity: powered ? 0.35 : 0,
+          emissiveIntensity: lit ? 0.35 : 0,
           roughness: 0.75,
         });
         g.add(cyl(0.22, 0.26, 0.36, shadeMat, 0, 1.66, 0, 14));
@@ -697,7 +713,7 @@ export function createFurnitureMesh(
         g.add(bulb);
       }
 
-      if (powered && !opts?.isGhost) {
+      if (lit && !opts?.isGhost) {
         const pt = new THREE.PointLight(lightColorHex, intensity * lightMult, lightRange, 1.6);
         pt.position.set(0, lightY, 0);
         g.add(pt);
@@ -936,6 +952,196 @@ export function createFurnitureMesh(
       c3.position.set(-0.26, 1.94, -0.18);
       c3.castShadow = true;
       g.add(c1, c2, c3);
+      break;
+    }
+
+    case 'dryer': {
+      // Industrial tumble dryer: slate-silver cabinet, warm illuminated drum hatch & vent duct
+      const dryerReady = opts?.isGhost || opts?.isPowered !== false;
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.35 });
+      g.add(box(1.15, 1.38, 1.05, bodyMat, 0, 0.69, 0));
+      g.add(box(1.18, 0.22, 0.12, matDarkMetal, 0, 1.26, 0.5));
+      const bezel = cyl(0.39, 0.39, 0.08, matChrome, 0, 0.64, 0.53, 18);
+      bezel.rotation.x = Math.PI / 2;
+      const heatMat = dryerReady
+        ? new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.85, roughness: 0.25 })
+        : matDryBasin;
+      const drumGlass = cyl(0.3, 0.3, 0.1, heatMat, 0, 0.64, 0.53, 18);
+      drumGlass.rotation.x = Math.PI / 2;
+      // Exhaust duct rising out the back top
+      g.add(cyl(0.11, 0.11, 0.9, matMetal, -0.35, 1.78, -0.35, 10));
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: dryerReady ? 0xf59e0b : 0xef4444,
+        emissive: dryerReady ? 0xf59e0b : 0x991b1b,
+        emissiveIntensity: dryerReady ? 1.1 : 0.4,
+      });
+      g.add(bezel, drumGlass, box(0.12, 0.06, 0.04, ledMat, -0.34, 1.26, 0.57));
+      const dial = cyl(0.055, 0.055, 0.06, matChrome, 0.34, 1.26, 0.57, 10);
+      dial.rotation.x = Math.PI / 2;
+      g.add(dial);
+      break;
+    }
+
+    case 'furnace': {
+      // Industrial smelting furnace: refractory brick & iron casing, glowing ember firebox, tall chimney
+      const on = opts?.isGhost || opts?.isPowered !== false;
+      const brickShell = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.85 });
+      const glowMat = on
+        ? new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 1.5, roughness: 0.2 })
+        : new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 });
+      g.add(box(1.48, 0.18, 1.38, matDarkMetal, 0, 0.09, 0));
+      g.add(box(1.32, 1.42, 1.22, brickShell, 0, 0.88, -0.04));
+      g.add(box(1.38, 0.14, 1.28, matDarkMetal, 0, 1.62, -0.04));
+      // Glowing hearth chamber & iron bars
+      g.add(box(0.76, 0.62, 0.14, glowMat, 0, 0.62, 0.55));
+      for (const gx of [-0.24, -0.08, 0.08, 0.24]) {
+        g.add(box(0.04, 0.64, 0.05, matBlack, gx, 0.62, 0.63));
+      }
+      // Ash tray lip & tall exhaust flue
+      g.add(box(0.92, 0.08, 0.26, matDarkMetal, 0, 0.24, 0.66));
+      g.add(cyl(0.22, 0.26, 1.35, matDarkMetal, 0, 2.28, -0.18, 12));
+      break;
+    }
+
+    case 'metal_workbench': {
+      // Heavy steel fabrication table, corner vise, bench grinder & overhead work lamp
+      const on = opts?.isGhost || opts?.isPowered !== false;
+      const viseBlue = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45, metalness: 0.5 });
+      for (const [lx, lz] of [[-0.68, -0.42], [0.68, -0.42], [-0.68, 0.42], [0.68, 0.42]]) {
+        g.add(box(0.1, 0.88, 0.1, matDarkMetal, lx, 0.44, lz));
+      }
+      g.add(box(1.54, 0.08, 1.0, matMetal, 0, 0.9, 0));
+      // Back pegboard rack & overhead lamp
+      g.add(box(1.5, 0.72, 0.06, matDarkMetal, 0, 1.3, -0.46));
+      g.add(box(0.92, 0.07, 0.14, matDarkMetal, 0, 1.72, -0.34));
+      const lampMat = on
+        ? new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 1.3 })
+        : matOff;
+      g.add(box(0.8, 0.03, 0.08, lampMat, 0, 1.68, -0.34));
+      // Heavy vise & bench grinder on top
+      g.add(box(0.22, 0.18, 0.26, viseBlue, -0.54, 1.03, 0.34));
+      g.add(box(0.28, 0.24, 0.22, matDarkMetal, 0.45, 1.06, -0.18));
+      const wheel = cyl(0.13, 0.13, 0.05, matChrome, 0.27, 1.08, -0.18, 14);
+      wheel.rotation.z = Math.PI / 2;
+      g.add(wheel);
+      break;
+    }
+
+    case 'sewing_table': {
+      // Tailor's workstation: wood-top metal table, sewing head, spool, blue fabric roll
+      const on = opts?.isGhost || opts?.isPowered !== false;
+      const fabricMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.85 });
+      const threadMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.6 });
+      for (const lx of [-0.62, 0.62]) {
+        g.add(box(0.08, 0.78, 0.72, matDarkMetal, lx, 0.39, 0));
+      }
+      g.add(box(1.42, 0.07, 0.86, matWood, 0, 0.82, 0));
+      // Sewing machine L-arm
+      g.add(box(0.56, 0.07, 0.26, matWhite, -0.08, 0.88, -0.02));
+      g.add(box(0.13, 0.32, 0.18, matWhite, 0.12, 1.06, -0.02));
+      g.add(box(0.42, 0.12, 0.14, matWhite, -0.06, 1.18, -0.02));
+      g.add(cyl(0.015, 0.008, 0.14, matChrome, -0.22, 1.05, -0.02, 8));
+      g.add(cyl(0.045, 0.045, 0.11, threadMat, 0.12, 1.28, -0.02, 10));
+      // Rolled fabric bolt & power LED
+      const cloth = cyl(0.1, 0.1, 0.42, fabricMat, 0.46, 0.94, 0.08, 12);
+      cloth.rotation.x = Math.PI / 2;
+      g.add(cloth);
+      g.add(
+        box(
+          0.05,
+          0.04,
+          0.04,
+          new THREE.MeshStandardMaterial({
+            color: on ? 0x22c55e : 0x64748b,
+            emissive: on ? 0x22c55e : 0x000000,
+            emissiveIntensity: 0.9,
+          }),
+          0.12,
+          1.06,
+          0.08
+        )
+      );
+      break;
+    }
+
+    case 'table_saw': {
+      // Cabinet table saw: red/slate cabinet, steel deck, circular blade slot, blade guard & timber board
+      const on = opts?.isGhost || opts?.isPowered !== false;
+      const redBody = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5, metalness: 0.35 });
+      g.add(box(0.92, 0.78, 0.88, redBody, 0, 0.39, 0));
+      g.add(box(1.38, 0.07, 1.08, matMetal, 0, 0.82, 0));
+      // Circular saw blade peeking above table + rip fence
+      const blade = cyl(0.22, 0.22, 0.025, matChrome, 0, 0.86, 0, 20);
+      blade.rotation.z = Math.PI / 2;
+      g.add(blade);
+      g.add(box(0.06, 0.08, 1.08, matDarkMetal, 0.28, 0.89, 0));
+      g.add(box(0.65, 0.05, 0.18, matWood, -0.32, 0.88, 0.18));
+      g.add(
+        box(
+          0.1,
+          0.1,
+          0.04,
+          new THREE.MeshStandardMaterial({
+            color: on ? 0x22c55e : 0x475569,
+            emissive: on ? 0x22c55e : 0x000000,
+            emissiveIntensity: 0.9,
+          }),
+          -0.28,
+          0.62,
+          0.45
+        )
+      );
+      break;
+    }
+
+    case 'door_controller': {
+      // Guard remote door security console with dual illuminated security monitors & indicator buttons
+      const powered = opts?.isGhost || opts?.isPowered !== false;
+      const holdOpen = Boolean(opts?.controllerOn);
+      g.add(box(1.48, 0.82, 0.86, matDarkMetal, 0, 0.41, 0));
+      g.add(box(1.52, 0.08, 0.92, matMetal, 0, 0.86, 0));
+      // Angled control panel + button lights
+      const btnMat = powered
+        ? new THREE.MeshStandardMaterial({
+            color: holdOpen ? 0x22c55e : 0xa855f7,
+            emissive: holdOpen ? 0x22c55e : 0xa855f7,
+            emissiveIntensity: 1.2,
+          })
+        : matOff;
+      g.add(box(1.15, 0.06, 0.36, matBlack, 0, 0.92, 0.16));
+      for (let i = -2; i <= 2; i++) {
+        g.add(box(0.11, 0.04, 0.11, btnMat, i * 0.2, 0.96, 0.18));
+      }
+      // Dual upright security displays
+      const monMat = powered ? matScreen : matOff;
+      for (const mx of [-0.36, 0.36]) {
+        g.add(box(0.56, 0.42, 0.06, matBlack, mx, 1.22, -0.24));
+        g.add(box(0.48, 0.34, 0.02, monMat, mx, 1.22, -0.2));
+      }
+      break;
+    }
+
+    case 'light_controller': {
+      // Wall/floor electrical lighting switchboard panel with circuit breakers & master lever
+      const powered = opts?.isGhost || opts?.isPowered !== false;
+      const switchOn = opts?.controllerOn !== false;
+      g.add(box(0.95, 1.58, 0.46, matDarkMetal, 0, 0.79, 0));
+      g.add(box(0.84, 1.18, 0.05, matMetal, 0, 0.86, 0.24));
+      const indColor = !powered ? 0x334155 : switchOn ? 0xfacc15 : 0xef4444;
+      const indMat = new THREE.MeshStandardMaterial({
+        color: indColor,
+        emissive: powered ? indColor : 0x000000,
+        emissiveIntensity: powered ? 1.2 : 0,
+      });
+      g.add(box(0.52, 0.12, 0.04, indMat, 0, 1.32, 0.28));
+      // Circuit breaker rows
+      for (let r = 0; r < 3; r++) {
+        g.add(box(0.62, 0.1, 0.05, matBlack, 0, 0.56 + r * 0.22, 0.27));
+      }
+      // Master lever handle on right side
+      const lever = box(0.08, 0.28, 0.08, indMat, 0.5, switchOn ? 1.08 : 0.86, 0.06);
+      lever.rotation.x = switchOn ? -0.45 : 0.45;
+      g.add(lever);
       break;
     }
 

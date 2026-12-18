@@ -550,6 +550,92 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
           <ellipse cx="11.2" cy="5" rx="1.6" ry="1" fill="#4ade80" />
         </svg>
       );
+    case 'floor_line':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,5 21,9.5 12,14 3,9.5" fill="#334155" stroke="#0f172a" strokeWidth="0.9" />
+          <line x1="6.5" y1="8.2" x2="17.5" y2="11.2" stroke="#facc15" strokeWidth="2.2" strokeDasharray="2.5 1.8" />
+          <polygon points="3,9.5 12,14 12,17 3,12.5" fill="#1e293b" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="21,9.5 12,14 12,17 21,12.5" fill="#0f172a" stroke="#0f172a" strokeWidth="0.8" />
+        </svg>
+      );
+    case 'dryer':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,4 20,8 12,12 4,8" fill="#f1f5f9" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,8 12,12 12,21 4,17" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="20,8 12,12 12,21 20,17" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.9" />
+          <ellipse cx="16" cy="15" rx="2.6" ry="3.2" fill="#ea580c" stroke="#475569" strokeWidth="1" />
+          <circle cx="14.5" cy="11.5" r="0.8" fill="#f59e0b" />
+        </svg>
+      );
+    case 'furnace':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <rect x="10.2" y="2" width="3.6" height="5" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
+          <polygon points="12,5 20,9 12,13 4,9" fill="#9a3412" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,9 12,13 12,21.5 4,17.5" fill="#7c2d12" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="20,9 12,13 12,21.5 20,17.5" fill="#431407" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="14.5,14.5 18.5,12.5 18.5,17 14.5,19" fill="#f97316" stroke="#fde047" strokeWidth="0.8" />
+        </svg>
+      );
+    case 'metal_workbench':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,7 21,11.5 12,16 3,11.5" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,12 12,16 12,20 4,16" fill="#475569" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="20,12 12,16 12,20 20,16" fill="#334155" stroke="#0f172a" strokeWidth="0.9" />
+          <rect x="6.5" y="7" width="3" height="2.4" fill="#2563eb" stroke="#0f172a" strokeWidth="0.7" />
+        </svg>
+      );
+    case 'sewing_table':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,9 21,13.5 12,18 3,13.5" fill="#a1623b" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="9,7 14,7 14,11 10.5,11" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.8" />
+          <rect x="13.5" y="5" width="1.8" height="2.2" fill="#f43f5e" stroke="#0f172a" strokeWidth="0.6" />
+          <line x1="6" y1="15" x2="6" y2="21" stroke="#334155" strokeWidth="1.5" />
+          <line x1="18" y1="15" x2="18" y2="21" stroke="#334155" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'table_saw':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,8 20.5,12.2 12,16.5 3.5,12.2" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4.5,12.8 12,16.5 12,21.5 4.5,17.8" fill="#dc2626" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="19.5,12.8 12,16.5 12,21.5 19.5,17.8" fill="#991b1b" stroke="#0f172a" strokeWidth="0.9" />
+          <path d="M9.5,11.8 A2.5,2.5 0 0,1 14.5,11.8 Z" fill="#e2e8f0" stroke="#0f172a" strokeWidth="0.8" />
+        </svg>
+      );
+    case 'door_controller':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,9 20.5,13.2 12,17.5 3.5,13.2" fill="#475569" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="4,13.5 12,17.5 12,21.5 4,17.5" fill="#334155" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="20,13.5 12,17.5 12,21.5 20,17.5" fill="#1e293b" stroke="#0f172a" strokeWidth="0.9" />
+          <rect x="7" y="4.5" width="4.5" height="4" fill="#1d4ed8" stroke="#0f172a" strokeWidth="0.8" />
+          <rect x="12.5" y="4.5" width="4.5" height="4" fill="#1d4ed8" stroke="#0f172a" strokeWidth="0.8" />
+          <circle cx="12" cy="13.5" r="1.1" fill="#c084fc" />
+        </svg>
+      );
+    case 'light_controller':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,4 18,7 12,10 6,7" fill="#64748b" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="6,7 12,10 12,21 6,18" fill="#475569" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="18,7 12,10 12,21 18,18" fill="#334155" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="13.5,11 16.5,9.5 16.5,11.5 13.5,13" fill="#facc15" />
+          <line x1="18.5" y1="12" x2="20.5" y2="9.5" stroke="#facc15" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'remote_wire':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <path d="M5,17 Q12,5 19,11" fill="none" stroke="#c084fc" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="5" cy="17" r="2.6" fill="#a855f7" stroke="#0f172a" strokeWidth="0.9" />
+          <circle cx="19" cy="11" r="2.6" fill="#facc15" stroke="#0f172a" strokeWidth="0.9" />
+        </svg>
+      );
 
     // Staff
     case 'guard':

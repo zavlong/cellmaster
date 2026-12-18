@@ -44,7 +44,7 @@ export const SINK_MOUNTS: Array<{ id: SinkMount; label: string }> = [
 ];
 
 export function getSecondTileOffset(rot: number): [number, number] {
-  switch (((rot % 4) + 4) % 4) {
+  switch (((Math.round(rot) % 4) + 4) % 4) {
     case 0:
       return [1, 0];
     case 1:
@@ -187,7 +187,8 @@ export const STRUCTURE_TOOLS: ToolItemMeta[] = [
   { id: 'door_wooden', label: 'Staff/Room Door', cost: 60, description: 'Standard interior door for rooms & offices', category: 'structure' },
   { id: 'door_fence', label: 'Fence Gate', cost: 85, description: 'Chain-link security gate (connects to fences & walls)', category: 'structure' },
   { id: 'stairs_up', label: 'Staircase (Up)', cost: 250, description: 'Connects current floor to the floor above (auto-places landing)', category: 'structure' },
-  { id: 'demolish', label: 'Demolish / Clear', cost: 5, description: 'Removes furniture, walls, or zones on the active floor', category: 'structure' },
+  { id: 'floor_line', label: 'Floor Line', cost: 2, description: 'Draw floor markings (road lines, tracks, inmate pathways — drag to draw)', category: 'structure' },
+  { id: 'demolish', label: 'Demolish / Clear', cost: 5, description: 'Removes furniture, walls, floor lines, or zones on the active floor', category: 'structure' },
 ];
 
 export const ZONE_TOOLS: ToolItemMeta[] = [
@@ -241,8 +242,13 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
   { id: 'guard_tower', label: 'Guard Tower', cost: 650, description: 'Elevated 2-story security watchtower with spotlight', category: 'furniture', groups: ['office'] },
   { id: 'light', label: 'Light', cost: 45, description: 'Customizable colored light fixture (illuminates nearby rooms)', category: 'furniture', groups: ['cell', 'rec', 'kitchen', 'bathroom', 'office', 'visitation', 'intake', 'workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'classroom'] },
   { id: 'washing_machine', label: 'Washing Machine', cost: 220, description: 'Industrial washer for Laundry rooms (uses power & water)', category: 'furniture', groups: ['laundry'] },
+  { id: 'dryer', label: 'Drying Machine', cost: 230, description: 'High-heat tumble dryer for Laundry rooms ($14/hr · uses power)', category: 'furniture', groups: ['laundry'] },
   { id: 'ironing_board', label: 'Ironing Board', cost: 90, description: 'Presses washed inmate uniforms in Laundry', category: 'furniture', groups: ['laundry'] },
   { id: 'workshop_press', label: 'Workshop Press', cost: 320, description: 'Heavy hydraulic press for high-value Workshop goods', category: 'furniture', groups: ['workshop'] },
+  { id: 'furnace', label: 'Industrial Furnace', cost: 380, description: 'Smelts mined ore into metal ingots ($24/hr · uses power)', category: 'furniture', groups: ['workshop', 'mines'] },
+  { id: 'metal_workbench', label: 'Metal Workbench', cost: 290, description: 'Heavy steel bench & vise for metalwork fabrication ($22/hr · uses power)', category: 'furniture', groups: ['workshop', 'mines'] },
+  { id: 'sewing_table', label: 'Sewing Table', cost: 210, description: 'Industrial textile stitching machine for uniforms ($16/hr · uses power)', category: 'furniture', groups: ['workshop', 'laundry'] },
+  { id: 'table_saw', label: 'Table Saw', cost: 270, description: 'Motorized timber & carpentry saw ($21/hr · uses power)', category: 'furniture', groups: ['workshop'] },
   { id: 'ore_cart', label: 'Ore Cart', cost: 260, description: 'Minecart & track for excavating ore in Mines', category: 'furniture', groups: ['mines'] },
   { id: 'quarry_pit', label: 'Quarry Rock', cost: 180, description: 'Excavation rock face for Mines ($24/hr · requires bare Stone/Dirt/Grass)', category: 'furniture', groups: ['mines'] },
   { id: 'supply_box', label: 'Supply Box', cost: 60, description: 'Stenciled wooden crate for workplace materials & tools', category: 'furniture', groups: ['mines', 'workshop', 'farm', 'garden', 'laundry', 'kitchen'] },
@@ -255,10 +261,13 @@ export const FURNITURE_TOOLS: ToolItemMeta[] = [
 
 export const UTILITY_TOOLS: ToolItemMeta[] = [
   { id: 'power_generator', label: 'Power Station', cost: 800, description: 'Generates 50 kW of electrical power', category: 'utilities' },
-  { id: 'power_cable', label: 'Power Cable', cost: 15, description: 'Underground electrical conduit (drag to lay)', category: 'utilities' },
+  { id: 'power_cable', label: 'Power Cable', cost: 15, description: 'Underground electrical conduit (drag straight or diagonal)', category: 'utilities' },
   { id: 'water_pump', label: 'Water Pump', cost: 650, description: 'Supplies 50 units of water pressure', category: 'utilities' },
-  { id: 'water_pipe', label: 'Water Pipe', cost: 15, description: 'Underground plumbing network (drag to lay)', category: 'utilities' },
-  { id: 'utility_remove', label: 'Remove Cable/Pipe', cost: 5, description: 'Clears power cables and water pipes on tile', category: 'utilities' },
+  { id: 'water_pipe', label: 'Water Pipe', cost: 15, description: 'Underground plumbing network (drag straight or diagonal)', category: 'utilities' },
+  { id: 'door_controller', label: 'Door Controller', cost: 350, description: 'Guard-operated remote door console (link to doors via Control Wire)', category: 'utilities' },
+  { id: 'light_controller', label: 'Light Controller', cost: 250, description: 'Remote lighting switchboard (link to lights via Control Wire)', category: 'utilities' },
+  { id: 'remote_wire', label: 'Control Wire', cost: 10, description: 'Invisible control wiring: click a Controller, then click Doors or Lights to link', category: 'utilities' },
+  { id: 'utility_remove', label: 'Remove Cable/Pipe', cost: 5, description: 'Clears power cables, water pipes, controllers, or wires on tile', category: 'utilities' },
 ];
 
 export const STAFF_TOOLS: ToolItemMeta[] = [

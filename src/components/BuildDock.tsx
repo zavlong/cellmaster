@@ -11,7 +11,15 @@ import {
   Pipette,
   Zap,
 } from 'lucide-react';
-import { BuildToolSelection, FurnitureGroup, LightStyle, PrisonStats, ToolCategory } from '../types/prison';
+import {
+  BuildToolSelection,
+  FloorLineStyle,
+  FurnitureGroup,
+  LightMode,
+  LightStyle,
+  PrisonStats,
+  ToolCategory,
+} from '../types/prison';
 import {
   BED_BASES,
   BED_MATERIALS,
@@ -44,6 +52,7 @@ interface BuildDockProps {
   onSelectFurnitureGroup: (g: FurnitureGroup) => void;
   editingCoord: { floor: number; x: number; z: number; kind?: 'furniture' | 'structure' } | null;
   onExitEdit: () => void;
+  onClearFloorLines?: () => void;
   stats?: PrisonStats;
 }
 
@@ -77,6 +86,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onSelectFurnitureGroup,
   editingCoord,
   onExitEdit,
+  onClearFloorLines,
   stats,
 }) => {
   const [hsvOpen, setHsvOpen] = useState(false);
@@ -94,6 +104,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
       : [];
 
   const activeItem = items.find((i) => i.id === tool.id);
+  const isFloorLineTool =
+    tool.category === 'structure' && tool.id === 'floor_line';
   const isFloorTool =
     tool.category === 'structure' &&
     (tool.id === 'floor' ||
@@ -368,17 +380,193 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <span>Flip V (V)</span>
               </button>
 
-              <button
-                onClick={() => onSelectTool({ ...tool, rot: (tool.rot + 1) % 4 })}
-                title="Rotate 90° (R)"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700"
-              >
-                <RotateCw className="w-3.5 h-3.5 text-amber-400" />
-                <span>Rotate ({tool.rot * 90}°) · R</span>
-              </button>
+              {tool.category === 'furniture' ? (
+                <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <span className="text-[10px] uppercase text-amber-300 font-bold">
+                    Angle (R):
+                  </span>
+                  <button
+                    onClick={() =>
+                      onSelectTool({
+                        ...tool,
+                        rot: ((tool.rot - 15 / 90) % 4 + 4) % 4,
+                      })
+                    }
+                    title="Rotate -15° (Shift+R)"
+                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px]"
+                  >
+                    -15°
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={359}
+                    step={1}
+                    value={Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}
+                    onChange={(e) =>
+                      onSelectTool({
+                        ...tool,
+                        rot: Number(e.target.value) / 90,
+                      })
+                    }
+                    className="w-24 accent-amber-400 cursor-pointer"
+                  />
+                  <span className="font-mono text-[11px] text-amber-300 w-9 text-right">
+                    {Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°
+                  </span>
+                  <button
+                    onClick={() =>
+                      onSelectTool({
+                        ...tool,
+                        rot: ((tool.rot + 15 / 90) % 4 + 4) % 4,
+                      })
+                    }
+                    title="Rotate +15° (R)"
+                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px]"
+                  >
+                    +15°
+                  </button>
+                  <button
+                    onClick={() =>
+                      onSelectTool({
+                        ...tool,
+                        rot: (Math.round(tool.rot) + 1) % 4,
+                      })
+                    }
+                    title="Snap +90° (Alt+R)"
+                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-600 text-[10px] font-semibold"
+                  >
+                    90°
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => onSelectTool({ ...tool, rot: (Math.round(tool.rot) + 1) % 4 })}
+                  title="Rotate 90° (R)"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700"
+                >
+                  <RotateCw className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Rotate ({Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°) · R</span>
+                </button>
+              )}
             </div>
           )}
         </div>
+
+        {/* Floor Line Customizer */}
+        {isFloorLineTool && (
+          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
+                Line Style:
+              </span>
+              {(
+                [
+                  { id: 'solid', label: 'Solid' },
+                  { id: 'dashed', label: 'Dashed' },
+                  { id: 'double', label: 'Double' },
+                ] as Array<{ id: FloorLineStyle; label: string }>
+              ).map((ls) => (
+                <button
+                  key={ls.id}
+                  onClick={() => onSelectTool({ ...tool, floorLineStyle: ls.id })}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
+                    tool.floorLineStyle === ls.id
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {ls.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-4 w-px bg-slate-700" />
+
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase text-slate-400 font-bold">
+                Width:
+              </span>
+              <input
+                type="range"
+                min={0.08}
+                max={0.5}
+                step={0.02}
+                value={tool.floorLineWidth}
+                onChange={(e) =>
+                  onSelectTool({ ...tool, floorLineWidth: Number(e.target.value) })
+                }
+                className="w-20 accent-amber-400 cursor-pointer"
+              />
+              <span className="font-mono text-[11px] text-amber-300 w-10">
+                {tool.floorLineWidth.toFixed(2)}m
+              </span>
+            </div>
+
+            <div className="h-4 w-px bg-slate-700" />
+
+            <div className="relative flex items-center gap-1.5">
+              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
+                Color:
+              </span>
+              <div className="flex items-center gap-1">
+                {['#facc15', '#ffffff', '#ef4444', '#22c55e', '#38bdf8', '#f97316', '#cbd5e1', '#1e293b'].map(
+                  (c) => (
+                    <button
+                      key={c}
+                      onClick={() => onSelectTool({ ...tool, floorLineColor: c })}
+                      className={`w-4 h-4 rounded-sm border transition ${
+                        tool.floorLineColor.toLowerCase() === c
+                          ? 'border-white scale-110'
+                          : 'border-slate-600'
+                      }`}
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  )
+                )}
+              </div>
+
+              <button
+                onClick={() => setHsvOpen((o) => !o)}
+                title="Custom HSV Color Picker"
+                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                  hsvOpen
+                    ? 'border-sky-400 ring-1 ring-sky-400'
+                    : 'border-slate-500 hover:border-white'
+                }`}
+              >
+                *
+              </button>
+
+              {hsvOpen && (
+                <div className="absolute bottom-8 left-0 z-50">
+                  <HsvColorPicker
+                    color={tool.floorLineColor}
+                    onChange={(hex) =>
+                      onSelectTool({ ...tool, floorLineColor: hex })
+                    }
+                    eyedropperActive={eyedropperActive}
+                    onToggleEyedropper={onToggleEyedropper}
+                    onClose={() => setHsvOpen(false)}
+                  />
+                </div>
+              )}
+            </div>
+
+            {onClearFloorLines && (
+              <>
+                <div className="h-4 w-px bg-slate-700" />
+                <button
+                  onClick={onClearFloorLines}
+                  className="px-2 py-0.5 rounded bg-rose-950/70 hover:bg-rose-800/80 border border-rose-500/50 text-rose-200 text-[11px] font-semibold"
+                >
+                  Clear Floor Lines
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Floor Material & Color Customizer */}
         {isFloorTool && (
@@ -1467,6 +1655,35 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <span className="font-mono text-[11px] text-amber-300 w-10">
                 {tool.lightIntensity.toFixed(1)}x
               </span>
+            </div>
+
+            <div className="h-4 w-px bg-slate-700" />
+
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
+                Power Mode:
+              </span>
+              {(
+                [
+                  { id: 'schedule', label: 'Schedule' },
+                  { id: 'on', label: 'Force On' },
+                  { id: 'off', label: 'Force Off' },
+                ] as Array<{ id: LightMode; label: string }>
+              ).map((lm) => (
+                <button
+                  key={lm.id}
+                  onClick={() => onSelectTool({ ...tool, lightMode: lm.id })}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
+                    tool.lightMode === lm.id
+                      ? lm.id === 'off'
+                        ? 'bg-rose-500/25 border-rose-400 text-rose-200'
+                        : 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {lm.label}
+                </button>
+              ))}
             </div>
           </div>
         )}

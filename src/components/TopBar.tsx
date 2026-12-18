@@ -18,6 +18,7 @@ import {
   Upload,
   Zap,
   Droplets,
+  Cable,
 } from 'lucide-react';
 import {
   CameraMode,
@@ -334,6 +335,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Droplets className={`w-3.5 h-3.5 ${utilityView === 'water' ? 'text-slate-950' : 'text-cyan-400'}`} />
             <span>Water</span>
+          </button>
+          <button
+            onClick={() => onSetUtilityView?.(utilityView === 'wiring' ? 'none' : 'wiring')}
+            title="Toggle Hidden Door/Light Control Wiring Overlay"
+            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+              utilityView === 'wiring'
+                ? 'bg-purple-500 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            <Cable className={`w-3.5 h-3.5 ${utilityView === 'wiring' ? 'text-white' : 'text-purple-400'}`} />
+            <span>Wiring</span>
           </button>
         </div>
 

@@ -1,9 +1,11 @@
 import {
   CellData,
+  FloorLine,
   Inmate,
   NUM_FLOORS,
   PrisonConfig,
   PrisonRules,
+  RemoteWireLink,
   StaffMember,
 } from '../types/prison';
 import { createDefaultRules, createEmptyGrid } from './initialPrison';
@@ -27,6 +29,8 @@ export interface CellmasterSaveFile {
   staff: StaffMember[];
   /** Sparse list of non-default cells */
   cells: CellData[];
+  floorLines?: FloorLine[];
+  wireLinks?: RemoteWireLink[];
 }
 
 function isDefaultCell(cell: CellData): boolean {
@@ -55,6 +59,8 @@ function isDefaultCell(cell: CellData): boolean {
     !cell.wallOffset &&
     !cell.windowWidth &&
     !cell.doorMaterial &&
+    !cell.lightMode &&
+    cell.controllerOn === undefined &&
     !cell.powerCable &&
     !cell.waterPipe
   );
@@ -90,6 +96,8 @@ export function serializePrisonFile(
     inmates: ctx.inmates,
     staff: ctx.staff,
     cells,
+    floorLines: ctx.floorLines,
+    wireLinks: ctx.wireLinks,
   };
 
   return JSON.stringify(payload, null, 2);
@@ -167,6 +175,9 @@ export function deserializePrisonFile(raw: string): {
       },
     ],
     nextIdCounter: typeof parsed.nextIdCounter === 'number' ? parsed.nextIdCounter : 100,
+    floorLines: Array.isArray(parsed.floorLines) ? parsed.floorLines : [],
+    wireLinks: Array.isArray(parsed.wireLinks) ? parsed.wireLinks : [],
+    dirtyTiles: [],
   };
 
   return { sim, unlockedFloors };

@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   BuildToolSelection,
   CameraMode,
+  FloorLine,
   FloorTileType,
   FurnitureGroup,
   FurnitureType,
+  GridCoord,
   NUM_FLOORS,
   PrisonRules,
+  RemoteWireLink,
   StaffRole,
   TileType,
   UtilityViewMode,
@@ -88,6 +91,9 @@ export function App() {
         },
       ],
       nextIdCounter: 100,
+      floorLines: [],
+      wireLinks: [],
+      dirtyTiles: [],
     };
   }
 
@@ -144,8 +150,12 @@ export function App() {
     cabinetScale: 1.0,
     floorMaterial: 'concrete',
     floorColor: '#ffffff',
+    floorLineColor: '#facc15',
+    floorLineWidth: 0.16,
+    floorLineStyle: 'solid',
     lightIntensity: 1.2,
     lightStyle: 'pendant',
+    lightMode: 'schedule',
   });
   const toolRef = useRef(tool);
   toolRef.current = tool;
@@ -206,19 +216,116 @@ export function App() {
     keys: new Set(),
   });
   const clipboardRef = useRef<Array<{ dx: number; dz: number; data: CellData }>>([]);
-  const undoStackRef = useRef<Array<{ budget: number; tiles: CellData[] }>>([]);
+  const wireSourceRef = useRef<GridCoord | null>(null);
+  const undoStackRef = useRef<
+    Array<{ budget: number; tiles: CellData[]; floorLines?: FloorLine[] }>
+  >([]);
 
-  const pushUndo = useCallback((cells: CellData[]) => {
+  const pushUndo = useCallback((cells: CellData[], includeLines = false) => {
     const ctx = simRef.current;
-    if (!ctx || cells.length === 0) return;
+    if (!ctx || (cells.length === 0 && !includeLines)) return;
     undoStackRef.current.push({
       budget: ctx.budget,
       tiles: cells.map((c) => JSON.parse(JSON.stringify(c))),
+      floorLines: includeLines ? ctx.floorLines.map((l) => ({ ...l })) : undefined,
     });
     if (undoStackRef.current.length > 40) {
       undoStackRef.current.shift();
     }
   }, []);
+
+  const distPointToSegment = (
+    px: number,
+    pz: number,
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number
+  ) => {
+    const vx = x2 - x1;
+    const vz = z2 - z1;
+    const lenSq = vx * vx + vz * vz;
+    if (lenSq === 0) return Math.hypot(px - x1, pz - z1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (pz - z1) * vz) / lenSq));
+    return Math.hypot(px - (x1 + t * vx), pz - (z1 + t * vz));
+  };
+
+  const pasteClipboardAt = useCallback(
+    (floor: number, x: number, z: number) => {
+      const ctx = simRef.current;
+      const sc = sceneRef.current;
+      if (!ctx || !sc || clipboardRef.current.length === 0) return;
+      const gridH = ctx.grid[0].length;
+      const gridW = ctx.grid[0][0].length;
+      const destCells: CellData[] = [];
+      for (const item of clipboardRef.current) {
+        const tx = x + item.dx;
+        const tz = z + item.dz;
+        if (tx >= 0 && tx < gridW && tz >= 0 && tz < gridH) {
+          destCells.push(ctx.grid[floor][tz][tx]);
+        }
+      }
+      pushUndo(destCells);
+      let pasted = 0;
+      const changedCoords: Array<{ x: number; z: number }> = [];
+      for (const item of clipboardRef.current) {
+        const tx = x + item.dx;
+        const tz = z + item.dz;
+        if (tx < 0 || tx >= gridW || tz < 0 || tz >= gridH) continue;
+        const dest = ctx.grid[floor][tz][tx];
+        Object.assign(dest, JSON.parse(JSON.stringify(item.data)), {
+          floor,
+          x: tx,
+          z: tz,
+        });
+        changedCoords.push({ x: tx, z: tz });
+        pasted++;
+      }
+      if (changedCoords.length > 0) {
+        const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
+        for (const uc of upperChanged) {
+          sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+        }
+        sc.rebuildTilesBatch(ctx.grid, floor, changedCoords);
+        sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
+      }
+      pushNotification(ctx, `Pasted ${pasted} tiles at F${floor + 1} [${x},${z}]`, 'good');
+      setHudTick((t) => t + 1);
+    },
+    [pushUndo]
+  );
+
+  const handleFloorLineDraw = useCallback(
+    (floor: number, x1: number, z1: number, x2: number, z2: number) => {
+      const ctx = simRef.current;
+      const sc = sceneRef.current;
+      if (!ctx || !sc) return;
+      const t = toolRef.current;
+      const cost = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1)) * 2);
+      if (ctx.budget < cost) {
+        pushNotification(ctx, 'Insufficient funds for floor line!', 'warning');
+        setHudTick((v) => v + 1);
+        return;
+      }
+      pushUndo([], true);
+      ctx.budget -= cost;
+      const line: FloorLine = {
+        id: `fl-${++ctx.nextIdCounter}`,
+        floor,
+        x1,
+        z1,
+        x2,
+        z2,
+        color: t.floorLineColor,
+        width: t.floorLineWidth,
+        style: t.floorLineStyle,
+      };
+      ctx.floorLines.push(line);
+      sc.refreshFloorLines(ctx.floorLines);
+      setHudTick((v) => v + 1);
+    },
+    [pushUndo]
+  );
 
   const moveSelectedArea = useCallback(
     (floor: number, dx: number, dz: number) => {
@@ -344,8 +451,70 @@ export function App() {
       return;
     }
 
+    if (clipboardRef.current.length > 0) {
+      pasteClipboardAt(floor, x, z);
+      return;
+    }
+
     const activeTool = toolRef.current;
     if (activeTool.category === 'inspect') {
+      if (
+        cell.furniture === 'light_controller' ||
+        cell.furnitureList?.some((i) => i.type === 'light_controller')
+      ) {
+        pushUndo([cell]);
+        cell.controllerOn = cell.controllerOn === false ? true : false;
+        sc.rebuildTile(cell);
+        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+        pushNotification(
+          ctx,
+          `Light Controller switched ${cell.controllerOn ? 'ON' : 'OFF'}`,
+          'info'
+        );
+        setHudTick((t) => t + 1);
+        return;
+      }
+      if (
+        cell.furniture === 'door_controller' ||
+        cell.furnitureList?.some((i) => i.type === 'door_controller')
+      ) {
+        pushUndo([cell]);
+        cell.controllerOn = !cell.controllerOn;
+        sc.rebuildTile(cell);
+        for (const link of ctx.wireLinks) {
+          if (
+            link.kind === 'door' &&
+            link.controller.floor === floor &&
+            link.controller.x === x &&
+            link.controller.z === z
+          ) {
+            const dc = ctx.grid[link.target.floor]?.[link.target.z]?.[link.target.x];
+            if (dc && isDoorTile(dc.tile)) {
+              dc.doorOpen = Boolean(cell.controllerOn);
+              sc.rebuildTile(dc);
+            }
+          }
+        }
+        pushNotification(
+          ctx,
+          `Door Controller: ${cell.controllerOn ? 'Hold Linked Doors OPEN' : 'Auto Guard Control'}`,
+          'info'
+        );
+        setHudTick((t) => t + 1);
+        return;
+      }
+      const lightListItem = cell.furnitureList?.find((i) => i.type === 'light');
+      if (cell.furniture === 'light' || lightListItem) {
+        pushUndo([cell]);
+        const curMode = lightListItem?.lightMode ?? cell.lightMode ?? 'schedule';
+        const nextMode = curMode === 'off' ? 'on' : 'off';
+        cell.lightMode = nextMode;
+        if (lightListItem) lightListItem.lightMode = nextMode;
+        sc.rebuildTile(cell);
+        pushNotification(ctx, `Light turned ${nextMode.toUpperCase()}`, 'info');
+        setHudTick((t) => t + 1);
+        return;
+      }
       if (isDoorTile(cell.tile)) {
         cell.doorOpen = !cell.doorOpen;
         sc.rebuildTile(cell);
@@ -358,10 +527,31 @@ export function App() {
       const meta = STRUCTURE_TOOLS.find((t) => t.id === activeTool.id);
       const cost = meta?.cost ?? 0;
 
+      if (activeTool.id === 'floor_line') {
+        return;
+      }
+
       if (activeTool.id === 'demolish') {
         if (ctx.budget < cost) return;
-        pushUndo([cell]);
+        const hadLines = ctx.floorLines.some(
+          (l) => l.floor === floor && distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) < 0.72
+        );
+        pushUndo([cell], hadLines);
         ctx.budget -= cost;
+        ctx.wireLinks = ctx.wireLinks.filter(
+          (w) =>
+            !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+            !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+        );
+        if (hadLines) {
+          ctx.floorLines = ctx.floorLines.filter(
+            (l) =>
+              l.floor !== floor ||
+              distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+          );
+          sc.refreshFloorLines(ctx.floorLines);
+        }
+        sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
         if (cell.furniture !== 'none' || (cell.furnitureList && cell.furnitureList.length > 0)) {
           cell.furniture = 'none';
           cell.furnitureList = undefined;
@@ -376,6 +566,8 @@ export function App() {
           cell.cabinetLockers = undefined;
           cell.cabinetScale = undefined;
           cell.lightIntensity = undefined;
+          cell.lightMode = undefined;
+          cell.controllerOn = undefined;
         } else if (cell.tile !== cell.floorTile) {
           cell.tile = cell.floorTile;
           cell.wallMaterial = undefined;
@@ -654,6 +846,7 @@ export function App() {
         newItem.color = activeTool.seatingColor;
         newItem.lightIntensity = activeTool.lightIntensity;
         newItem.lightStyle = activeTool.lightStyle;
+        newItem.lightMode = activeTool.lightMode;
       }
 
       const list = cell.furnitureList ? [...cell.furnitureList] : [];
@@ -674,6 +867,9 @@ export function App() {
           sinkMount: cell.furnitureSinkMount,
           cabinetLockers: cell.cabinetLockers,
           cabinetScale: cell.cabinetScale,
+          lightIntensity: cell.lightIntensity,
+          lightStyle: cell.lightStyle,
+          lightMode: cell.lightMode,
         });
       }
       list.push(newItem);
@@ -693,6 +889,11 @@ export function App() {
       cell.furnitureSinkMount = newItem.sinkMount;
       cell.cabinetLockers = newItem.cabinetLockers;
       cell.cabinetScale = newItem.cabinetScale;
+      if (newItem.type === 'light') {
+        cell.lightIntensity = newItem.lightIntensity;
+        cell.lightStyle = newItem.lightStyle;
+        cell.lightMode = newItem.lightMode;
+      }
 
       if (requiresBareGround(newItem.type) && (floor !== 0 || !isBareGroundTile(cell.floorTile))) {
         pushNotification(
@@ -748,7 +949,12 @@ export function App() {
         setHudTick((t) => t + 1);
         return;
       }
-      if (activeTool.id === 'power_generator' || activeTool.id === 'water_pump') {
+      if (
+        activeTool.id === 'power_generator' ||
+        activeTool.id === 'water_pump' ||
+        activeTool.id === 'door_controller' ||
+        activeTool.id === 'light_controller'
+      ) {
         if (cell.tile === 'empty' || isWallTile(cell.tile) || isDoorTile(cell.tile)) {
           pushNotification(ctx, 'Place utilities on a clear floor tile.', 'warning');
           return;
@@ -756,10 +962,98 @@ export function App() {
         ctx.budget -= cost;
         pushUndo([cell]);
         cell.furniture = activeTool.id as FurnitureType;
+        cell.furnitureList = undefined;
         cell.rot = activeTool.rot;
         if (activeTool.id === 'power_generator') cell.powerCable = true;
         if (activeTool.id === 'water_pump') cell.waterPipe = true;
+        if (activeTool.id === 'door_controller') cell.controllerOn = false;
+        if (activeTool.id === 'light_controller') cell.controllerOn = true;
         sc.rebuildTile(cell);
+        sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+      } else if (activeTool.id === 'remote_wire') {
+        if (
+          cell.furniture === 'door_controller' ||
+          cell.furniture === 'light_controller' ||
+          cell.furnitureList?.some(
+            (i) => i.type === 'door_controller' || i.type === 'light_controller'
+          )
+        ) {
+          wireSourceRef.current = { floor, x, z };
+          sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+          const isDoorCtrl =
+            cell.furniture === 'door_controller' ||
+            cell.furnitureList?.some((i) => i.type === 'door_controller');
+          pushNotification(
+            ctx,
+            `Selected ${isDoorCtrl ? 'Door' : 'Light'} Controller at F${floor + 1} [${x},${z}] — click ${isDoorCtrl ? 'Doors' : 'Lights'} to wire/unwire.`,
+            'info'
+          );
+          setHudTick((t) => t + 1);
+          return;
+        }
+
+        const src = wireSourceRef.current;
+        if (!src) {
+          pushNotification(ctx, 'Click a Door Controller or Light Controller first!', 'warning');
+          return;
+        }
+        const srcCell = ctx.grid[src.floor]?.[src.z]?.[src.x];
+        if (!srcCell) {
+          wireSourceRef.current = null;
+          sc.refreshWireOverlay(ctx.wireLinks, null);
+          return;
+        }
+        const srcIsDoor =
+          srcCell.furniture === 'door_controller' ||
+          srcCell.furnitureList?.some((i) => i.type === 'door_controller');
+        const srcIsLight =
+          srcCell.furniture === 'light_controller' ||
+          srcCell.furnitureList?.some((i) => i.type === 'light_controller');
+
+        const tgtIsDoor = isDoorTile(cell.tile);
+        const tgtIsLight =
+          cell.furniture === 'light' ||
+          cell.furnitureList?.some((i) => i.type === 'light');
+
+        if ((srcIsDoor && tgtIsDoor) || (srcIsLight && tgtIsLight)) {
+          const kind: RemoteWireLink['kind'] = srcIsDoor ? 'door' : 'light';
+          const existingIdx = ctx.wireLinks.findIndex(
+            (w) =>
+              w.kind === kind &&
+              w.controller.floor === src.floor &&
+              w.controller.x === src.x &&
+              w.controller.z === src.z &&
+              w.target.floor === floor &&
+              w.target.x === x &&
+              w.target.z === z
+          );
+          if (existingIdx >= 0) {
+            ctx.wireLinks.splice(existingIdx, 1);
+            pushNotification(ctx, `Removed ${kind} control wire.`, 'info');
+          } else {
+            ctx.budget -= cost;
+            ctx.wireLinks.push({
+              id: `wire-${++ctx.nextIdCounter}`,
+              controller: { ...src },
+              target: { floor, x, z },
+              kind,
+            });
+            pushNotification(ctx, `Linked ${kind} to controller ($${cost}).`, 'good');
+          }
+          sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+          sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+          setHudTick((t) => t + 1);
+          return;
+        } else {
+          pushNotification(
+            ctx,
+            srcIsDoor
+              ? 'Door Controller can only wire to Doors (Jail, Room, or Fence Gate).'
+              : 'Light Controller can only wire to Light fixtures.',
+            'warning'
+          );
+          return;
+        }
       } else if (activeTool.id === 'power_cable') {
         if (cell.powerCable) return;
         ctx.budget -= cost;
@@ -771,21 +1065,40 @@ export function App() {
         pushUndo([cell]);
         cell.waterPipe = true;
       } else if (activeTool.id === 'utility_remove') {
-        if (!cell.powerCable && !cell.waterPipe && cell.furniture !== 'power_generator' && cell.furniture !== 'water_pump') return;
+        const hadWire = ctx.wireLinks.some(
+          (w) =>
+            (w.controller.floor === floor && w.controller.x === x && w.controller.z === z) ||
+            (w.target.floor === floor && w.target.x === x && w.target.z === z)
+        );
+        const hasCtrl =
+          cell.furniture === 'power_generator' ||
+          cell.furniture === 'water_pump' ||
+          cell.furniture === 'door_controller' ||
+          cell.furniture === 'light_controller';
+        if (!cell.powerCable && !cell.waterPipe && !hasCtrl && !hadWire) return;
         ctx.budget -= cost;
         pushUndo([cell]);
         cell.powerCable = undefined;
         cell.waterPipe = undefined;
-        if (cell.furniture === 'power_generator' || cell.furniture === 'water_pump') {
+        if (hasCtrl) {
           cell.furniture = 'none';
           cell.furnitureList = undefined;
+          cell.controllerOn = undefined;
           sc.rebuildTile(cell);
+        }
+        if (hadWire) {
+          ctx.wireLinks = ctx.wireLinks.filter(
+            (w) =>
+              !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+              !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+          );
+          sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
         }
       }
       sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
       setHudTick((t) => t + 1);
     }
-  }, []);
+  }, [pasteClipboardAt, pushUndo]);
 
   const handleTileRangeBuild = useCallback(
     (floor: number, coords: Array<{ x: number; z: number }>) => {
@@ -802,10 +1115,15 @@ export function App() {
         return;
       }
 
-      pushUndo(coords.map(({ x, z }) => ctx.grid[floor][z][x]));
+      pushUndo(
+        coords.map(({ x, z }) => ctx.grid[floor][z][x]),
+        activeTool.id === 'demolish'
+      );
       let placed = 0;
       let outOfFunds = false;
       const changedCoords: Array<{ x: number; z: number }> = [];
+      let linesModified = false;
+      let wiresModified = false;
 
       for (const { x, z } of coords) {
         const cell = ctx.grid[floor][z][x];
@@ -828,14 +1146,33 @@ export function App() {
             cell.waterPipe = true;
             placed++;
           } else if (activeTool.id === 'utility_remove') {
-            if (!cell.powerCable && !cell.waterPipe && cell.furniture !== 'power_generator' && cell.furniture !== 'water_pump') continue;
+            const hasCtrl =
+              cell.furniture === 'power_generator' ||
+              cell.furniture === 'water_pump' ||
+              cell.furniture === 'door_controller' ||
+              cell.furniture === 'light_controller';
+            const hadWire = ctx.wireLinks.some(
+              (w) =>
+                (w.controller.floor === floor && w.controller.x === x && w.controller.z === z) ||
+                (w.target.floor === floor && w.target.x === x && w.target.z === z)
+            );
+            if (!cell.powerCable && !cell.waterPipe && !hasCtrl && !hadWire) continue;
             ctx.budget -= uCost;
             cell.powerCable = undefined;
             cell.waterPipe = undefined;
-            if (cell.furniture === 'power_generator' || cell.furniture === 'water_pump') {
+            if (hasCtrl) {
               cell.furniture = 'none';
               cell.furnitureList = undefined;
+              cell.controllerOn = undefined;
               changedCoords.push({ x, z });
+            }
+            if (hadWire) {
+              ctx.wireLinks = ctx.wireLinks.filter(
+                (w) =>
+                  !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+                  !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+              );
+              wiresModified = true;
             }
             placed++;
           }
@@ -856,9 +1193,25 @@ export function App() {
             break;
           }
           ctx.budget -= 5;
+          const prevWires = ctx.wireLinks.length;
+          ctx.wireLinks = ctx.wireLinks.filter(
+            (w) =>
+              !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+              !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+          );
+          if (ctx.wireLinks.length !== prevWires) wiresModified = true;
+          const prevLines = ctx.floorLines.length;
+          ctx.floorLines = ctx.floorLines.filter(
+            (l) =>
+              l.floor !== floor ||
+              distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+          );
+          if (ctx.floorLines.length !== prevLines) linesModified = true;
           cell.furniture = 'none';
           cell.furnitureList = undefined;
           cell.lightIntensity = undefined;
+          cell.lightMode = undefined;
+          cell.controllerOn = undefined;
           cell.zone = 'none';
           cell.tile = cell.floorTile;
           cell.wallMaterial = undefined;
@@ -1041,6 +1394,12 @@ export function App() {
       } else if (changedCoords.length > 0) {
         sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
       }
+      if (linesModified) {
+        sc.refreshFloorLines(ctx.floorLines);
+      }
+      if (wiresModified) {
+        sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+      }
 
       if (outOfFunds) {
         pushNotification(ctx, `Built ${placed} blocks (stopped: insufficient funds).`, 'warning');
@@ -1048,13 +1407,26 @@ export function App() {
       manualRotRef.current = false;
       setHudTick((t) => t + 1);
     },
-    []
+    [pushUndo]
   );
 
   const handleRightClick = useCallback(
     (floor: number, x: number | null, z: number | null) => {
       const ctx = simRef.current;
       if (!ctx) return;
+
+      if (clipboardRef.current.length > 0) {
+        clipboardRef.current = [];
+        sceneRef.current?.setClipboardCoords(null);
+        pushNotification(ctx, 'Clipboard cleared.', 'info');
+        setHudTick((t) => t + 1);
+        return;
+      }
+
+      if (wireSourceRef.current !== null) {
+        wireSourceRef.current = null;
+        sceneRef.current?.refreshWireOverlay(ctx.wireLinks, null);
+      }
 
       // Right-click in Zones mode on a zoned tile -> dezone it
       if (toolRef.current.category === 'zones' && x !== null && z !== null) {
@@ -1109,6 +1481,7 @@ export function App() {
           cabinetScale: cell.cabinetScale ?? prev.cabinetScale,
           lightIntensity: cell.lightIntensity ?? prev.lightIntensity,
           lightStyle: cell.lightStyle ?? prev.lightStyle,
+          lightMode: cell.lightMode ?? prev.lightMode,
         }));
         setEditingTile({ floor, x, z, kind: 'furniture' });
         return;
@@ -1171,6 +1544,7 @@ export function App() {
     const sc = new PrisonScene(mountRef.current, {
       onTileClick: handleTileClick,
       onTileRangeBuild: handleTileRangeBuild,
+      onFloorLineDraw: handleFloorLineDraw,
       onAreaSelect: (floor, minX, minZ, maxX, maxZ, isDeselect) => {
         if (areaSelectionRef.current.floor !== floor) {
           areaSelectionRef.current = { floor, keys: new Set() };
@@ -1244,7 +1618,15 @@ export function App() {
       stepSimulation(ctx, dt, speedRef.current);
 
       const { hour } = formatGameTime(ctx.gameMinutes);
-      sc.updateLighting(hour, ctx.rules.lightsOutAtNight);
+      sc.updateLighting(hour, ctx.rules.lightsOutAtNight, ctx.rules.lightSchedule);
+      if (ctx.dirtyTiles && ctx.dirtyTiles.length > 0) {
+        const queued = ctx.dirtyTiles.splice(0, ctx.dirtyTiles.length);
+        for (const dtCoord of queued) {
+          const dCell = ctx.grid[dtCoord.floor]?.[dtCoord.z]?.[dtCoord.x];
+          if (dCell) sc.rebuildTile(dCell);
+        }
+        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+      }
       sc.syncCharacters(
         ctx.inmates,
         ctx.staff,
@@ -1278,7 +1660,7 @@ export function App() {
       sc.dispose();
       sceneRef.current = null;
     };
-  }, [handleTileClick, handleTileRangeBuild, handleRightClick]);
+  }, [handleTileClick, handleTileRangeBuild, handleFloorLineDraw, handleRightClick]);
 
   // Sync preview tool OR live-update edited object in 3D scene
   useEffect(() => {
@@ -1321,6 +1703,14 @@ export function App() {
           cell.furnitureColor = tool.seatingColor;
           cell.lightIntensity = tool.lightIntensity;
           cell.lightStyle = tool.lightStyle;
+          cell.lightMode = tool.lightMode;
+          const li = cell.furnitureList?.find((i) => i.type === 'light');
+          if (li) {
+            li.color = tool.seatingColor;
+            li.lightIntensity = tool.lightIntensity;
+            li.lightStyle = tool.lightStyle;
+            li.lightMode = tool.lightMode;
+          }
         }
         sc.rebuildTile(cell);
       } else if (et.kind === 'structure') {
@@ -1377,6 +1767,11 @@ export function App() {
             ctx.grid[prev.floor][prev.z][prev.x] = prev;
             sc.rebuildTileAndNeighbors(ctx.grid, prev.floor, prev.x, prev.z);
           }
+          if (snap.floorLines) {
+            ctx.floorLines = snap.floorLines;
+            sc.refreshFloorLines(ctx.floorLines);
+          }
+          sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
           pushNotification(ctx, 'Undid last action (Ctrl+Z)', 'info');
           setHudTick((t) => t + 1);
         }
@@ -1407,45 +1802,21 @@ export function App() {
           sceneRef.current?.setClipboardCoords(
             clipboardRef.current.map((c) => ({ dx: c.dx, dz: c.dz }))
           );
-          pushNotification(ctx, `Copied ${coords.length} tiles (Ctrl+V to paste)`, 'info');
+          pushNotification(
+            ctx,
+            `Copied ${coords.length} tiles — Left-click anywhere to paste (Esc/Right-click cancels)`,
+            'info'
+          );
           setHudTick((t) => t + 1);
         }
         return;
       }
 
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') {
-        const ctx = simRef.current;
-        const sc = sceneRef.current;
         const hc = hoverCoordRef.current;
-        if (ctx && sc && hc && clipboardRef.current.length > 0) {
+        if (hc && clipboardRef.current.length > 0) {
           e.preventDefault();
-          const gridH = ctx.grid[0].length;
-          const gridW = ctx.grid[0][0].length;
-          const destCells: CellData[] = [];
-          for (const item of clipboardRef.current) {
-            const tx = hc.x + item.dx;
-            const tz = hc.z + item.dz;
-            if (tx >= 0 && tx < gridW && tz >= 0 && tz < gridH) {
-              destCells.push(ctx.grid[hc.floor][tz][tx]);
-            }
-          }
-          pushUndo(destCells);
-          let pasted = 0;
-          for (const item of clipboardRef.current) {
-            const tx = hc.x + item.dx;
-            const tz = hc.z + item.dz;
-            if (tx < 0 || tx >= gridW || tz < 0 || tz >= gridH) continue;
-            const dest = ctx.grid[hc.floor][tz][tx];
-            Object.assign(dest, JSON.parse(JSON.stringify(item.data)), {
-              floor: hc.floor,
-              x: tx,
-              z: tz,
-            });
-            sc.rebuildTileAndNeighbors(ctx.grid, hc.floor, tx, tz);
-            pasted++;
-          }
-          pushNotification(ctx, `Pasted ${pasted} tiles at F${hc.floor + 1} [${hc.x},${hc.z}]`, 'good');
-          setHudTick((t) => t + 1);
+          pasteClipboardAt(hc.floor, hc.x, hc.z);
         }
         return;
       }
@@ -1500,7 +1871,17 @@ export function App() {
           sceneRef.current?.adjustCameraHeight(0.8);
         } else {
           manualRotRef.current = true;
-          setTool((t) => ({ ...t, rot: (t.rot + 1) % 4 }));
+          setTool((t) => {
+            if (t.category === 'furniture') {
+              const nextRot = e.altKey
+                ? (Math.round(t.rot) + 1) % 4
+                : e.shiftKey
+                ? ((t.rot - 15 / 90) % 4 + 4) % 4
+                : (t.rot + 15 / 90) % 4;
+              return { ...t, rot: nextRot };
+            }
+            return { ...t, rot: (Math.round(t.rot) + 1) % 4 };
+          });
         }
       } else if (e.code === 'KeyF') {
         if (isObserve) {
@@ -1650,6 +2031,8 @@ export function App() {
         } else if (createOpenRef.current) {
           if (hasLaunchedRef.current) setCreateOpen(false);
         } else if (
+          clipboardRef.current.length > 0 ||
+          wireSourceRef.current !== null ||
           areaSelectionRef.current.keys.size > 0 ||
           editingTileRef.current !== null ||
           toolRef.current.category !== 'inspect' ||
@@ -1657,6 +2040,12 @@ export function App() {
           followIdRef.current !== null ||
           eyedropperRef.current
         ) {
+          clipboardRef.current = [];
+          sceneRef.current?.setClipboardCoords(null);
+          wireSourceRef.current = null;
+          if (simRef.current) {
+            sceneRef.current?.refreshWireOverlay(simRef.current.wireLinks, null);
+          }
           areaSelectionRef.current.keys.clear();
           sceneRef.current?.setAreaSelection(0, areaSelectionRef.current.keys);
           setEditingTile(null);
@@ -1711,6 +2100,8 @@ export function App() {
 
   const handleUpdateRules = (next: PrisonRules) => {
     ctx.rules = next;
+    const { hour: curHour } = formatGameTime(ctx.gameMinutes);
+    sceneRef.current?.updateLighting(curHour, next.lightsOutAtNight, next.lightSchedule);
     setHudTick((t) => t + 1);
   };
 
@@ -1854,8 +2245,11 @@ export function App() {
               sceneRef.current?.setFloor(0);
               sceneRef.current?.setFollowEntity(null);
               clipboardRef.current = [];
+              wireSourceRef.current = null;
               sceneRef.current?.setClipboardCoords(null);
               sceneRef.current?.rebuildAll(loaded.sim.grid);
+              sceneRef.current?.refreshFloorLines(loaded.sim.floorLines);
+              sceneRef.current?.refreshWireOverlay(loaded.sim.wireLinks, null);
               setHasLaunched(true);
               setCreateOpen(false);
               setHudTick((t) => t + 1);
@@ -1907,11 +2301,29 @@ export function App() {
                 } else if (nextTool.id === 'water_pump' || nextTool.id === 'water_pipe') {
                   setUtilityView('water');
                   sceneRef.current?.setUtilityView('water', computeUtilityNetworks(ctx.grid));
+                } else if (
+                  nextTool.id === 'remote_wire' ||
+                  nextTool.id === 'door_controller' ||
+                  nextTool.id === 'light_controller'
+                ) {
+                  setUtilityView('wiring');
+                  sceneRef.current?.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+                  sceneRef.current?.setUtilityView('wiring', computeUtilityNetworks(ctx.grid));
                 }
               } else if (tool.category === 'utilities') {
+                wireSourceRef.current = null;
                 setUtilityView('none');
                 sceneRef.current?.setUtilityView('none');
               }
+            }}
+            onClearFloorLines={() => {
+              const count = ctx.floorLines.filter((l) => l.floor === currentFloor).length;
+              if (count === 0) return;
+              pushUndo([], true);
+              ctx.floorLines = ctx.floorLines.filter((l) => l.floor !== currentFloor);
+              sceneRef.current?.refreshFloorLines(ctx.floorLines);
+              pushNotification(ctx, `Cleared ${count} floor lines on F${currentFloor + 1}.`, 'info');
+              setHudTick((t) => t + 1);
             }}
             stats={stats}
             hoverCoord={hoverCoord}
@@ -2017,8 +2429,11 @@ export function App() {
             sceneRef.current?.setFloor(0);
             sceneRef.current?.setFollowEntity(null);
             clipboardRef.current = [];
+            wireSourceRef.current = null;
             sceneRef.current?.setClipboardCoords(null);
             sceneRef.current?.rebuildAll(loaded.sim.grid);
+            sceneRef.current?.refreshFloorLines(loaded.sim.floorLines);
+            sceneRef.current?.refreshWireOverlay(loaded.sim.wireLinks, null);
             setHasLaunched(true);
             setCreateOpen(false);
             setHudTick((t) => t + 1);
@@ -2051,6 +2466,9 @@ export function App() {
               },
             ],
             nextIdCounter: 100,
+            floorLines: [],
+            wireLinks: [],
+            dirtyTiles: [],
           };
           setSpeed(0);
           setUnlockedFloors(1);
@@ -2060,8 +2478,11 @@ export function App() {
           sceneRef.current?.setFloor(0);
           sceneRef.current?.setFollowEntity(null);
           clipboardRef.current = [];
+          wireSourceRef.current = null;
           sceneRef.current?.setClipboardCoords(null);
           sceneRef.current?.rebuildAll(fresh.grid);
+          sceneRef.current?.refreshFloorLines([]);
+          sceneRef.current?.refreshWireOverlay([], null);
           setHasLaunched(true);
           setCreateOpen(false);
           setHudTick((t) => t + 1);

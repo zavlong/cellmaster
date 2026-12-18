@@ -180,6 +180,7 @@ export function createDefaultRules(): PrisonRules {
       },
     },
     rollCallHours: [6, 12, 20],
+    lightSchedule: Array.from({ length: 24 }, (_, h) => h >= 6 && h < 22),
   };
 }
 
