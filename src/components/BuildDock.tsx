@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BuildToolSelection,
+  DemolishTarget,
   FloorLineStyle,
   FurnitureGroup,
   LightMode,
@@ -140,6 +141,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   const activeItem = items.find((i) => i.id === tool.id);
   const isFloorLineTool =
     tool.category === 'structure' && tool.id === 'floor_line';
+  const isDemolishTool =
+    tool.category === 'structure' && tool.id === 'demolish';
   const isFloorTool =
     tool.category === 'structure' &&
     (tool.id === 'floor' ||
@@ -216,6 +219,18 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       ? 'Window'
                       : 'Wall'
                   }`
+                : isDemolishTool
+                ? `Demolish (${
+                    tool.demolishTarget === 'furniture'
+                      ? 'Furniture'
+                      : tool.demolishTarget === 'walls'
+                      ? 'Walls & Doors'
+                      : tool.demolishTarget === 'floors'
+                      ? 'Floors & Lines'
+                      : tool.demolishTarget === 'zones'
+                      ? 'Zones'
+                      : 'All'
+                  })`
                 : activeItem.label}
             </span>
             <span>{activeItem.description}</span>
@@ -510,6 +525,53 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             </div>
           )}
         </div>
+
+        {/* Demolish Target Filter */}
+        {isDemolishTool && (
+          <div className={BAND_CLS}>
+            <span className={SECTION_TAG}>Demolish</span>
+            <div className="flex items-center gap-1 flex-wrap">
+              {(
+                [
+                  {
+                    id: 'all',
+                    label: 'All',
+                    title: 'Demolish everything on tiles (click peels layer-by-layer; drag clears all)',
+                  },
+                  {
+                    id: 'furniture',
+                    label: 'Furniture',
+                    title: 'Demolish only furniture & lights (keeps walls, floors & zones)',
+                  },
+                  {
+                    id: 'walls',
+                    label: 'Walls & Doors',
+                    title: 'Demolish only walls, windows, doors & stairs (keeps furniture, floors & zones)',
+                  },
+                  {
+                    id: 'floors',
+                    label: 'Floors & Lines',
+                    title: 'Reset only custom floors & floor lines (keeps walls & furniture)',
+                  },
+                  {
+                    id: 'zones',
+                    label: 'Zones',
+                    title: 'Clear only room zones & security access (keeps walls, furniture & floors)',
+                  },
+                ] as Array<{ id: DemolishTarget; label: string; title: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => onSelectTool({ ...tool, demolishTarget: opt.id })}
+                  title={opt.title}
+                  className={optionBtn(tool.demolishTarget === opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Floor Line Customizer */}
         {isFloorLineTool && (

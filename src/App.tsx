@@ -62,6 +62,64 @@ import { InmateDirectoryModal } from './components/InmateDirectoryModal';
 import { StaffDirectoryModal } from './components/StaffDirectoryModal';
 import { PrisonConfig } from './types/prison';
 
+function clearCellFurniture(cell: CellData) {
+  cell.furniture = 'none';
+  cell.furnitureList = undefined;
+  cell.furnitureStyle = undefined;
+  cell.furnitureMaterial = undefined;
+  cell.furnitureColor = undefined;
+  cell.furnitureBase = undefined;
+  cell.furnitureMount = undefined;
+  cell.furnitureSinkMount = undefined;
+  cell.furnitureOffset = undefined;
+  cell.furnitureOffsetX = undefined;
+  cell.cabinetLockers = undefined;
+  cell.cabinetScale = undefined;
+  cell.lightIntensity = undefined;
+  cell.lightMode = undefined;
+  cell.controllerOn = undefined;
+}
+
+function clearCellStructure(cell: CellData) {
+  cell.tile = cell.floorTile;
+  cell.wallMaterial = undefined;
+  cell.wallColor = undefined;
+  cell.wallKind = undefined;
+  cell.wallThickness = undefined;
+  cell.wallHeight = undefined;
+  cell.barbedWire = undefined;
+  cell.electrified = undefined;
+  cell.wallAutoConnect = undefined;
+  cell.wallRemovedArms = undefined;
+  cell.wallOffset = undefined;
+  cell.windowWidth = undefined;
+  cell.windowHeight = undefined;
+  cell.windowSill = undefined;
+  cell.windowMaterial = undefined;
+  cell.doorMaterial = undefined;
+  cell.doorColor = undefined;
+  cell.doorWidth = undefined;
+  cell.doorHeight = undefined;
+  cell.doorAction = undefined;
+  cell.doorOpen = undefined;
+  cell.doorPanelMaterial = undefined;
+}
+
+function clearCellFloor(cell: CellData, floor: number) {
+  const resetFloor: FloorTileType = floor === 0 ? 'concrete' : 'empty';
+  cell.floorTile = resetFloor;
+  cell.autoFloor = undefined;
+  cell.floorColor = undefined;
+  if (
+    !isWallTile(cell.tile) &&
+    !isDoorTile(cell.tile) &&
+    cell.tile !== 'stairs_up' &&
+    cell.tile !== 'stairs_down'
+  ) {
+    cell.tile = resetFloor;
+  }
+}
+
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PrisonScene | null>(null);
@@ -158,6 +216,7 @@ export function App() {
     floorLineWidth: 0.16,
     floorLineStyle: 'solid',
     zoneSecurity: 'shared',
+    demolishTarget: 'all',
     lightIntensity: 1.2,
     lightStyle: 'pendant',
     lightMode: 'schedule',
@@ -551,68 +610,125 @@ export function App() {
       }
 
       if (activeTool.id === 'demolish') {
-        if (ctx.budget < cost) return;
+        const target = activeTool.demolishTarget ?? 'all';
         const hadLines = ctx.floorLines.some(
           (l) => l.floor === floor && distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) < 0.72
         );
-        pushUndo([cell], hadLines);
-        ctx.budget -= cost;
-        ctx.wireLinks = ctx.wireLinks.filter(
+        const hadWires = ctx.wireLinks.some(
           (w) =>
-            !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
-            !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+            (w.controller.floor === floor && w.controller.x === x && w.controller.z === z) ||
+            (w.target.floor === floor && w.target.x === x && w.target.z === z)
         );
-        if (hadLines) {
-          ctx.floorLines = ctx.floorLines.filter(
-            (l) =>
-              l.floor !== floor ||
-              distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
-          );
-          sc.refreshFloorLines(ctx.floorLines);
+        const hasFurn =
+          cell.furniture !== 'none' || Boolean(cell.furnitureList && cell.furnitureList.length > 0);
+        const hasStruct = cell.tile !== cell.floorTile;
+        const resetFloor: FloorTileType = floor === 0 ? 'concrete' : 'empty';
+        const hasFloorOrLine =
+          cell.floorTile !== resetFloor || Boolean(cell.floorColor) || hadLines;
+        const hasZone = cell.zone !== 'none' || Boolean(cell.securityZone);
+
+        if (target === 'furniture' && !hasFurn) return;
+        if (target === 'walls' && !hasStruct) return;
+        if (target === 'floors' && !hasFloorOrLine) return;
+        if (target === 'zones' && !hasZone) return;
+        if (
+          target === 'all' &&
+          !hasFurn &&
+          !hasStruct &&
+          !hasFloorOrLine &&
+          !hasZone &&
+          !hadWires
+        ) {
+          return;
         }
-        sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
-        if (cell.furniture !== 'none' || (cell.furnitureList && cell.furnitureList.length > 0)) {
-          cell.furniture = 'none';
-          cell.furnitureList = undefined;
-          cell.furnitureStyle = undefined;
-          cell.furnitureMaterial = undefined;
-          cell.furnitureColor = undefined;
-          cell.furnitureBase = undefined;
-          cell.furnitureMount = undefined;
-          cell.furnitureSinkMount = undefined;
-          cell.furnitureOffset = undefined;
-          cell.furnitureOffsetX = undefined;
-          cell.cabinetLockers = undefined;
-          cell.cabinetScale = undefined;
-          cell.lightIntensity = undefined;
-          cell.lightMode = undefined;
-          cell.controllerOn = undefined;
-        } else if (cell.tile !== cell.floorTile) {
-          cell.tile = cell.floorTile;
-          cell.wallMaterial = undefined;
-          cell.wallColor = undefined;
-          cell.wallKind = undefined;
-          cell.wallThickness = undefined;
-          cell.wallHeight = undefined;
-          cell.barbedWire = undefined;
-          cell.electrified = undefined;
-          cell.wallAutoConnect = undefined;
-          cell.wallRemovedArms = undefined;
-          cell.windowWidth = undefined;
-          cell.windowHeight = undefined;
-          cell.windowSill = undefined;
-        } else {
+
+        const charge = target === 'zones' ? 0 : cost;
+        if (ctx.budget < charge) return;
+
+        pushUndo([cell], hadLines && (target === 'all' || target === 'floors'));
+        ctx.budget -= charge;
+
+        if (target === 'furniture') {
+          clearCellFurniture(cell);
+          const prevWires = ctx.wireLinks.length;
+          ctx.wireLinks = ctx.wireLinks.filter(
+            (w) =>
+              !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+              !(
+                w.kind === 'light' &&
+                w.target.floor === floor &&
+                w.target.x === x &&
+                w.target.z === z
+              )
+          );
+          if (ctx.wireLinks.length !== prevWires) {
+            sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+          }
+        } else if (target === 'walls') {
+          clearCellStructure(cell);
+          const prevWires = ctx.wireLinks.length;
+          ctx.wireLinks = ctx.wireLinks.filter(
+            (w) =>
+              !(
+                w.kind === 'door' &&
+                w.target.floor === floor &&
+                w.target.x === x &&
+                w.target.z === z
+              )
+          );
+          if (ctx.wireLinks.length !== prevWires) {
+            sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+          }
+        } else if (target === 'floors') {
+          clearCellFloor(cell, floor);
+          if (hadLines) {
+            ctx.floorLines = ctx.floorLines.filter(
+              (l) =>
+                l.floor !== floor ||
+                distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+            );
+            sc.refreshFloorLines(ctx.floorLines);
+          }
+        } else if (target === 'zones') {
           cell.zone = 'none';
           cell.securityZone = undefined;
-          const resetFloor = floor === 0 ? 'concrete' : 'empty';
-          cell.floorTile = resetFloor;
-          cell.tile = resetFloor;
-          cell.autoFloor = undefined;
-          cell.floorColor = undefined;
+          if (utilityViewRef.current === 'security') {
+            sc.refreshUtilityOverlay(ctx.grid);
+          }
+        } else {
+          ctx.wireLinks = ctx.wireLinks.filter(
+            (w) =>
+              !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+              !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+          );
+          if (hadLines) {
+            ctx.floorLines = ctx.floorLines.filter(
+              (l) =>
+                l.floor !== floor ||
+                distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+            );
+            sc.refreshFloorLines(ctx.floorLines);
+          }
+          sc.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+          if (hasFurn) {
+            clearCellFurniture(cell);
+          } else if (hasStruct) {
+            clearCellStructure(cell);
+          } else {
+            cell.zone = 'none';
+            cell.securityZone = undefined;
+            clearCellFloor(cell, floor);
+            if (utilityViewRef.current === 'security') {
+              sc.refreshUtilityOverlay(ctx.grid);
+            }
+          }
         }
-        const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
-        for (const uc of upperChanged) {
-          sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+
+        if (target === 'walls' || target === 'all') {
+          const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
+          for (const uc of upperChanged) {
+            sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+          }
         }
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
         sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
@@ -1154,9 +1270,10 @@ export function App() {
         return;
       }
 
+      const demolishTarget = activeTool.demolishTarget ?? 'all';
       pushUndo(
         coords.map(({ x, z }) => ctx.grid[floor][z][x]),
-        activeTool.id === 'demolish'
+        activeTool.id === 'demolish' && (demolishTarget === 'all' || demolishTarget === 'floors')
       );
       let placed = 0;
       let outOfFunds = false;
@@ -1241,45 +1358,112 @@ export function App() {
         }
 
         if (activeTool.id === 'demolish') {
-          if (ctx.budget < 5) {
-            outOfFunds = true;
-            break;
+          const hasFurn =
+            cell.furniture !== 'none' || Boolean(cell.furnitureList && cell.furnitureList.length > 0);
+          const hasStruct = cell.tile !== cell.floorTile;
+          const resetFloor: FloorTileType = floor === 0 ? 'concrete' : 'empty';
+          const hadLines =
+            (demolishTarget === 'all' || demolishTarget === 'floors') &&
+            ctx.floorLines.some(
+              (l) =>
+                l.floor === floor && distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) < 0.72
+            );
+          const hasFloorOrLine =
+            cell.floorTile !== resetFloor || Boolean(cell.floorColor) || hadLines;
+          const hasZone = cell.zone !== 'none' || Boolean(cell.securityZone);
+          const hadWires =
+            demolishTarget === 'all' &&
+            ctx.wireLinks.some(
+              (w) =>
+                (w.controller.floor === floor && w.controller.x === x && w.controller.z === z) ||
+                (w.target.floor === floor && w.target.x === x && w.target.z === z)
+            );
+
+          if (demolishTarget === 'furniture' && !hasFurn) continue;
+          if (demolishTarget === 'walls' && !hasStruct) continue;
+          if (demolishTarget === 'floors' && !hasFloorOrLine) continue;
+          if (demolishTarget === 'zones' && !hasZone) continue;
+          if (
+            demolishTarget === 'all' &&
+            !hasFurn &&
+            !hasStruct &&
+            !hasFloorOrLine &&
+            !hasZone &&
+            !hadWires
+          ) {
+            continue;
           }
-          ctx.budget -= 5;
-          const prevWires = ctx.wireLinks.length;
-          ctx.wireLinks = ctx.wireLinks.filter(
-            (w) =>
-              !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
-              !(w.target.floor === floor && w.target.x === x && w.target.z === z)
-          );
-          if (ctx.wireLinks.length !== prevWires) wiresModified = true;
-          const prevLines = ctx.floorLines.length;
-          ctx.floorLines = ctx.floorLines.filter(
-            (l) =>
-              l.floor !== floor ||
-              distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
-          );
-          if (ctx.floorLines.length !== prevLines) linesModified = true;
-          cell.furniture = 'none';
-          cell.furnitureList = undefined;
-          cell.lightIntensity = undefined;
-          cell.lightMode = undefined;
-          cell.controllerOn = undefined;
-          cell.zone = 'none';
-          cell.securityZone = undefined;
-          cell.tile = cell.floorTile;
-          cell.wallMaterial = undefined;
-          cell.wallColor = undefined;
-          cell.wallKind = undefined;
-          cell.wallThickness = undefined;
-          cell.wallHeight = undefined;
-          cell.barbedWire = undefined;
-          cell.electrified = undefined;
-          cell.wallAutoConnect = undefined;
-          cell.wallRemovedArms = undefined;
-          cell.windowWidth = undefined;
-          cell.windowHeight = undefined;
-          cell.windowSill = undefined;
+
+          if (demolishTarget !== 'zones') {
+            if (ctx.budget < 5) {
+              outOfFunds = true;
+              break;
+            }
+            ctx.budget -= 5;
+          }
+
+          if (demolishTarget === 'furniture') {
+            clearCellFurniture(cell);
+            const prevWires = ctx.wireLinks.length;
+            ctx.wireLinks = ctx.wireLinks.filter(
+              (w) =>
+                !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+                !(
+                  w.kind === 'light' &&
+                  w.target.floor === floor &&
+                  w.target.x === x &&
+                  w.target.z === z
+                )
+            );
+            if (ctx.wireLinks.length !== prevWires) wiresModified = true;
+          } else if (demolishTarget === 'walls') {
+            clearCellStructure(cell);
+            const prevWires = ctx.wireLinks.length;
+            ctx.wireLinks = ctx.wireLinks.filter(
+              (w) =>
+                !(
+                  w.kind === 'door' &&
+                  w.target.floor === floor &&
+                  w.target.x === x &&
+                  w.target.z === z
+                )
+            );
+            if (ctx.wireLinks.length !== prevWires) wiresModified = true;
+          } else if (demolishTarget === 'floors') {
+            clearCellFloor(cell, floor);
+            if (hadLines) {
+              ctx.floorLines = ctx.floorLines.filter(
+                (l) =>
+                  l.floor !== floor ||
+                  distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+              );
+              linesModified = true;
+            }
+          } else if (demolishTarget === 'zones') {
+            cell.zone = 'none';
+            cell.securityZone = undefined;
+          } else {
+            const prevWires = ctx.wireLinks.length;
+            ctx.wireLinks = ctx.wireLinks.filter(
+              (w) =>
+                !(w.controller.floor === floor && w.controller.x === x && w.controller.z === z) &&
+                !(w.target.floor === floor && w.target.x === x && w.target.z === z)
+            );
+            if (ctx.wireLinks.length !== prevWires) wiresModified = true;
+            if (hadLines) {
+              ctx.floorLines = ctx.floorLines.filter(
+                (l) =>
+                  l.floor !== floor ||
+                  distPointToSegment(x, z, l.x1, l.z1, l.x2, l.z2) >= 0.72
+              );
+              linesModified = true;
+            }
+            clearCellFurniture(cell);
+            clearCellStructure(cell);
+            clearCellFloor(cell, floor);
+            cell.zone = 'none';
+            cell.securityZone = undefined;
+          }
           changedCoords.push({ x, z });
           placed++;
           continue;
@@ -1436,9 +1620,15 @@ export function App() {
       }
 
       if (changedCoords.length > 0) {
-        const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
-        for (const uc of upperChanged) {
-          sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+        if (
+          activeTool.id !== 'demolish' ||
+          demolishTarget === 'walls' ||
+          demolishTarget === 'all'
+        ) {
+          const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
+          for (const uc of upperChanged) {
+            sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+          }
         }
         sc.rebuildTilesBatch(ctx.grid, floor, changedCoords);
       }

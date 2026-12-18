@@ -519,6 +519,7 @@ export type FurnitureGroup =
   | 'medical';
 
 export type WallDragMode = 'room' | 'line';
+export type DemolishTarget = 'all' | 'furniture' | 'walls' | 'floors' | 'zones';
 
 export interface BuildToolSelection {
   category: ToolCategory;
@@ -566,6 +567,7 @@ export interface BuildToolSelection {
   floorLineWidth: number;
   floorLineStyle: FloorLineStyle;
   zoneSecurity: SectorAccess;
+  demolishTarget: DemolishTarget;
   lightIntensity: number;
   lightStyle: LightStyle;
   lightMode: LightMode;
