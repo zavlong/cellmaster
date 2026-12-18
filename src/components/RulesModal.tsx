@@ -863,7 +863,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   onChange={(e) =>
                     onUpdateRules({ ...rules, lightsOutAtNight: e.target.checked })
                   }
-                  className="w-4 h-4 accent-amber-500"
+                  className="w-4 h-4 accent-[#2c4360]"
                 />
               </label>
 
@@ -932,7 +932,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   onChange={(e) =>
                     updateSec({ allowVisitation: e.target.checked })
                   }
-                  className="w-4 h-4 accent-amber-500"
+                  className="w-4 h-4 accent-[#2c4360]"
                 />
               </label>
             </section>
@@ -979,7 +979,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       punishmentLockdownHours: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-amber-500"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
 
@@ -1000,7 +1000,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       punishmentSolitaryHours: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-rose-500"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
 
@@ -1030,7 +1030,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       maxHairLength: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-sky-400"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
             </section>

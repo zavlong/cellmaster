@@ -77,6 +77,28 @@ const WALL_COLOR_PRESETS = [
   '#bae6fd',
 ];
 
+const DIVIDER = 'h-3.5 w-px bg-[#8e7f64]/35 shrink-0';
+const SECTION_TAG = 'text-[9px] uppercase tracking-[0.14em] text-[#665b49] font-bold shrink-0';
+const FIELD_LABEL = 'text-[10px] uppercase tracking-wide text-[#5a4f3f] font-semibold shrink-0';
+const SLIDER_CLS = 'accent-[#2c4360] cursor-pointer';
+const VALUE_READOUT = 'font-mono text-[11px] font-semibold text-[#2c4360]';
+const VALUE_RESET_BTN =
+  'font-mono text-[11px] font-semibold text-[#2c4360] hover:text-[#14110d] cursor-pointer';
+const BAND_CLS =
+  'flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-[#d8ccb1]/50 border-t border-[#8e7f64]/35 px-2.5 py-1.5 text-xs';
+const VARIANTS_CLUSTER =
+  'flex flex-wrap items-center gap-x-2 gap-y-1 bg-[#cfc3a8]/55 px-2 py-0.5 rounded-xs';
+
+const optionBtn = (active: boolean) =>
+  active
+    ? 'px-2 py-0.5 rounded-xs text-[11px] font-bold bg-[#2c4360] text-[#efe7d4] transition cursor-pointer'
+    : 'px-2 py-0.5 rounded-xs text-[11px] font-medium text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer';
+
+const ghostBtn = (active: boolean) =>
+  active
+    ? 'flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-bold bg-[#2c4360] text-[#efe7d4] transition cursor-pointer'
+    : 'flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-medium text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer';
+
 export const BuildDock: React.FC<BuildDockProps> = ({
   tool,
   onSelectTool,
@@ -159,15 +181,16 @@ export const BuildDock: React.FC<BuildDockProps> = ({
       {/* Sub-bar description & controls hint */}
       <div className="flex items-center gap-3 prison-panel rounded-none px-3.5 py-1 text-[11px] text-[#1c1813]">
         {editingCoord && (
-          <div className="flex items-center gap-2 pr-2 border-r border-slate-700">
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold">
+          <div className="flex items-center gap-2 pr-2 border-r border-[#8e7f64]/35">
+            <span className="px-2 py-0.5 rounded-xs bg-[#24593a]/15 text-[#24593a] font-bold">
               EDITING F{editingCoord.floor + 1} [{editingCoord.x},{editingCoord.z}]
             </span>
             <button
               onClick={onExitEdit}
-              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] font-semibold"
+              title="Exit edit mode (Right-Click)"
+              className="px-2 py-0.5 rounded-xs bg-[#cfc3a8]/70 hover:bg-[#cfc3a8] text-[#26211b] text-[10px] font-semibold cursor-pointer transition"
             >
-              Done (Right-Click)
+              Done
             </button>
           </div>
         )}
@@ -198,21 +221,21 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </span>
         )}
         {tool.category === 'utilities' && stats && (
-          <div className="flex items-center gap-2 border-l border-slate-700 pl-2 font-mono text-[11px]">
+          <div className="flex items-center gap-2 border-l border-[#8e7f64]/35 pl-2 font-mono text-[11px]">
             <span
-              className={`px-2 py-0.5 rounded-full border font-semibold ${
+              className={`px-2 py-0.5 rounded-xs font-semibold ${
                 (stats.powerCapKw ?? 0) === 0 || (stats.powerUsedKw ?? 0) > (stats.powerCapKw ?? 0)
-                  ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
-                  : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'bg-emerald-500/15 text-emerald-300'
               }`}
             >
               ⚡ Power: {stats.powerUsedKw ?? 0}/{stats.powerCapKw ?? 0} kW
             </span>
             <span
-              className={`px-2 py-0.5 rounded-full border font-semibold ${
+              className={`px-2 py-0.5 rounded-xs font-semibold ${
                 (stats.waterUsed ?? 0) > (stats.waterCap ?? 0)
-                  ? 'bg-rose-500/15 border-rose-400/50 text-rose-300'
-                  : 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
+                  ? 'bg-rose-500/15 text-rose-300'
+                  : 'bg-cyan-500/15 text-cyan-300'
               }`}
             >
               💧 Water: {stats.waterUsed ?? 0}/{stats.waterCap ?? 0}
@@ -220,7 +243,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </div>
         )}
         {hoverCoord && (
-          <span className="font-mono text-slate-400 border-l border-slate-700 pl-2">
+          <span className="font-mono text-slate-400 border-l border-[#8e7f64]/35 pl-2">
             F{hoverCoord.floor + 1} [{hoverCoord.x},{hoverCoord.z}]
           </span>
         )}
@@ -228,7 +251,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
       {/* Main Dock */}
       <div className="flex flex-col gap-1.5 prison-panel rounded-none border-t-2 border-t-[#2c251d] p-2 max-w-[95vw]">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             {CATEGORIES.map((cat) => (
               <button
@@ -248,10 +271,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       : STAFF_TOOLS[0].id;
                   onSelectTool({ ...tool, category: cat.id, id: defaultId });
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition cursor-pointer ${
                   tool.category === cat.id
-                    ? 'bg-[#1f3a5f] text-[#faf6ec] border-[#142742] shadow-xs'
-                    : 'bg-[#e6dcc6] border-[#9a8b6f] text-[#2a241c] hover:bg-[#dcd0b5]'
+                    ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a] shadow-xs'
+                    : 'border-transparent bg-transparent text-[#332d25] hover:bg-[#cfc3a8]/70'
                 }`}
               >
                 {cat.icon}
@@ -261,13 +284,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </div>
 
           {showRotate && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
               {tool.category === 'furniture' && (
                 <>
-                  <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <span className="text-[10px] uppercase text-slate-400 font-bold">
-                      Side (←/→):
-                    </span>
+                  <div
+                    className="flex items-center gap-1.5"
+                    title="Side offset (← / → keys). Click value to reset."
+                  >
+                    <span className={FIELD_LABEL}>Side</span>
                     <input
                       type="range"
                       min={-0.5}
@@ -280,24 +304,25 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           furnitureOffsetX: Number(e.target.value),
                         })
                       }
-                      className="w-14 accent-sky-400 cursor-pointer"
+                      className={`w-14 ${SLIDER_CLS}`}
                     />
                     <button
                       onClick={() =>
                         onSelectTool({ ...tool, furnitureOffsetX: 0 })
                       }
-                      title="Reset left/right offset"
-                      className="font-mono text-[11px] text-sky-300 hover:text-white w-11 text-left"
+                      title="Reset side offset (0.00m)"
+                      className={`${VALUE_RESET_BTN} w-11 text-left`}
                     >
                       {tool.furnitureOffsetX >= 0 ? '+' : ''}
                       {tool.furnitureOffsetX.toFixed(2)}m
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <span className="text-[10px] uppercase text-slate-400 font-bold">
-                      Depth (↑/↓):
-                    </span>
+                  <div
+                    className="flex items-center gap-1.5"
+                    title="Depth offset (↑ / ↓ keys). Click value to reset."
+                  >
+                    <span className={FIELD_LABEL}>Depth</span>
                     <input
                       type="range"
                       min={-0.5}
@@ -310,14 +335,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           furnitureOffset: Number(e.target.value),
                         })
                       }
-                      className="w-14 accent-sky-400 cursor-pointer"
+                      className={`w-14 ${SLIDER_CLS}`}
                     />
                     <button
                       onClick={() =>
                         onSelectTool({ ...tool, furnitureOffset: 0 })
                       }
-                      title="Reset front/back offset"
-                      className="font-mono text-[11px] text-sky-300 hover:text-white w-11 text-left"
+                      title="Reset depth offset (0.00m)"
+                      className={`${VALUE_RESET_BTN} w-11 text-left`}
                     >
                       {tool.furnitureOffset >= 0 ? '+' : ''}
                       {tool.furnitureOffset.toFixed(2)}m
@@ -327,10 +352,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               )}
 
               {/* Vertical Offset (PgUp/PgDn in Build Mode) */}
-              <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                <span className="text-[10px] uppercase text-slate-400 font-bold">
-                  Elev (PgUp/Dn):
-                </span>
+              <div
+                className="flex items-center gap-1.5"
+                title="Height / elevation offset (PgUp / PgDn keys). Click value to reset."
+              >
+                <span className={FIELD_LABEL}>Height</span>
                 <input
                   type="range"
                   min={0}
@@ -343,48 +369,47 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       offsetY: Number(e.target.value),
                     })
                   }
-                  className="w-16 accent-emerald-400 cursor-pointer"
+                  className={`w-16 ${SLIDER_CLS}`}
                 />
                 <button
                   onClick={() => onSelectTool({ ...tool, offsetY: 0 })}
-                  title="Click to reset vertical offset"
-                  className="font-mono text-[11px] text-emerald-300 hover:text-white w-11 text-left"
+                  title="Reset height offset (0.00m)"
+                  className={`${VALUE_RESET_BTN} w-11 text-left`}
                 >
                   +{tool.offsetY.toFixed(2)}m
                 </button>
               </div>
 
-              <button
-                onClick={() => onSelectTool({ ...tool, flip: !tool.flip })}
-                title="Flip Horizontal (F)"
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs border transition ${
-                  tool.flip
-                    ? 'bg-indigo-500/25 border-indigo-400 text-indigo-200'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                }`}
-              >
-                <FlipHorizontal2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Flip H (F)</span>
-              </button>
+              <div className={DIVIDER} />
 
-              <button
-                onClick={() => onSelectTool({ ...tool, flipZ: !tool.flipZ })}
-                title="Flip Vertical (V)"
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs border transition ${
-                  tool.flipZ
-                    ? 'bg-indigo-500/25 border-indigo-400 text-indigo-200'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                }`}
-              >
-                <FlipVertical2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Flip V (V)</span>
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => onSelectTool({ ...tool, flip: !tool.flip })}
+                  title="Flip Horizontal (F)"
+                  className={ghostBtn(tool.flip)}
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
+                  <span>Flip H</span>
+                </button>
+
+                <button
+                  onClick={() => onSelectTool({ ...tool, flipZ: !tool.flipZ })}
+                  title="Flip Vertical (V)"
+                  className={ghostBtn(tool.flipZ)}
+                >
+                  <FlipVertical2 className="w-3.5 h-3.5" />
+                  <span>Flip V</span>
+                </button>
+              </div>
+
+              <div className={DIVIDER} />
 
               {tool.category === 'furniture' ? (
-                <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                  <span className="text-[10px] uppercase text-amber-300 font-bold">
-                    Angle (R):
-                  </span>
+                <div
+                  className="flex items-center gap-1.5"
+                  title="Rotation angle (R +15°, Shift+R -15°, Alt+R +90°)"
+                >
+                  <span className={FIELD_LABEL}>Angle</span>
                   <button
                     onClick={() =>
                       onSelectTool({
@@ -393,7 +418,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       })
                     }
                     title="Rotate -15° (Shift+R)"
-                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px]"
+                    className="px-1.5 py-0.5 rounded-xs text-[10px] font-semibold text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer"
                   >
                     -15°
                   </button>
@@ -409,9 +434,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         rot: Number(e.target.value) / 90,
                       })
                     }
-                    className="w-24 accent-amber-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
-                  <span className="font-mono text-[11px] text-amber-300 w-9 text-right">
+                  <span className={`${VALUE_READOUT} w-9 text-right`}>
                     {Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°
                   </span>
                   <button
@@ -422,7 +447,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       })
                     }
                     title="Rotate +15° (R)"
-                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px]"
+                    className="px-1.5 py-0.5 rounded-xs text-[10px] font-semibold text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer"
                   >
                     +15°
                   </button>
@@ -434,7 +459,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       })
                     }
                     title="Snap +90° (Alt+R)"
-                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-600 text-[10px] font-semibold"
+                    className="px-1.5 py-0.5 rounded-xs text-[10px] font-bold text-[#2c4360] hover:bg-[#cfc3a8]/80 transition cursor-pointer"
                   >
                     90°
                   </button>
@@ -443,10 +468,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   onClick={() => onSelectTool({ ...tool, rot: (Math.round(tool.rot) + 1) % 4 })}
                   title="Rotate 90° (R)"
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700"
+                  className={`${ghostBtn(false)} border border-[#8e7f64]/40`}
                 >
-                  <RotateCw className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Rotate ({Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°) · R</span>
+                  <RotateCw className="w-3.5 h-3.5 text-[#2c4360]" />
+                  <span>Rotate {Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°</span>
                 </button>
               )}
             </div>
@@ -455,11 +480,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         {/* Floor Line Customizer */}
         {isFloorLineTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+          <div className={BAND_CLS}>
             <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Line Style:
-              </span>
+              <span className={`${FIELD_LABEL} mr-1`}>Style</span>
               {(
                 [
                   { id: 'solid', label: 'Solid' },
@@ -470,23 +493,17 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   key={ls.id}
                   onClick={() => onSelectTool({ ...tool, floorLineStyle: ls.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.floorLineStyle === ls.id
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.floorLineStyle === ls.id)}
                 >
                   {ls.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Width:
-              </span>
+              <span className={FIELD_LABEL}>Width</span>
               <input
                 type="range"
                 min={0.08}
@@ -496,29 +513,27 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 onChange={(e) =>
                   onSelectTool({ ...tool, floorLineWidth: Number(e.target.value) })
                 }
-                className="w-20 accent-amber-400 cursor-pointer"
+                className={`w-20 ${SLIDER_CLS}`}
               />
-              <span className="font-mono text-[11px] text-amber-300 w-10">
+              <span className={`${VALUE_READOUT} w-10`}>
                 {tool.floorLineWidth.toFixed(2)}m
               </span>
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Color:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
               <div className="flex items-center gap-1">
                 {['#facc15', '#ffffff', '#ef4444', '#22c55e', '#38bdf8', '#f97316', '#cbd5e1', '#1e293b'].map(
                   (c) => (
                     <button
                       key={c}
                       onClick={() => onSelectTool({ ...tool, floorLineColor: c })}
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.floorLineColor.toLowerCase() === c
-                          ? 'border-white scale-110'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c}
@@ -530,10 +545,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -556,10 +571,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             {onClearFloorLines && (
               <>
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
                 <button
                   onClick={onClearFloorLines}
-                  className="px-2 py-0.5 rounded bg-rose-950/70 hover:bg-rose-800/80 border border-rose-500/50 text-rose-200 text-[11px] font-semibold"
+                  className="px-2 py-0.5 rounded-xs bg-[#8f2424]/15 hover:bg-[#8f2424] text-[#8f2424] hover:text-[#efe7d4] text-[11px] font-semibold transition cursor-pointer"
                 >
                   Clear Floor Lines
                 </button>
@@ -570,42 +585,34 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         {/* Floor Material & Color Customizer */}
         {isFloorTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+          <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
-              <span className="text-[10px] uppercase text-sky-300 font-bold mr-1">
-                Texture:
-              </span>
+              <span className={`${FIELD_LABEL} mr-1`}>Texture</span>
               {FLOOR_MATERIALS.map((fm) => (
                 <button
                   key={fm.id}
                   onClick={() => onSelectTool({ ...tool, floorMaterial: fm.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.floorMaterial === fm.id
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.floorMaterial === fm.id)}
                 >
                   {fm.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-sky-300 font-bold mr-1">
-                Floor Color:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
               <div className="flex items-center gap-1">
                 {['#ffffff', '#cbd5e1', '#9ca3af', '#64748b', '#a1623b', '#3b82f6', '#22c55e', '#eab308'].map(
                   (c) => (
                     <button
                       key={c}
                       onClick={() => onSelectTool({ ...tool, floorColor: c })}
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.floorColor.toLowerCase() === c
-                          ? 'border-white scale-110'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c === '#ffffff' ? 'Natural / Untinted' : c}
@@ -617,10 +624,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -629,10 +636,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -657,34 +664,28 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         {/* Wall / Window Material, Color & Thickness Customizer */}
         {isWallTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+          <div className={BAND_CLS}>
             {tool.id === 'wall_outer' && (
-              <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-[10px] text-sky-300 font-semibold">
+              <span className="px-1.5 py-0.5 rounded-xs bg-[#2c4360]/10 text-[10px] text-[#2c4360] font-semibold">
                 Ground Floor Only · No Ceiling
               </span>
             )}
             {tool.id === 'wall_inner' && (
-              <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-[10px] text-emerald-300 font-semibold">
+              <span className="px-1.5 py-0.5 rounded-xs bg-[#24593a]/10 text-[10px] text-[#24593a] font-semibold">
                 Auto-Room &amp; Ceiling
               </span>
             )}
             {/* Materials */}
             {tool.id === 'window' ? (
               <div className="flex items-center gap-1 flex-wrap">
-                <span className="text-[10px] uppercase text-sky-300 font-bold mr-1">
-                  Window:
-                </span>
+                <span className={`${FIELD_LABEL} mr-1`}>Window</span>
                 {WINDOW_MATERIALS.map((wm) => (
                   <button
                     key={wm.id}
                     onClick={() =>
                       onSelectTool({ ...tool, windowMaterial: wm.id })
                     }
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                      tool.windowMaterial === wm.id
-                        ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                        : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
+                    className={optionBtn(tool.windowMaterial === wm.id)}
                   >
                     {wm.label}
                   </button>
@@ -692,9 +693,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               </div>
             ) : (
               <div className="flex items-center gap-1 flex-wrap">
-                <span className="text-[10px] uppercase text-slate-400 font-bold mr-1">
-                  Material:
-                </span>
+                <span className={`${FIELD_LABEL} mr-1`}>Material</span>
                 {WALL_MATERIALS.map((m) => (
                   <button
                     key={m.id}
@@ -705,11 +704,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         wallColor: m.defaultColor,
                       })
                     }
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                      tool.wallMaterial === m.id
-                        ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                        : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
+                    className={optionBtn(tool.wallMaterial === m.id)}
                   >
                     {m.label}
                   </button>
@@ -717,22 +712,20 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               </div>
             )}
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             {/* Color Presets + Custom HSV [*] + Eyedropper */}
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Color:
-              </span>
+              <span className={FIELD_LABEL}>Color</span>
               <div className="flex items-center gap-1">
                 {WALL_COLOR_PRESETS.map((c) => (
                   <button
                     key={c}
                     onClick={() => onSelectTool({ ...tool, wallColor: c })}
-                    className={`w-4 h-4 rounded-sm border transition ${
+                    className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                       tool.wallColor.toLowerCase() === c
-                        ? 'border-white scale-110'
-                        : 'border-slate-600'
+                        ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                        : 'border-[#8e7f64]/50'
                     }`}
                     style={{ backgroundColor: c }}
                     title={c}
@@ -744,10 +737,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -757,10 +750,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any wall, window, or floor in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -781,13 +774,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               )}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             {/* Thickness Slider (0.25m - 1.00m) */}
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Thickness:
-              </span>
+              <span className={FIELD_LABEL}>Thickness</span>
               <input
                 type="range"
                 min={0.25}
@@ -800,9 +791,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     wallThickness: Number(e.target.value),
                   })
                 }
-                className="w-24 accent-amber-500 cursor-pointer"
+                className={`w-24 ${SLIDER_CLS}`}
               />
-              <span className="font-mono text-[11px] font-bold text-amber-400 w-10">
+              <span className={`${VALUE_READOUT} w-10`}>
                 {tool.wallThickness.toFixed(2)}m
               </span>
             </div>
@@ -812,11 +803,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               tool.id === 'wall_inner' ||
               tool.id === 'wall_outer') && (
               <>
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate-400 font-bold">
-                    Offset:
-                  </span>
+                  <span className={FIELD_LABEL}>Offset</span>
                   <input
                     type="range"
                     min={-0.5}
@@ -829,19 +818,19 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         wallOffset: Number(e.target.value),
                       })
                     }
-                    className="w-20 accent-sky-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
                   <button
                     onClick={() => onSelectTool({ ...tool, wallOffset: 0 })}
                     title="Click to reset offset to 0.00m"
-                    className="font-mono text-[11px] text-sky-300 hover:text-white w-12 text-left"
+                    className={`${VALUE_RESET_BTN} w-12 text-left`}
                   >
                     {tool.wallOffset >= 0 ? '+' : ''}
                     {tool.wallOffset.toFixed(2)}m
                   </button>
                 </div>
 
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
 
                 <button
                   onClick={() =>
@@ -851,21 +840,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     })
                   }
                   title="Toggle automatic wall connection with adjacent walls"
-                  className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
-                    tool.wallAutoConnect
-                      ? 'bg-emerald-600/80 border-emerald-400 text-white'
-                      : 'bg-slate-800 border-slate-600 text-slate-400'
-                  }`}
+                  className={optionBtn(tool.wallAutoConnect)}
                 >
                   Auto-Connect
                 </button>
 
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
 
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] uppercase text-amber-300 font-bold mr-0.5">
-                    Drag:
-                  </span>
+                  <span className={`${FIELD_LABEL} mr-0.5`}>Drag</span>
                   {(
                     [
                       { id: 'room', label: 'Room', title: 'Drag a rectangular room perimeter' },
@@ -876,11 +859,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       key={dm.id}
                       onClick={() => onSelectTool({ ...tool, wallDragMode: dm.id })}
                       title={dm.title}
-                      className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold border transition ${
-                        tool.wallDragMode === dm.id
-                          ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec] font-bold'
-                          : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
-                      }`}
+                      className={optionBtn(tool.wallDragMode === dm.id)}
                     >
                       {dm.label}
                     </button>
@@ -889,11 +868,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
                 {editingCoord?.kind === 'structure' && (
                   <>
-                    <div className="h-4 w-px bg-slate-700" />
+                    <div className={DIVIDER} />
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] uppercase text-slate-400 font-bold mr-0.5">
-                        Segments:
-                      </span>
+                      <span className={`${FIELD_LABEL} mr-0.5`}>Segments</span>
                       {(['n', 's', 'e', 'w'] as const).map((seg) => {
                         const isRemoved = !!tool.wallRemovedArms?.[seg];
                         return (
@@ -913,10 +890,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                                 ? `Restore ${seg.toUpperCase()} wall segment`
                                 : `Delete ${seg.toUpperCase()} wall segment`
                             }
-                            className={`w-6 h-5 rounded text-[11px] font-bold uppercase border transition ${
+                            className={`w-6 h-5 rounded-xs text-[11px] font-bold uppercase transition cursor-pointer ${
                               isRemoved
-                                ? 'bg-rose-950/60 border-rose-500/50 text-rose-400 line-through hover:bg-rose-900/70'
-                                : 'bg-emerald-600/75 border-emerald-400 text-white hover:bg-emerald-500/80'
+                                ? 'bg-[#8f2424]/15 text-[#8f2424] line-through hover:bg-[#8f2424]/25'
+                                : 'bg-[#2c4360] text-[#efe7d4] hover:bg-[#22354c]'
                             }`}
                           >
                             {seg.toUpperCase()}
@@ -932,11 +909,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             {/* Outer Wall / Fence Height & Security Upgrades */}
             {tool.id === 'wall_outer' && (
               <>
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate-400 font-bold">
-                    Height:
-                  </span>
+                  <span className={FIELD_LABEL}>Height</span>
                   <input
                     type="range"
                     min={1.5}
@@ -949,25 +924,21 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         wallHeight: Number(e.target.value),
                       })
                     }
-                    className="w-20 accent-sky-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
-                  <span className="font-mono text-[11px] font-bold text-sky-300 w-10">
+                  <span className={`${VALUE_READOUT} w-10`}>
                     {tool.wallHeight.toFixed(2)}m
                   </span>
                 </div>
 
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <button
                     onClick={() =>
                       onSelectTool({ ...tool, barbedWire: !tool.barbedWire })
                     }
-                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition ${
-                      tool.barbedWire
-                        ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                        : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
+                    className={optionBtn(!!tool.barbedWire)}
                   >
                     Barbed Wire (+$25)
                   </button>
@@ -975,11 +946,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     onClick={() =>
                       onSelectTool({ ...tool, electrified: !tool.electrified })
                     }
-                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition ${
-                      tool.electrified
-                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                        : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
+                    className={optionBtn(!!tool.electrified)}
                   >
                     Electrified (+$40)
                   </button>
@@ -990,11 +957,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             {/* Window Size & Sill Height Controls */}
             {tool.id === 'window' && (
               <>
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate-400 font-bold">
-                    Width:
-                  </span>
+                  <span className={FIELD_LABEL}>Width</span>
                   <input
                     type="range"
                     min={0.35}
@@ -1007,17 +972,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         windowWidth: Number(e.target.value),
                       })
                     }
-                    className="w-20 accent-sky-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
-                  <span className="font-mono text-[11px] text-sky-300 w-9">
+                  <span className={`${VALUE_READOUT} w-9`}>
                     {tool.windowWidth.toFixed(2)}m
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate-400 font-bold">
-                    Height:
-                  </span>
+                  <span className={FIELD_LABEL}>Height</span>
                   <input
                     type="range"
                     min={0.4}
@@ -1030,17 +993,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         windowHeight: Number(e.target.value),
                       })
                     }
-                    className="w-20 accent-sky-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
-                  <span className="font-mono text-[11px] text-sky-300 w-9">
+                  <span className={`${VALUE_READOUT} w-9`}>
                     {tool.windowHeight.toFixed(2)}m
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate-400 font-bold">
-                    Sill:
-                  </span>
+                  <span className={FIELD_LABEL}>Sill</span>
                   <input
                     type="range"
                     min={0.2}
@@ -1053,9 +1014,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         windowSill: Number(e.target.value),
                       })
                     }
-                    className="w-20 accent-sky-400 cursor-pointer"
+                    className={`w-20 ${SLIDER_CLS}`}
                   />
-                  <span className="font-mono text-[11px] text-sky-300 w-9">
+                  <span className={`${VALUE_READOUT} w-9`}>
                     {tool.windowSill.toFixed(2)}m
                   </span>
                 </div>
@@ -1066,11 +1027,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         {/* Door Material, Color, Width & Height Customizer */}
         {isDoorTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+          <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Door:
-              </span>
+              <span className={`${FIELD_LABEL} mr-1`}>Door</span>
               {DOOR_MATERIALS.map((dm) => (
                 <button
                   key={dm.id}
@@ -1081,33 +1040,27 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       doorColor: dm.defaultColor,
                     })
                   }
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.doorMaterial === dm.id
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.doorMaterial === dm.id)}
                 >
                   {dm.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Color:
-              </span>
+              <span className={FIELD_LABEL}>Color</span>
               <div className="flex items-center gap-1">
                 {['#64748b', '#475569', '#92400e', '#78350f', '#1e293b', '#e2e8f0'].map(
                   (c) => (
                     <button
                       key={c}
                       onClick={() => onSelectTool({ ...tool, doorColor: c })}
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.doorColor.toLowerCase() === c
-                          ? 'border-white scale-110'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c}
@@ -1119,10 +1072,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -1131,10 +1084,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -1155,12 +1108,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               )}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Width:
-              </span>
+              <span className={FIELD_LABEL}>Width</span>
               <input
                 type="range"
                 min={0.5}
@@ -1170,17 +1121,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 onChange={(e) =>
                   onSelectTool({ ...tool, doorWidth: Number(e.target.value) })
                 }
-                className="w-20 accent-sky-400 cursor-pointer"
+                className={`w-20 ${SLIDER_CLS}`}
               />
-              <span className="font-mono text-[11px] text-sky-300 w-9">
+              <span className={`${VALUE_READOUT} w-9`}>
                 {tool.doorWidth.toFixed(2)}m
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Height:
-              </span>
+              <span className={FIELD_LABEL}>Height</span>
               <input
                 type="range"
                 min={1.8}
@@ -1190,39 +1139,29 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 onChange={(e) =>
                   onSelectTool({ ...tool, doorHeight: Number(e.target.value) })
                 }
-                className="w-20 accent-sky-400 cursor-pointer"
+                className={`w-20 ${SLIDER_CLS}`}
               />
-              <span className="font-mono text-[11px] text-sky-300 w-9">
+              <span className={`${VALUE_READOUT} w-9`}>
                 {tool.doorHeight.toFixed(2)}m
               </span>
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-slate-400 font-bold mr-1">
-                Open Style:
-              </span>
+              <span className={`${FIELD_LABEL} mr-1`}>Open</span>
               {DOOR_ACTIONS.map((da) => (
                 <button
                   key={da.id}
                   onClick={() => onSelectTool({ ...tool, doorAction: da.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.doorAction === da.id
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.doorAction === da.id)}
                 >
                   {da.label}
                 </button>
               ))}
               <button
                 onClick={() => onSelectTool({ ...tool, doorOpen: !tool.doorOpen })}
-                className={`ml-1 px-2 py-0.5 rounded text-[11px] font-semibold border transition ${
-                  tool.doorOpen
-                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                    : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                }`}
+                className={`ml-1 ${optionBtn(tool.doorOpen)}`}
               >
                 {tool.doorOpen ? 'Open' : 'Closed'}
               </button>
@@ -1230,22 +1169,16 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             {tool.doorMaterial === 'glass_panel' && (
               <>
-                <div className="h-4 w-px bg-slate-700" />
+                <div className={DIVIDER} />
                 <div className="flex items-center gap-1 flex-wrap">
-                  <span className="text-[10px] uppercase text-sky-300 font-bold mr-1">
-                    Panel:
-                  </span>
+                  <span className={`${FIELD_LABEL} mr-1`}>Panel</span>
                   {WINDOW_MATERIALS.map((pm) => (
                     <button
                       key={pm.id}
                       onClick={() =>
                         onSelectTool({ ...tool, doorPanelMaterial: pm.id })
                       }
-                      className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                        tool.doorPanelMaterial === pm.id
-                          ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                          : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                      }`}
+                      className={optionBtn(tool.doorPanelMaterial === pm.id)}
                     >
                       {pm.label}
                     </button>
@@ -1256,107 +1189,53 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </div>
         )}
 
-        {/* Bed Style, Material & Color Customizer */}
+        {/* Bed Appearance & Variants Customizer */}
         {isBedTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Bed Type:
-              </span>
-              {BED_STYLES.map((st) => (
-                <button
-                  key={st.id}
-                  onClick={() => onSelectTool({ ...tool, bedStyle: st.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.bedStyle === st.id
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="h-4 w-px bg-slate-700" />
+          <div className={BAND_CLS}>
+            <span className={SECTION_TAG}>Appearance</span>
 
             <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-slate-400 font-bold mr-1">
-                Frame:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Frame</span>
               {BED_MATERIALS.map((bm) => (
                 <button
                   key={bm.id}
                   onClick={() => onSelectTool({ ...tool, bedMaterial: bm.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.bedMaterial === bm.id
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.bedMaterial === bm.id)}
                 >
                   {bm.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-slate-400 font-bold mr-1">
-                Base:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Base</span>
               {BED_BASES.map((bb) => (
                 <button
                   key={bb.id}
                   onClick={() => onSelectTool({ ...tool, bedBase: bb.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.bedBase === bb.id
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={optionBtn(tool.bedBase === bb.id)}
                 >
                   {bb.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
-
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-slate-400 font-bold mr-1">
-                Mount:
-              </span>
-              {BED_MOUNTS.map((bm) => (
-                <button
-                  key={bm.id}
-                  onClick={() => onSelectTool({ ...tool, bedMount: bm.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.bedMount === bm.id
-                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {bm.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Bedding:
-              </span>
+              <span className={FIELD_LABEL}>Bedding</span>
               <div className="flex items-center gap-1">
                 {['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#475569', '#f8fafc'].map(
                   (c) => (
                     <button
                       key={c}
                       onClick={() => onSelectTool({ ...tool, bedColor: c })}
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.bedColor.toLowerCase() === c
-                          ? 'border-white scale-110'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c}
@@ -1368,10 +1247,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -1380,10 +1259,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -1403,71 +1282,66 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 </div>
               )}
             </div>
-          </div>
-        )}
 
-        {/* Sink Style Customizer */}
-        {isSinkTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-cyan-300 font-bold mr-1">
-                Sink Type:
-              </span>
-              {SINK_MOUNTS.map((sm) => (
-                <button
-                  key={sm.id}
-                  onClick={() => onSelectTool({ ...tool, sinkMount: sm.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.sinkMount === sm.id
-                      ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {sm.label}
-                </button>
-              ))}
+            <div className={VARIANTS_CLUSTER}>
+              <span className={SECTION_TAG}>Variants</span>
+              <div className="flex items-center gap-1">
+                <span className={`${FIELD_LABEL} mr-0.5`}>Type</span>
+                {BED_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => onSelectTool({ ...tool, bedStyle: st.id })}
+                    className={optionBtn(tool.bedStyle === st.id)}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className={DIVIDER} />
+              <div className="flex items-center gap-1">
+                <span className={`${FIELD_LABEL} mr-0.5`}>Mount</span>
+                {BED_MOUNTS.map((bm) => (
+                  <button
+                    key={bm.id}
+                    onClick={() => onSelectTool({ ...tool, bedMount: bm.id })}
+                    className={optionBtn(tool.bedMount === bm.id)}
+                  >
+                    {bm.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {/* Universal Furniture & Console Material & Color Customizer */}
+        {/* Universal Appearance (Material + Color + Scale) & Item Variants */}
         {showUniversalFinishBar && (
-          <div className="flex flex-wrap items-center gap-3 prison-inset rounded-sm px-2.5 py-1.5 text-xs">
+          <div className={BAND_CLS}>
+            <span className={SECTION_TAG}>Appearance</span>
+
             <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Material:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Material</span>
               {BED_MATERIALS.map((sm) => (
                 <button
                   key={sm.id}
                   onClick={() =>
                     onSelectTool({ ...tool, seatingMaterial: sm.id })
                   }
-                  className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold border transition ${
-                    tool.seatingMaterial === sm.id
-                      ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec] font-bold'
-                      : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
-                  }`}
+                  className={optionBtn(tool.seatingMaterial === sm.id)}
                 >
                   {sm.label}
                 </button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Color:
-              </span>
+              <span className={FIELD_LABEL}>Color</span>
               <button
                 onClick={() => onSelectTool({ ...tool, seatingColor: '' })}
                 title="Use Default / Material Color"
-                className={`px-1.5 py-0.5 rounded-xs text-[10px] font-bold border transition ${
-                  tool.seatingColor === ''
-                    ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec]'
-                    : 'bg-[#faf5e9] border-[#9a8b6f] text-[#2e281f] hover:bg-[#e5d9bf]'
-                }`}
+                className={optionBtn(tool.seatingColor === '')}
               >
                 Auto
               </button>
@@ -1479,10 +1353,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       onClick={() =>
                         onSelectTool({ ...tool, seatingColor: c })
                       }
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.seatingColor.toLowerCase() === c
-                          ? 'border-white scale-110 ring-1 ring-amber-400'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c}
@@ -1494,10 +1368,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-amber-400 ring-1 ring-amber-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -1506,10 +1380,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded-sm border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-amber-500 border-amber-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -1529,100 +1403,87 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 </div>
               )}
             </div>
+
+            {isCabinetTool && (
+              <>
+                <div className={DIVIDER} />
+                <div className="flex items-center gap-2">
+                  <span className={FIELD_LABEL}>Scale</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.5}
+                    step={0.05}
+                    value={tool.cabinetScale}
+                    onChange={(e) =>
+                      onSelectTool({ ...tool, cabinetScale: Number(e.target.value) })
+                    }
+                    className={`w-20 ${SLIDER_CLS}`}
+                  />
+                  <button
+                    onClick={() => onSelectTool({ ...tool, cabinetScale: 1 })}
+                    title="Click to reset scale to 1.00x"
+                    className={`${VALUE_RESET_BTN} w-10 text-left`}
+                  >
+                    {tool.cabinetScale.toFixed(2)}x
+                  </button>
+                </div>
+              </>
+            )}
+
+            {(isCabinetTool || isSinkTool) && (
+              <div className={VARIANTS_CLUSTER}>
+                <span className={SECTION_TAG}>Variants</span>
+                {isCabinetTool && (
+                  <div className="flex items-center gap-1">
+                    <span className={`${FIELD_LABEL} mr-0.5`}>Lockers</span>
+                    {[1, 2, 3, 4].map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => onSelectTool({ ...tool, cabinetLockers: n })}
+                        className={optionBtn(tool.cabinetLockers === n)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {isSinkTool && (
+                  <div className="flex items-center gap-1">
+                    <span className={`${FIELD_LABEL} mr-0.5`}>Mount</span>
+                    {SINK_MOUNTS.map((sm) => (
+                      <button
+                        key={sm.id}
+                        onClick={() => onSelectTool({ ...tool, sinkMount: sm.id })}
+                        className={optionBtn(tool.sinkMount === sm.id)}
+                      >
+                        {sm.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Cabinet Lockers & Scale Customizer */}
-        {isCabinetTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-sky-300 font-bold mr-1">
-                Lockers:
-              </span>
-              {[1, 2, 3, 4].map((n) => (
-                <button
-                  key={n}
-                  onClick={() => onSelectTool({ ...tool, cabinetLockers: n })}
-                  className={`px-2.5 py-0.5 rounded text-[11px] font-bold border transition ${
-                    tool.cabinetLockers === n
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-
-            <div className="h-4 w-px bg-slate-700" />
-
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Scale:
-              </span>
-              <input
-                type="range"
-                min={0.5}
-                max={1.5}
-                step={0.05}
-                value={tool.cabinetScale}
-                onChange={(e) =>
-                  onSelectTool({ ...tool, cabinetScale: Number(e.target.value) })
-                }
-                className="w-24 accent-amber-400 cursor-pointer"
-              />
-              <span className="font-mono text-[11px] text-amber-300 w-10">
-                {tool.cabinetScale.toFixed(2)}x
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Light Style, Color & Brightness Customizer */}
+        {/* Light Appearance & Variants Customizer */}
         {isLightTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Style:
-              </span>
-              {(
-                [
-                  { id: 'pendant', label: 'Pendant' },
-                  { id: 'floodlight', label: 'Floodlight' },
-                  { id: 'standing_lamp', label: 'Standing Lamp' },
-                  { id: 'fluoro', label: 'Fluoro' },
-                ] as Array<{ id: LightStyle; label: string }>
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  onClick={() => onSelectTool({ ...tool, lightStyle: st.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.lightStyle === st.id
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="h-4 w-px bg-slate-700" />
+          <div className={BAND_CLS}>
+            <span className={SECTION_TAG}>Appearance</span>
 
             <div className="relative flex items-center gap-1.5">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Light Color:
-              </span>
+              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
               <div className="flex items-center gap-1">
                 {['#fef3c7', '#f8fafc', '#fde047', '#f59e0b', '#38bdf8', '#22c55e', '#ef4444', '#a855f7'].map(
                   (c) => (
                     <button
                       key={c}
                       onClick={() => onSelectTool({ ...tool, seatingColor: c })}
-                      className={`w-4 h-4 rounded-sm border transition ${
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
                         tool.seatingColor.toLowerCase() === c
-                          ? 'border-white scale-110'
-                          : 'border-slate-600'
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
                       }`}
                       style={{ backgroundColor: c }}
                       title={c}
@@ -1634,10 +1495,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={() => setHsvOpen((o) => !o)}
                 title="Custom HSV Color Picker"
-                className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
-                    : 'border-slate-500 hover:border-white'
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
                 }`}
               >
                 *
@@ -1646,10 +1507,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-xs transition cursor-pointer ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
-                    : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
                 }`}
               >
                 <Pipette className="w-3.5 h-3.5" />
@@ -1670,12 +1531,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               )}
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
+            <div className={DIVIDER} />
 
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase text-slate-400 font-bold">
-                Brightness:
-              </span>
+              <span className={FIELD_LABEL}>Brightness</span>
               <input
                 type="range"
                 min={0.4}
@@ -1688,59 +1547,66 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     lightIntensity: Number(e.target.value),
                   })
                 }
-                className="w-24 accent-amber-400 cursor-pointer"
+                className={`w-20 ${SLIDER_CLS}`}
               />
-              <span className="font-mono text-[11px] text-amber-300 w-10">
+              <span className={`${VALUE_READOUT} w-9`}>
                 {tool.lightIntensity.toFixed(1)}x
               </span>
             </div>
 
-            <div className="h-4 w-px bg-slate-700" />
-
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
-                Power Mode:
-              </span>
-              {(
-                [
-                  { id: 'schedule', label: 'Schedule' },
-                  { id: 'on', label: 'Force On' },
-                  { id: 'off', label: 'Force Off' },
-                ] as Array<{ id: LightMode; label: string }>
-              ).map((lm) => (
-                <button
-                  key={lm.id}
-                  onClick={() => onSelectTool({ ...tool, lightMode: lm.id })}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
-                    tool.lightMode === lm.id
-                      ? lm.id === 'off'
-                        ? 'bg-rose-500/25 border-rose-400 text-rose-200'
-                        : 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {lm.label}
-                </button>
-              ))}
+            <div className={VARIANTS_CLUSTER}>
+              <span className={SECTION_TAG}>Variants</span>
+              <div className="flex items-center gap-1">
+                <span className={`${FIELD_LABEL} mr-0.5`}>Style</span>
+                {(
+                  [
+                    { id: 'pendant', label: 'Pendant' },
+                    { id: 'floodlight', label: 'Floodlight' },
+                    { id: 'standing_lamp', label: 'Standing Lamp' },
+                    { id: 'fluoro', label: 'Fluoro' },
+                  ] as Array<{ id: LightStyle; label: string }>
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => onSelectTool({ ...tool, lightStyle: st.id })}
+                    className={optionBtn(tool.lightStyle === st.id)}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className={DIVIDER} />
+              <div className="flex items-center gap-1">
+                <span className={`${FIELD_LABEL} mr-0.5`}>Power</span>
+                {(
+                  [
+                    { id: 'schedule', label: 'Schedule' },
+                    { id: 'on', label: 'Force On' },
+                    { id: 'off', label: 'Force Off' },
+                  ] as Array<{ id: LightMode; label: string }>
+                ).map((lm) => (
+                  <button
+                    key={lm.id}
+                    onClick={() => onSelectTool({ ...tool, lightMode: lm.id })}
+                    className={optionBtn(tool.lightMode === lm.id)}
+                  >
+                    {lm.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
         {/* Furniture Role Sub-Tabs */}
         {tool.category === 'furniture' && (
-          <div className="flex flex-wrap items-center gap-1 pb-0.5 border-b border-slate-800">
-            <span className="text-[10px] uppercase text-slate-400 font-bold mr-1 shrink-0">
-              Room Role:
-            </span>
+          <div className="flex flex-wrap items-center gap-1 pb-1 border-b border-[#8e7f64]/30">
+            <span className={`${FIELD_LABEL} mr-1`}>Role</span>
             {FURNITURE_GROUPS.map((fg) => (
               <button
                 key={fg.id}
                 onClick={() => onSelectFurnitureGroup(fg.id)}
-                className={`px-2.5 py-0.5 rounded-xs text-[11px] font-semibold whitespace-nowrap border transition ${
-                  furnitureGroup === fg.id
-                    ? 'bg-[#231f1a] border-[#231f1a] text-[#faf6ec]'
-                    : 'bg-[#ebe2ce] border-[#9a8b6f] text-[#2e281f] hover:bg-[#ddd1b7]'
-                }`}
+                className={`${optionBtn(furnitureGroup === fg.id)} whitespace-nowrap`}
               >
                 {fg.label}
               </button>
@@ -1756,10 +1622,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTool({ ...tool, id: item.id })}
-                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xs text-xs font-medium border transition ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xs text-xs font-medium border transition cursor-pointer ${
                     selected
-                      ? 'bg-[#f1e1be] border-2 border-[#8c1d18] text-[#14110d] font-bold shadow-xs'
-                      : 'bg-[#faf6ec] border-[#b4a588] text-[#1c1813] hover:bg-[#ede3cd]'
+                      ? 'bg-[#e6d6b3] border-[#2c4360] ring-1 ring-[#2c4360] text-[#14110d] font-bold shadow-xs'
+                      : 'bg-[#eae1cb]/80 border-[#8e7f64]/45 text-[#1c1813] hover:bg-[#d8ccb1]'
                   }`}
                 >
                   <IsoIcon id={item.id} color={item.color} />

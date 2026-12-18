@@ -282,7 +282,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                 step={0.05}
                 value={maxHairLength}
                 onChange={(e) => onChangeMaxHairLength(Number(e.target.value))}
-                className="w-full accent-sky-400"
+                className="w-full accent-[#2c4360]"
               />
             </div>
           </div>
@@ -381,7 +381,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                   onChange={(e) =>
                     onChange({ ...uniform, sleeveLength: Number(e.target.value) })
                   }
-                  className="w-full accent-amber-500"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
 
@@ -401,7 +401,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                   onChange={(e) =>
                     onChange({ ...uniform, bottomLength: Number(e.target.value) })
                   }
-                  className="w-full accent-amber-500"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
             </div>
@@ -544,7 +544,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                   onChange={(e) =>
                     onChange({ ...uniform, textSize: Number(e.target.value) })
                   }
-                  className="w-full accent-amber-500"
+                  className="w-full accent-[#2c4360]"
                 />
               </div>
 
@@ -566,7 +566,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, undershirt: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Undershirt</span>
                 </label>
@@ -577,7 +577,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, leggings: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Leggings</span>
                 </label>
@@ -611,7 +611,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, handcuffs: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Handcuffs</span>
                 </label>
@@ -639,7 +639,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, legcuffs: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Legcuffs</span>
                 </label>
@@ -650,7 +650,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, idCard: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>ID Card</span>
                 </label>
@@ -661,7 +661,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, wristband: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Wristband</span>
                 </label>
@@ -672,7 +672,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
                     onChange={(e) =>
                       onChange({ ...uniform, pillboxHat: e.target.checked })
                     }
-                    className="accent-amber-500"
+                    className="accent-[#2c4360]"
                   />
                   <span>Pillbox Hat</span>
                 </label>

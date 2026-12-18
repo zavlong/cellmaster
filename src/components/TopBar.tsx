@@ -100,7 +100,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             onClick={onOpenCreateMenu}
             title="Facility Charter / Main Menu"
-            className="flex items-center gap-2 pr-2.5 border-r border-slate-700 hover:opacity-85 transition cursor-pointer"
+            className="flex items-center gap-2 pr-2.5 border-r border-[#8e7f64]/35 hover:opacity-85 transition cursor-pointer"
           >
             <div className="flex items-center justify-center w-6 h-6 rounded-xs bg-[#ebe2ce] border border-[#3c3429]">
               <FileText className="w-3.5 h-3.5 text-[#231f1a]" />
@@ -115,11 +115,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           </button>
 
-        <div className="flex items-center gap-1 pr-2 border-r border-slate-700">
+        <div className="flex items-center gap-1 pr-2 border-r border-[#8e7f64]/35">
           <button
             onClick={onSavePrison}
             title="Save prison as .cellmaster file"
-            className="flex items-center gap-1 bg-[#faf5e9] hover:bg-[#e5d9bf] text-[#1c1813] border border-[#9a8b6f] font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
+            className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
             <span>Save</span>
@@ -127,7 +127,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             onClick={() => fileInputRef.current?.click()}
             title="Import .cellmaster prison file"
-            className="flex items-center gap-1 bg-[#faf5e9] hover:bg-[#e5d9bf] text-[#1c1813] border border-[#9a8b6f] font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
+            className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-sky-400" />
             <span>Import</span>
@@ -208,7 +208,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        <div className="h-3.5 w-px bg-slate-700" />
+        <div className="h-3.5 w-px bg-[#8e7f64]/35" />
 
         <div className="flex items-center gap-1" title="Inmates / Cell Capacity">
           <Users className="w-3.5 h-3.5 text-amber-400" />
@@ -220,7 +220,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        <div className="h-3.5 w-px bg-slate-700" />
+        <div className="h-3.5 w-px bg-[#8e7f64]/35" />
 
         <div className="flex items-center gap-1" title="Average Inmate Mood">
           <Smile
@@ -271,8 +271,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Toggle Transparent Ghost Floors Above/Below (G)"
             className={`ml-1 px-1.5 py-0.5 rounded-xs text-[10px] font-semibold border transition ${
               showGhostFloors
-                ? 'bg-[#1f3a5f] border-[#142742] text-[#faf6ec]'
-                : 'bg-[#faf5e9] border-[#9a8b6f] text-[#4c4335] hover:bg-[#ebe2ce]'
+                ? 'bg-[#2c4360] border-[#1f334a] text-[#faf6ec]'
+                : 'bg-[#eae1cb]/75 border-[#8e7f64]/45 text-[#4c4335] hover:bg-[#d8ccb1]'
             }`}
           >
             Ghost
@@ -371,7 +371,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onOpenDirectory}
           title="Open Inmate Roster"
-          className="flex items-center gap-1 bg-[#faf5e9] hover:bg-[#e5d9bf] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#9a8b6f] transition"
+          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
         >
           <Users className="w-3.5 h-3.5 text-[#1e3a8a]" />
           <span>Inmates</span>
@@ -380,7 +380,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onOpenStaffDirectory}
           title="Open Staff Roster"
-          className="flex items-center gap-1 bg-[#faf5e9] hover:bg-[#e5d9bf] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#9a8b6f] transition"
+          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-[#1e3a8a]" />
           <span>Staff</span>
@@ -388,7 +388,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenRules}
-          className="flex items-center gap-1 bg-[#faf5e9] hover:bg-[#e5d9bf] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#9a8b6f] transition"
+          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[#92400e]" />
           <span>Rules &amp; Regime</span>

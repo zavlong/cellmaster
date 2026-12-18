@@ -188,7 +188,7 @@ export const CreatePrisonModal: React.FC<CreatePrisonModalProps> = ({
                 step={16}
                 value={lotSize}
                 onChange={(e) => setLotSize(Number(e.target.value))}
-                className="w-full accent-sky-400 cursor-pointer"
+                className="w-full accent-[#2c4360] cursor-pointer"
               />
             </div>
 
