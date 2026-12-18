@@ -48,6 +48,15 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
       return isoTile('#a1623b', '#783f1d');
     case 'floor_yard':
       return isoTile('#475569', '#334155');
+    case 'set_access':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,5 21,10 12,15 3,10" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="3,10 12,15 12,18 3,13" fill="#64748b" stroke="#0f172a" strokeWidth="0.9" />
+          <polygon points="21,10 12,15 12,18 21,13" fill="#475569" stroke="#0f172a" strokeWidth="0.9" />
+          <path d="M12,4 L16.5,6 L16.5,10.5 C16.5,13 14.2,14.8 12,15.5 C9.8,14.8 7.5,13 7.5,10.5 L7.5,6 Z" fill="#2c4360" stroke="#facc15" strokeWidth="0.9" />
+        </svg>
+      );
 
     // Walls, Windows, Doors, Stairs, Demolish
     case 'wall':

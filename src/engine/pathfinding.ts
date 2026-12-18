@@ -36,7 +36,8 @@ export function findPath(
   grid: CellData[][][],
   start: GridCoord,
   goal: GridCoord,
-  maxSteps = 1200
+  maxSteps = 1200,
+  canEnter?: (cell: CellData) => boolean
 ): GridCoord[] {
   const gridH = grid[0]?.length ?? 32;
   const gridW = grid[0]?.[0]?.length ?? 32;
@@ -143,29 +144,42 @@ export function findPath(
       return path;
     }
 
+    const currCell = grid[curr.floor][curr.z][curr.x];
+    const currAllowed = !canEnter || canEnter(currCell);
+    const isGoal = (f: number, x: number, z: number) =>
+      f === goal.floor && x === goal.x && z === goal.z;
+
     const neighbors: GridCoord[] = [];
     for (const [dx, dz] of DIRS) {
       const nx = curr.x + dx;
       const nz = curr.z + dz;
       if (nx >= 0 && nx < gridW && nz >= 0 && nz < gridH) {
         const cell = grid[curr.floor][nz][nx];
-        if (isWalkableTile(cell.tile)) {
+        if (
+          isWalkableTile(cell.tile) &&
+          (!canEnter || !currAllowed || canEnter(cell) || isGoal(curr.floor, nx, nz))
+        ) {
           neighbors.push({ floor: curr.floor, x: nx, z: nz });
         }
       }
     }
 
     // Check vertical stair connections
-    const currCell = grid[curr.floor][curr.z][curr.x];
     if (currCell.tile === 'stairs_up' && curr.floor + 1 < NUM_FLOORS) {
       const above = grid[curr.floor + 1][curr.z][curr.x];
-      if (isWalkableTile(above.tile)) {
+      if (
+        isWalkableTile(above.tile) &&
+        (!canEnter || !currAllowed || canEnter(above) || isGoal(curr.floor + 1, curr.x, curr.z))
+      ) {
         neighbors.push({ floor: curr.floor + 1, x: curr.x, z: curr.z });
       }
     }
     if (currCell.tile === 'stairs_down' && curr.floor - 1 >= 0) {
       const below = grid[curr.floor - 1][curr.z][curr.x];
-      if (isWalkableTile(below.tile)) {
+      if (
+        isWalkableTile(below.tile) &&
+        (!canEnter || !currAllowed || canEnter(below) || isGoal(curr.floor - 1, curr.x, curr.z))
+      ) {
         neighbors.push({ floor: curr.floor - 1, x: curr.x, z: curr.z });
       }
     }

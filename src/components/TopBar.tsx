@@ -19,6 +19,7 @@ import {
   Zap,
   Droplets,
   Cable,
+  Shield,
   FileText,
 } from 'lucide-react';
 import {
@@ -356,6 +357,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Cable className={`w-3.5 h-3.5 ${utilityView === 'wiring' ? 'text-white' : 'text-purple-400'}`} />
             <span>Wiring</span>
+          </button>
+          <button
+            onClick={() => onSetUtilityView?.(utilityView === 'security' ? 'none' : 'security')}
+            title="Toggle Security & Punishment Sector Overlay"
+            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+              utilityView === 'security'
+                ? 'bg-[#2c4360] text-[#efe7d4] shadow-sm'
+                : 'text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            <Shield className={`w-3.5 h-3.5 ${utilityView === 'security' ? 'text-[#efe7d4]' : 'text-[#263c5e]'}`} />
+            <span>Security</span>
           </button>
         </div>
 

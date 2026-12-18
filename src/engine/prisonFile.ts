@@ -41,6 +41,7 @@ function isDefaultCell(cell: CellData): boolean {
     !cell.floorColor &&
     !cell.autoFloor &&
     cell.zone === 'none' &&
+    (!cell.securityZone || cell.securityZone === 'shared') &&
     cell.furniture === 'none' &&
     (!cell.furnitureList || cell.furnitureList.length === 0) &&
     cell.rot === 0 &&

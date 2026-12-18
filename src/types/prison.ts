@@ -178,7 +178,18 @@ export type FurnitureType =
   | 'door_controller'
   | 'light_controller';
 
-export type UtilityViewMode = 'none' | 'power' | 'water' | 'wiring';
+export type UtilityViewMode = 'none' | 'power' | 'water' | 'wiring' | 'security';
+
+export type SectorAccess =
+  | 'shared'
+  | 'min'
+  | 'med'
+  | 'max'
+  | 'staff_only'
+  | 'solitary'
+  | 'lockdown'
+  | 'restricted'
+  | (string & {});
 
 export interface PlacedFurniture {
   type: FurnitureType;
@@ -212,6 +223,8 @@ export interface CellData {
   autoFloor?: boolean;
   tile: TileType;
   zone: ZoneType;
+  /** Optional security or punishment restriction applied to this tile/cell/room */
+  securityZone?: SectorAccess;
   furniture: FurnitureType;
   furnitureList?: PlacedFurniture[];
   /** Orientation in 90-degree increments (0..3) */
@@ -545,6 +558,7 @@ export interface BuildToolSelection {
   floorLineColor: string;
   floorLineWidth: number;
   floorLineStyle: FloorLineStyle;
+  zoneSecurity: SectorAccess;
   lightIntensity: number;
   lightStyle: LightStyle;
   lightMode: LightMode;

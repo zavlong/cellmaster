@@ -13,6 +13,7 @@ import {
   Inmate,
   LightMode,
   NUM_FLOORS,
+  PrisonRules,
   RemoteWireLink,
   SecurityLevel,
   StaffMember,
@@ -22,6 +23,7 @@ import {
   WallMaterial,
 } from '../types/prison';
 import { isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
+import { getEffectiveCellAccess, getSectorMeta } from '../engine/securityAccess';
 import {
   computeUtilityNetworks,
   getCellPowerDemand,
@@ -90,6 +92,7 @@ export class PrisonScene {
   private scheduledLightsOn = true;
   private floorLinesRef: FloorLine[] = [];
   private wireLinksRef: RemoteWireLink[] = [];
+  private rulesRef?: PrisonRules;
   private activeWireSource: GridCoord | null = null;
   private clipboardCoords: Array<{ dx: number; dz: number }> = [];
   private selectedWallSegment: {
@@ -141,6 +144,8 @@ export class PrisonScene {
   // Shared geometries & materials
   private floorGeo = new THREE.BoxGeometry(2, 0.14, 2);
   private zoneGeo = new THREE.PlaneGeometry(1.88, 1.88);
+  private secEdgeHGeo = new THREE.PlaneGeometry(1.92, 0.08);
+  private secEdgeVGeo = new THREE.PlaneGeometry(0.08, 1.92);
   private wallGeo = new THREE.BoxGeometry(2, FLOOR_HEIGHT - 0.1, 2);
   private doorFrameGeo = new THREE.BoxGeometry(2, 0.45, 0.4);
   private doorLeafGeo = new THREE.BoxGeometry(1.7, FLOOR_HEIGHT - 0.6, 0.18);
@@ -179,6 +184,8 @@ export class PrisonScene {
     for (const g of [
       this.floorGeo,
       this.zoneGeo,
+      this.secEdgeHGeo,
+      this.secEdgeVGeo,
       this.wallGeo,
       this.doorFrameGeo,
       this.doorLeafGeo,
@@ -1120,6 +1127,13 @@ export class PrisonScene {
     };
   }
 
+  public setRules(rules: PrisonRules) {
+    this.rulesRef = rules;
+    if (this.gridRef && this.utilityView === 'security') {
+      this.refreshUtilityOverlay(this.gridRef, this.lastUtilityNet ?? undefined);
+    }
+  }
+
   public setFloor(floor: number) {
     const clamped = Math.max(0, Math.min(NUM_FLOORS - 1, floor));
     this.currentFloor = clamped;
@@ -1289,6 +1303,86 @@ export class PrisonScene {
     const fGrid = grid[f];
     if (!fGrid) {
       this.utilityOverlayGroup.visible = false;
+      return;
+    }
+
+    if (this.utilityView === 'security') {
+      const w = fGrid[0]?.length ?? this.gridW;
+      const h = fGrid.length;
+      const yFill = f * FLOOR_HEIGHT + 0.14;
+      const yEdge = f * FLOOR_HEIGHT + 0.16;
+      const fillGeo = new THREE.PlaneGeometry(1.92, 1.92);
+      const edgeNSGeo = new THREE.PlaneGeometry(1.96, 0.14);
+      const edgeEWGeo = new THREE.PlaneGeometry(0.14, 1.96);
+      const matCache = new Map<string, { fill: THREE.MeshBasicMaterial; edge: THREE.MeshBasicMaterial }>();
+
+      const getSecPair = (color: string) => {
+        let pair = matCache.get(color);
+        if (!pair) {
+          pair = {
+            fill: new THREE.MeshBasicMaterial({
+              color,
+              transparent: true,
+              opacity: 0.36,
+              depthWrite: false,
+            }),
+            edge: new THREE.MeshBasicMaterial({
+              color,
+              transparent: true,
+              opacity: 0.92,
+              depthWrite: false,
+            }),
+          };
+          matCache.set(color, pair);
+        }
+        return pair;
+      };
+
+      for (let z = 0; z < h; z++) {
+        for (let x = 0; x < w; x++) {
+          const cell = fGrid[z][x];
+          if (cell.floorTile === 'empty' && cell.tile === 'empty') continue;
+          const acc = getEffectiveCellAccess(cell);
+          if (acc === 'shared') continue;
+          const meta = getSectorMeta(acc, this.rulesRef);
+          const { fill, edge } = getSecPair(meta.color);
+
+          const fp = new THREE.Mesh(fillGeo, fill);
+          fp.rotation.x = -Math.PI / 2;
+          fp.position.set(x * 2, yFill, z * 2);
+          this.utilityOverlayGroup.add(fp);
+
+          const diffAt = (nx: number, nz: number) =>
+            nx < 0 || nx >= w || nz < 0 || nz >= h || getEffectiveCellAccess(fGrid[nz][nx]) !== acc;
+
+          if (diffAt(x, z - 1)) {
+            const m = new THREE.Mesh(edgeNSGeo, edge);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x * 2, yEdge, z * 2 - 0.91);
+            this.utilityOverlayGroup.add(m);
+          }
+          if (diffAt(x, z + 1)) {
+            const m = new THREE.Mesh(edgeNSGeo, edge);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x * 2, yEdge, z * 2 + 0.91);
+            this.utilityOverlayGroup.add(m);
+          }
+          if (diffAt(x - 1, z)) {
+            const m = new THREE.Mesh(edgeEWGeo, edge);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x * 2 - 0.91, yEdge, z * 2);
+            this.utilityOverlayGroup.add(m);
+          }
+          if (diffAt(x + 1, z)) {
+            const m = new THREE.Mesh(edgeEWGeo, edge);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x * 2 + 0.91, yEdge, z * 2);
+            this.utilityOverlayGroup.add(m);
+          }
+        }
+      }
+
+      this.utilityOverlayGroup.visible = true;
       return;
     }
 
@@ -1626,6 +1720,7 @@ export class PrisonScene {
       !cell.floorColor &&
       cell.tile === 'concrete' &&
       cell.zone === 'none' &&
+      (!cell.securityZone || cell.securityZone === 'shared') &&
       cell.furniture === 'none' &&
       (!cell.furnitureList || cell.furnitureList.length === 0)
     ) {
@@ -1674,6 +1769,35 @@ export class PrisonScene {
       zPlane.rotation.x = -Math.PI / 2;
       zPlane.position.y = 0.02;
       grp.add(zPlane);
+    }
+
+    // Subtle security/punishment perimeter trim when restricted
+    if (cell.securityZone && cell.securityZone !== 'shared') {
+      const secMeta = getSectorMeta(cell.securityZone, this.rulesRef);
+      const bKey = `sec_border_${secMeta.color.toLowerCase()}`;
+      let bMat = this.zoneMats.get(bKey);
+      if (!bMat) {
+        bMat = new THREE.MeshBasicMaterial({
+          color: secMeta.color,
+          transparent: true,
+          opacity: 0.62,
+          depthWrite: false,
+        });
+        bMat.userData.shared = true;
+        this.zoneMats.set(bKey, bMat);
+      }
+      for (const zOff of [-0.92, 0.92]) {
+        const edgeH = new THREE.Mesh(this.secEdgeHGeo, bMat);
+        edgeH.rotation.x = -Math.PI / 2;
+        edgeH.position.set(0, 0.028, zOff);
+        grp.add(edgeH);
+      }
+      for (const xOff of [-0.92, 0.92]) {
+        const edgeV = new THREE.Mesh(this.secEdgeVGeo, bMat);
+        edgeV.rotation.x = -Math.PI / 2;
+        edgeV.position.set(xOff, 0.028, 0);
+        grp.add(edgeV);
+      }
     }
 
     // Walls / Windows / Doors / Stairs

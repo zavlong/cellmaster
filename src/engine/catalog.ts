@@ -196,6 +196,7 @@ export const STRUCTURE_TOOLS: ToolItemMeta[] = [
 
 export const ZONE_TOOLS: ToolItemMeta[] = [
   { id: 'cell', label: 'Cell', cost: 0, description: 'Inmate sleeping quarters (needs Bed & Toilet)', category: 'zones', color: '#3b82f6' },
+  { id: 'set_access', label: 'Access Only', cost: 0, description: 'Restrict existing cells, rooms, or hallways to a security or punishment level without changing room type', category: 'zones', color: '#2c4360' },
   { id: 'canteen', label: 'Canteen', cost: 0, description: 'Dining hall (needs Serving Table, Tables & Benches)', category: 'zones', color: '#f59e0b' },
   { id: 'kitchen', label: 'Kitchen', cost: 0, description: 'Cooks prepare meals here (needs Stove & Fridge)', category: 'zones', color: '#ef4444' },
   { id: 'yard', label: 'Yard', cost: 0, description: 'Outdoor recreation & exercise area', category: 'zones', color: '#22c55e' },

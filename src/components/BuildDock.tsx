@@ -17,7 +17,9 @@ import {
   FurnitureGroup,
   LightMode,
   LightStyle,
+  PrisonRules,
   PrisonStats,
+  SectorAccess,
   ToolCategory,
   WallDragMode,
 } from '../types/prison';
@@ -42,11 +44,13 @@ import {
 } from '../engine/catalog';
 import { HsvColorPicker } from './HsvColorPicker';
 import { IsoIcon } from './IsoIcon';
+import { getAllSectorOptions, getSectorMeta } from '../engine/securityAccess';
 
 interface BuildDockProps {
   tool: BuildToolSelection;
   onSelectTool: (t: BuildToolSelection) => void;
   hoverCoord: { floor: number; x: number; z: number } | null;
+  hoverAccess?: SectorAccess;
   eyedropperActive: boolean;
   onToggleEyedropper: () => void;
   furnitureGroup: FurnitureGroup;
@@ -55,6 +59,7 @@ interface BuildDockProps {
   onExitEdit: () => void;
   onClearFloorLines?: () => void;
   stats?: PrisonStats;
+  rules?: PrisonRules;
 }
 
 const CATEGORIES: Array<{ id: ToolCategory; label: string; icon: React.ReactNode }> = [
@@ -103,6 +108,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   tool,
   onSelectTool,
   hoverCoord,
+  hoverAccess,
   eyedropperActive,
   onToggleEyedropper,
   furnitureGroup,
@@ -111,6 +117,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onExitEdit,
   onClearFloorLines,
   stats,
+  rules,
 }) => {
   const [hsvOpen, setHsvOpen] = useState(false);
   const items: ToolItemMeta[] =
@@ -243,8 +250,22 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </div>
         )}
         {hoverCoord && (
-          <span className="font-mono text-slate-400 border-l border-[#8e7f64]/35 pl-2">
-            F{hoverCoord.floor + 1} [{hoverCoord.x},{hoverCoord.z}]
+          <span className="flex items-center gap-1.5 font-mono text-slate-400 border-l border-[#8e7f64]/35 pl-2">
+            <span>
+              F{hoverCoord.floor + 1} [{hoverCoord.x},{hoverCoord.z}]
+            </span>
+            {hoverAccess && hoverAccess !== 'shared' && (() => {
+              const sm = getSectorMeta(hoverAccess, rules);
+              return (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-[#cfc3a8]/70 text-[10px] font-bold text-[#26211b]">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block shrink-0"
+                    style={{ backgroundColor: sm.color }}
+                  />
+                  {sm.shortLabel}
+                </span>
+              );
+            })()}
           </span>
         )}
       </div>
@@ -1604,6 +1625,52 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             </div>
           </div>
         )}
+
+        {/* Zone Security & Punishment Access Selector */}
+        {tool.category === 'zones' && (() => {
+          const allSectors = getAllSectorOptions(rules);
+          const accessOpts = allSectors.filter((o) => o.kind !== 'punishment');
+          const punOpts = allSectors.filter((o) => o.kind === 'punishment');
+          return (
+            <div className={BAND_CLS}>
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className={`${SECTION_TAG} mr-0.5`}>Access</span>
+                {accessOpts.map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => onSelectTool({ ...tool, zoneSecurity: opt.id })}
+                    className={`${optionBtn(tool.zoneSecurity === opt.id)} flex items-center gap-1.5`}
+                    title={`Restrict room/tile access to ${opt.label}`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full inline-block shrink-0"
+                      style={{ backgroundColor: opt.color }}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className={DIVIDER} />
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className={`${SECTION_TAG} mr-0.5`}>Punishment</span>
+                {punOpts.map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => onSelectTool({ ...tool, zoneSecurity: opt.id })}
+                    className={`${optionBtn(tool.zoneSecurity === opt.id)} flex items-center gap-1.5`}
+                    title={`Restrict cells/area for inmates serving ${opt.label}`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full inline-block shrink-0"
+                      style={{ backgroundColor: opt.color }}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Furniture Role Sub-Tabs */}
         {tool.category === 'furniture' && (

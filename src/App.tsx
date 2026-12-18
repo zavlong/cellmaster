@@ -10,6 +10,7 @@ import {
   NUM_FLOORS,
   PrisonRules,
   RemoteWireLink,
+  SectorAccess,
   StaffRole,
   TileType,
   UtilityViewMode,
@@ -30,6 +31,7 @@ import {
   zoneToFurnitureGroup,
 } from './engine/catalog';
 import { computeUtilityNetworks } from './engine/utilities';
+import { getEffectiveCellAccess } from './engine/securityAccess';
 import {
   CellData,
   GRID_H,
@@ -154,6 +156,7 @@ export function App() {
     floorLineColor: '#facc15',
     floorLineWidth: 0.16,
     floorLineStyle: 'solid',
+    zoneSecurity: 'shared',
     lightIntensity: 1.2,
     lightStyle: 'pendant',
     lightMode: 'schedule',
@@ -174,6 +177,8 @@ export function App() {
   followIdRef.current = followId;
   const [rulesOpen, setRulesOpen] = useState(false);
   const [utilityView, setUtilityView] = useState<UtilityViewMode>('none');
+  const utilityViewRef = useRef(utilityView);
+  utilityViewRef.current = utilityView;
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [staffDirectoryOpen, setStaffDirectoryOpen] = useState(false);
   const [profileInmateId, setProfileInmateId] = useState<string | null>(null);
@@ -585,6 +590,7 @@ export function App() {
           cell.windowSill = undefined;
         } else {
           cell.zone = 'none';
+          cell.securityZone = undefined;
           const resetFloor = floor === 0 ? 'concrete' : 'empty';
           cell.floorTile = resetFloor;
           cell.tile = resetFloor;
@@ -784,8 +790,25 @@ export function App() {
         pushNotification(ctx, 'Build a floor slab on this upper level first!', 'warning');
         return;
       }
-      cell.zone = activeTool.id as ZoneType;
+      if (activeTool.id === 'set_access') {
+        cell.securityZone =
+          activeTool.zoneSecurity === 'shared' ? undefined : activeTool.zoneSecurity;
+      } else if (activeTool.id === 'none') {
+        cell.zone = 'none';
+        cell.securityZone = undefined;
+      } else {
+        cell.zone = activeTool.id as ZoneType;
+        cell.securityZone =
+          activeTool.zoneSecurity !== 'shared'
+            ? activeTool.zoneSecurity
+            : activeTool.id === 'solitary'
+            ? 'solitary'
+            : undefined;
+      }
       sc.rebuildTile(cell);
+      if (utilityViewRef.current === 'security') {
+        sc.refreshUtilityOverlay(ctx.grid);
+      }
       manualRotRef.current = false;
       setHudTick((t) => t + 1);
       return;
@@ -1182,7 +1205,21 @@ export function App() {
 
         if (activeTool.category === 'zones') {
           if (cell.tile === 'empty') continue;
-          cell.zone = activeTool.id as ZoneType;
+          if (activeTool.id === 'set_access') {
+            cell.securityZone =
+              activeTool.zoneSecurity === 'shared' ? undefined : activeTool.zoneSecurity;
+          } else if (activeTool.id === 'none') {
+            cell.zone = 'none';
+            cell.securityZone = undefined;
+          } else {
+            cell.zone = activeTool.id as ZoneType;
+            cell.securityZone =
+              activeTool.zoneSecurity !== 'shared'
+                ? activeTool.zoneSecurity
+                : activeTool.id === 'solitary'
+                ? 'solitary'
+                : undefined;
+          }
           sc.rebuildTile(cell);
           placed++;
           continue;
@@ -1214,6 +1251,7 @@ export function App() {
           cell.lightMode = undefined;
           cell.controllerOn = undefined;
           cell.zone = 'none';
+          cell.securityZone = undefined;
           cell.tile = cell.floorTile;
           cell.wallMaterial = undefined;
           cell.wallColor = undefined;
@@ -1387,7 +1425,7 @@ export function App() {
         }
         sc.rebuildTilesBatch(ctx.grid, floor, changedCoords);
       }
-      if (activeTool.category === 'utilities') {
+      if (activeTool.category === 'utilities' || utilityViewRef.current === 'security') {
         sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
       } else if (changedCoords.length > 0) {
         sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
@@ -1429,9 +1467,23 @@ export function App() {
       // Right-click in Zones mode on a zoned tile -> dezone it
       if (toolRef.current.category === 'zones' && x !== null && z !== null) {
         const zCell = ctx.grid[floor][z][x];
-        if (zCell.zone !== 'none') {
+        if (toolRef.current.id === 'set_access') {
+          if (zCell.securityZone) {
+            zCell.securityZone = undefined;
+            sceneRef.current?.rebuildTile(zCell);
+            if (utilityViewRef.current === 'security') {
+              sceneRef.current?.refreshUtilityOverlay(ctx.grid);
+            }
+            setHudTick((t) => t + 1);
+            return;
+          }
+        } else if (zCell.zone !== 'none' || zCell.securityZone) {
           zCell.zone = 'none';
+          zCell.securityZone = undefined;
           sceneRef.current?.rebuildTile(zCell);
+          if (utilityViewRef.current === 'security') {
+            sceneRef.current?.refreshUtilityOverlay(ctx.grid);
+          }
           setHudTick((t) => t + 1);
           return;
         }
@@ -1606,6 +1658,7 @@ export function App() {
         setCurrentFloor(f);
       },
     });
+    sc.setRules(simRef.current.rules);
     sc.rebuildAll(simRef.current.grid);
     sceneRef.current = sc;
 
@@ -2004,6 +2057,7 @@ export function App() {
               cell.lightIntensity = undefined;
             } else if (cell.tile !== cell.floorTile) {
               cell.zone = 'none';
+              cell.securityZone = undefined;
               cell.tile = cell.floorTile;
               cell.wallMaterial = undefined;
               cell.wallColor = undefined;
@@ -2019,6 +2073,7 @@ export function App() {
               cell.windowSill = undefined;
             } else {
               cell.zone = 'none';
+              cell.securityZone = undefined;
               cell.floorTile = defaultFloor;
               cell.tile = defaultFloor;
               cell.autoFloor = undefined;
@@ -2109,6 +2164,7 @@ export function App() {
 
   const handleUpdateRules = (next: PrisonRules) => {
     ctx.rules = next;
+    sceneRef.current?.setRules(next);
     const { hour: curHour } = formatGameTime(ctx.gameMinutes);
     sceneRef.current?.updateLighting(curHour, next.lightsOutAtNight, next.lightSchedule);
     setHudTick((t) => t + 1);
@@ -2256,6 +2312,7 @@ export function App() {
               clipboardRef.current = [];
               wireSourceRef.current = null;
               sceneRef.current?.setClipboardCoords(null);
+              sceneRef.current?.setRules(loaded.sim.rules);
               sceneRef.current?.rebuildAll(loaded.sim.grid);
               sceneRef.current?.refreshFloorLines(loaded.sim.floorLines);
               sceneRef.current?.refreshWireOverlay(loaded.sim.wireLinks, null);
@@ -2319,7 +2376,12 @@ export function App() {
                   sceneRef.current?.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
                   sceneRef.current?.setUtilityView('wiring', computeUtilityNetworks(ctx.grid));
                 }
-              } else if (tool.category === 'utilities') {
+              } else if (nextTool.category === 'zones') {
+                if (nextTool.id === 'set_access' || nextTool.zoneSecurity !== 'shared') {
+                  setUtilityView('security');
+                  sceneRef.current?.setUtilityView('security', computeUtilityNetworks(ctx.grid));
+                }
+              } else if (tool.category === 'utilities' || (tool.category === 'zones' && utilityView === 'security')) {
                 wireSourceRef.current = null;
                 setUtilityView('none');
                 sceneRef.current?.setUtilityView('none');
@@ -2335,7 +2397,13 @@ export function App() {
               setHudTick((t) => t + 1);
             }}
             stats={stats}
+            rules={ctx.rules}
             hoverCoord={hoverCoord}
+            hoverAccess={
+              hoverCoord
+                ? getEffectiveCellAccess(ctx.grid[hoverCoord.floor][hoverCoord.z][hoverCoord.x])
+                : undefined
+            }
             eyedropperActive={eyedropperActive}
             onToggleEyedropper={() => setEyedropperActive((e) => !e)}
             furnitureGroup={furnitureGroup}
@@ -2440,6 +2508,7 @@ export function App() {
             clipboardRef.current = [];
             wireSourceRef.current = null;
             sceneRef.current?.setClipboardCoords(null);
+            sceneRef.current?.setRules(loaded.sim.rules);
             sceneRef.current?.rebuildAll(loaded.sim.grid);
             sceneRef.current?.refreshFloorLines(loaded.sim.floorLines);
             sceneRef.current?.refreshWireOverlay(loaded.sim.wireLinks, null);
@@ -2489,6 +2558,7 @@ export function App() {
           clipboardRef.current = [];
           wireSourceRef.current = null;
           sceneRef.current?.setClipboardCoords(null);
+          sceneRef.current?.setRules(fresh.rules);
           sceneRef.current?.rebuildAll(fresh.grid);
           sceneRef.current?.refreshFloorLines([]);
           sceneRef.current?.refreshWireOverlay([], null);

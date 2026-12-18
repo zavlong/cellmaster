@@ -11,12 +11,18 @@ import {
   PrisonStats,
   RegimeActivity,
   RemoteWireLink,
+  SectorAccess,
   SecurityLevel,
   StaffMember,
   ZoneType,
 } from '../types/prison';
 import { findPath } from './pathfinding';
 import { isBareGroundTile, isDoorTile, isWalkableTile, requiresBareGround } from './catalog';
+import {
+  canInmateBeAssignedCell,
+  canInmateEnterCell,
+  getEffectiveCellAccess,
+} from './securityAccess';
 import {
   computeUtilityNetworks,
   getFurnitureUtilityNeed,
@@ -120,7 +126,12 @@ function isCellUtilityReady(
 export function findNearestTargets(
   grid: CellData[][][],
   from: GridCoord,
-  opts: { furniture?: FurnitureType[]; zone?: ZoneType[] }
+  opts: {
+    furniture?: FurnitureType[];
+    zone?: ZoneType[];
+    sector?: SectorAccess[];
+    canEnter?: (cell: CellData) => boolean;
+  }
 ): GridCoord[] {
   const gridH = grid[0]?.length ?? 32;
   const gridW = grid[0]?.[0]?.length ?? 32;
@@ -130,12 +141,18 @@ export function findNearestTargets(
       for (let x = 0; x < gridW; x++) {
         const c = grid[f][z][x];
         if (!isWalkableTile(c.tile)) continue;
+        if (opts.canEnter && !opts.canEnter(c)) continue;
+        if (opts.sector && !opts.sector.includes(getEffectiveCellAccess(c))) continue;
         const furnMatch =
           opts.furniture &&
           (opts.furniture.includes(c.furniture) ||
-            Boolean(c.furnitureList?.some((f) => opts.furniture!.includes(f.type))));
+            Boolean(c.furnitureList?.some((fl) => opts.furniture!.includes(fl.type))));
         const zoneMatch = opts.zone && opts.zone.includes(c.zone);
-        if (furnMatch || zoneMatch) {
+        const typeMatch =
+          opts.furniture || opts.zone
+            ? Boolean(furnMatch || zoneMatch)
+            : Boolean(opts.sector);
+        if (typeMatch) {
           const dist =
             Math.abs(x - from.x) +
             Math.abs(z - from.z) +
@@ -149,6 +166,22 @@ export function findNearestTargets(
   return matches.slice(0, 6).map((m) => m.coord);
 }
 
+function countBedsOnCell(c: CellData): number {
+  if (c.furnitureList && c.furnitureList.length > 0) {
+    let beds = 0;
+    for (const item of c.furnitureList) {
+      if (item.type === 'bed') {
+        beds += item.style === 'bunk' ? 2 : 1;
+      }
+    }
+    return beds;
+  }
+  if (c.furniture === 'bed') {
+    return c.furnitureStyle === 'bunk' ? 2 : 1;
+  }
+  return 0;
+}
+
 export function countCellCapacity(grid: CellData[][][]): number {
   const gridH = grid[0]?.length ?? 32;
   const gridW = grid[0]?.[0]?.length ?? 32;
@@ -158,20 +191,51 @@ export function countCellCapacity(grid: CellData[][][]): number {
       for (let x = 0; x < gridW; x++) {
         const c = grid[f][z][x];
         if (c.zone === 'cell') {
-          if (c.furnitureList && c.furnitureList.length > 0) {
-            for (const item of c.furnitureList) {
-              if (item.type === 'bed') {
-                beds += item.style === 'bunk' ? 2 : 1;
-              }
-            }
-          } else if (c.furniture === 'bed') {
-            beds += c.furnitureStyle === 'bunk' ? 2 : 1;
+          const acc = getEffectiveCellAccess(c);
+          if (acc === 'shared' || acc === 'min' || acc === 'med' || acc === 'max') {
+            beds += countBedsOnCell(c);
           }
         }
       }
     }
   }
   return beds;
+}
+
+function findFreeCellForSecurity(
+  ctx: SimContext,
+  security: SecurityLevel,
+  excludeInmateId?: string
+): GridCoord | null {
+  const gridH = ctx.grid[0]?.length ?? 32;
+  const gridW = ctx.grid[0]?.[0]?.length ?? 32;
+  const occupancy = new Map<string, number>();
+  for (const inm of ctx.inmates) {
+    if (inm.id === excludeInmateId || !inm.assignedCell) continue;
+    const key = `${inm.assignedCell.floor},${inm.assignedCell.x},${inm.assignedCell.z}`;
+    occupancy.set(key, (occupancy.get(key) ?? 0) + 1);
+  }
+
+  let sharedFallback: GridCoord | null = null;
+  for (let f = 0; f < NUM_FLOORS; f++) {
+    for (let z = 0; z < gridH; z++) {
+      for (let x = 0; x < gridW; x++) {
+        const c = ctx.grid[f][z][x];
+        if (!canInmateBeAssignedCell(security, c)) continue;
+        const cap = countBedsOnCell(c);
+        if (cap <= 0) continue;
+        const occ = occupancy.get(`${f},${x},${z}`) ?? 0;
+        if (occ >= cap) continue;
+        if (getEffectiveCellAccess(c) === security) {
+          return { floor: f, x, z };
+        }
+        if (!sharedFallback) {
+          sharedFallback = { floor: f, x, z };
+        }
+      }
+    }
+  }
+  return sharedFallback;
 }
 
 export function computeStats(ctx: SimContext): PrisonStats {
@@ -309,6 +373,7 @@ function assignInmateGoal(
   const secRules = ctx.rules.securityRules?.[inmate.security];
   const solitaryHrs = secRules?.punishmentSolitaryHours ?? ctx.rules.punishmentSolitaryHours;
   const mealQual = secRules?.mealQuality ?? ctx.rules.mealQuality;
+  const inmateCanEnter = (c: CellData) => canInmateEnterCell(inmate, c);
 
   if (ctx.rules.emergencyLockdown) {
     if (inmate.assignedCell) {
@@ -318,7 +383,7 @@ function assignInmateGoal(
         inmate.thought = 'Emergency Lockdown!';
         return;
       }
-      inmate.path = findPath(ctx.grid, here, c);
+      inmate.path = findPath(ctx.grid, here, c, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Returning to cell (Emergency Lockdown)';
       return;
@@ -336,34 +401,51 @@ function assignInmateGoal(
     const currentHour = Math.floor((ctx.gameMinutes % 1440) / 60);
     const scheduledAct = pSchedule?.[currentHour] ?? 'LOCKUP';
 
-    if (pType === 'solitary' && (scheduledAct === 'LOCKUP' || scheduledAct === 'SLEEP')) {
-      const solTargets = findNearestTargets(ctx.grid, here, { zone: ['solitary'] });
-      if (solTargets.length > 0) {
-        const t = solTargets[0];
-        if (t.floor === here.floor && t.x === here.x && t.z === here.z) {
-          inmate.status = 'solitary';
-          inmate.thought = 'Serving solitary confinement...';
+    if (scheduledAct === 'LOCKUP' || scheduledAct === 'SLEEP') {
+      const punSpots = findNearestTargets(ctx.grid, here, {
+        sector: [pType],
+        canEnter: inmateCanEnter,
+      });
+      if (punSpots.length > 0) {
+        const preferred =
+          punSpots.find((pt) => {
+            const cell = ctx.grid[pt.floor][pt.z][pt.x];
+            return cell.zone === 'solitary' || cell.zone === 'cell';
+          }) ?? punSpots[0];
+        if (preferred.floor === here.floor && preferred.x === here.x && preferred.z === here.z) {
+          inmate.status =
+            pType === 'solitary'
+              ? 'solitary'
+              : scheduledAct === 'SLEEP'
+              ? 'sleeping'
+              : 'lockdown';
+          inmate.thought = customPun
+            ? `Serving ${customPun.label}...`
+            : pType === 'solitary'
+            ? 'Serving solitary confinement...'
+            : pType === 'restricted'
+            ? 'Serving restricted confinement...'
+            : 'Serving lockdown punishment...';
           return;
         }
-        inmate.path = findPath(ctx.grid, here, t);
+        inmate.path = findPath(ctx.grid, here, preferred, 1200, inmateCanEnter);
         inmate.status = 'walking';
-        inmate.thought = 'Escorted to solitary';
+        inmate.thought = customPun ? `Escorted to ${customPun.label}` : `Escorted to ${pType}`;
         return;
       }
-    }
 
-    if (scheduledAct === 'LOCKUP' || scheduledAct === 'SLEEP') {
       if (inmate.assignedCell) {
         const c = inmate.assignedCell;
         if (c.floor === here.floor && Math.abs(c.x - here.x) <= 1 && Math.abs(c.z - here.z) <= 1) {
           inmate.status = scheduledAct === 'SLEEP' ? 'sleeping' : 'lockdown';
-          inmate.thought =
-            pType === 'restricted'
-              ? 'Restricted lockup (privileges revoked)'
-              : 'Serving cell lockdown';
+          inmate.thought = customPun
+            ? `Serving ${customPun.label}`
+            : pType === 'restricted'
+            ? 'Restricted lockup (privileges revoked)'
+            : 'Serving cell lockdown';
           return;
         }
-        inmate.path = findPath(ctx.grid, here, c);
+        inmate.path = findPath(ctx.grid, here, c, 1200, inmateCanEnter);
         inmate.status = 'walking';
         inmate.thought = 'Returning to cell (Punishment)';
         return;
@@ -383,7 +465,7 @@ function assignInmateGoal(
         inmate.actionTimer = 25;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, c);
+      inmate.path = findPath(ctx.grid, here, c, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = effectiveRegime === 'SLEEP' ? 'Heading to bunk' : 'Heading to cell';
       return;
@@ -394,6 +476,7 @@ function assignInmateGoal(
     const tables = findNearestTargets(ctx.grid, here, {
       furniture: ['bench', 'table', 'serving_table'],
       zone: ['canteen'],
+      canEnter: inmateCanEnter,
     });
     if (tables.length > 0) {
       const pick = tables[Math.floor(Math.random() * Math.min(4, tables.length))];
@@ -408,7 +491,7 @@ function assignInmateGoal(
         inmate.actionTimer = 20;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Heading to Canteen';
       return;
@@ -419,6 +502,7 @@ function assignInmateGoal(
     const showers = findNearestTargets(ctx.grid, here, {
       furniture: ['showerhead', 'sink'],
       zone: ['shower'],
+      canEnter: inmateCanEnter,
     }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
     if (showers.length > 0) {
       const pick = showers[Math.floor(Math.random() * showers.length)];
@@ -428,7 +512,7 @@ function assignInmateGoal(
         inmate.actionTimer = 18;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Heading to Showers';
       return;
@@ -439,6 +523,7 @@ function assignInmateGoal(
     const yardSpots = findNearestTargets(ctx.grid, here, {
       furniture: ['weight_bench', 'bench'],
       zone: ['yard'],
+      canEnter: inmateCanEnter,
     });
     if (yardSpots.length > 0) {
       const pick = yardSpots[Math.floor(Math.random() * yardSpots.length)];
@@ -448,7 +533,7 @@ function assignInmateGoal(
         inmate.actionTimer = 25;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Heading to the Yard';
       return;
@@ -460,6 +545,7 @@ function assignInmateGoal(
     const medSpots = findNearestTargets(ctx.grid, here, {
       furniture: ['medical_bed', 'exam_table'],
       zone: ['infirmary'],
+      canEnter: inmateCanEnter,
     });
     if (medSpots.length > 0) {
       const m = medSpots[0];
@@ -469,7 +555,7 @@ function assignInmateGoal(
         inmate.actionTimer = 22;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, m);
+      inmate.path = findPath(ctx.grid, here, m, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Visiting Infirmary for care';
       return;
@@ -479,9 +565,10 @@ function assignInmateGoal(
   // FREETIME / WORK / Fallback: address lowest need
   const n = inmate.needs;
   if (n.bladder < 35) {
-    const toilets = findNearestTargets(ctx.grid, here, { furniture: ['toilet', 'sink'] }).filter(
-      (s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW)
-    );
+    const toilets = findNearestTargets(ctx.grid, here, {
+      furniture: ['toilet', 'sink'],
+      canEnter: inmateCanEnter,
+    }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
     if (toilets.length > 0) {
       const t = toilets[0];
       if (t.floor === here.floor && t.x === here.x && t.z === here.z) {
@@ -490,7 +577,7 @@ function assignInmateGoal(
         inmate.actionTimer = 8;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, t);
+      inmate.path = findPath(ctx.grid, here, t, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Looking for a toilet';
       return;
@@ -519,6 +606,7 @@ function assignInmateGoal(
         'serving_table',
       ],
       zone: ['workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'kitchen'],
+      canEnter: inmateCanEnter,
     });
     const workSpots = rawSpots.filter((s) => {
       const sc = ctx.grid[s.floor][s.z][s.x];
@@ -557,7 +645,7 @@ function assignInmateGoal(
         inmate.actionTimer = 25;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = `Heading to ${destCell.zone !== 'none' ? destCell.zone : 'work'} shift`;
       return;
@@ -568,6 +656,7 @@ function assignInmateGoal(
     const classSpots = findNearestTargets(ctx.grid, here, {
       furniture: ['chalkboard', 'reading_table', 'bookshelf', 'simple_desk', 'desk', 'chair'],
       zone: ['classroom', 'library', 'common'],
+      canEnter: inmateCanEnter,
     });
     if (classSpots.length > 0) {
       const pick = classSpots[Math.floor(Math.random() * classSpots.length)];
@@ -577,7 +666,7 @@ function assignInmateGoal(
         inmate.actionTimer = 25;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Heading to Class';
       return;
@@ -588,6 +677,7 @@ function assignInmateGoal(
     const recSpots = findNearestTargets(ctx.grid, here, {
       furniture: ['tv', 'bookshelf', 'weight_bench', 'bench'],
       zone: ['common', 'yard'],
+      canEnter: inmateCanEnter,
     });
     if (recSpots.length > 0) {
       const pick = recSpots[Math.floor(Math.random() * recSpots.length)];
@@ -597,7 +687,7 @@ function assignInmateGoal(
         inmate.actionTimer = 22;
         return;
       }
-      inmate.path = findPath(ctx.grid, here, pick);
+      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
       inmate.status = 'walking';
       inmate.thought = 'Heading to Common Room';
       return;
@@ -605,11 +695,12 @@ function assignInmateGoal(
   }
 
   const gridH = ctx.grid[0]?.length ?? 32;
-  // Gentle wander
+  // Gentle wander (respecting security/punishment sector boundaries)
   const rx = clamp(here.x + Math.floor(Math.random() * 7) - 3, 2, gridW - 3);
   const rz = clamp(here.z + Math.floor(Math.random() * 7) - 3, 2, gridH - 3);
-  if (isWalkableTile(ctx.grid[here.floor][rz][rx].tile)) {
-    inmate.path = findPath(ctx.grid, here, { floor: here.floor, x: rx, z: rz });
+  const wanderCell = ctx.grid[here.floor][rz][rx];
+  if (isWalkableTile(wanderCell.tile) && inmateCanEnter(wanderCell)) {
+    inmate.path = findPath(ctx.grid, here, { floor: here.floor, x: rx, z: rz }, 1200, inmateCanEnter);
     inmate.status = 'walking';
     inmate.thought = 'Pacing around';
   }
@@ -673,6 +764,15 @@ export function stepSimulation(
     const inmMealQual = inmSecRules?.mealQuality ?? ctx.rules.mealQuality;
     const inmLockdownHrs = inmSecRules?.punishmentLockdownHours ?? ctx.rules.punishmentLockdownHours;
     const inmSolitaryHrs = inmSecRules?.punishmentSolitaryHours ?? ctx.rules.punishmentSolitaryHours;
+
+    if (inm.assignedCell) {
+      const ac = ctx.grid[inm.assignedCell.floor]?.[inm.assignedCell.z]?.[inm.assignedCell.x];
+      if (!ac || !canInmateBeAssignedCell(inm.security, ac) || countBedsOnCell(ac) <= 0) {
+        inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id);
+      }
+    } else {
+      inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id);
+    }
 
     if (inm.punishmentTimer > 0) {
       inm.punishmentTimer = Math.max(0, inm.punishmentTimer - dtGameMin);
@@ -1154,6 +1254,7 @@ export function stepSimulation(
                 i.status !== 'fighting' &&
                 i.status !== 'lockdown' &&
                 i.status !== 'solitary' &&
+                canInmateEnterCell(i, tgt) &&
                 Math.hypot(i.x - link.target.x, i.z - link.target.z) < 2.4
             );
           desiredOpen = staffAtDoor || authorizedInmateAtDoor;
@@ -1194,28 +1295,6 @@ export function spawnInmateIntake(ctx: SimContext): boolean {
     return false;
   }
 
-  // Find unassigned bed cell
-  const occupied = new Set(
-    ctx.inmates
-      .filter((i) => i.assignedCell)
-      .map((i) => `${i.assignedCell!.floor},${i.assignedCell!.x},${i.assignedCell!.z}`)
-  );
-
-  let freeCell: GridCoord | null = null;
-  for (let f = 0; f < NUM_FLOORS && !freeCell; f++) {
-    for (let z = 0; z < gridH && !freeCell; z++) {
-      for (let x = 0; x < gridW && !freeCell; x++) {
-        const c = ctx.grid[f][z][x];
-        if (c.zone === 'cell' && c.furniture === 'bed') {
-          const key = `${f},${x},${z}`;
-          if (!occupied.has(key)) {
-            freeCell = { floor: f, x, z };
-          }
-        }
-      }
-    }
-  }
-
   const idx = ++ctx.nextIdCounter;
   const useFemale =
     ctx.config.inmateGender === 'female' ||
@@ -1231,7 +1310,26 @@ export function spawnInmateIntake(ctx: SimContext): boolean {
       : ctx.config.securityRange === 'max'
       ? ['max']
       : ['min', 'med', 'max'];
-  const security = secPool[idx % secPool.length];
+
+  let security: SecurityLevel = secPool[idx % secPool.length];
+  let freeCell: GridCoord | null = null;
+  for (let offset = 0; offset < secPool.length; offset++) {
+    const candSec = secPool[(idx + offset) % secPool.length];
+    const candCell = findFreeCellForSecurity(ctx, candSec);
+    if (candCell) {
+      security = candSec;
+      freeCell = candCell;
+      break;
+    }
+  }
+  if (!freeCell) {
+    pushNotification(
+      ctx,
+      'Cannot intake inmate: No free Beds in matching Security/Shared Cells!',
+      'warning'
+    );
+    return false;
+  }
 
   const newInmate: Inmate = {
     id: `inmate-${idx}`,
