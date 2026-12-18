@@ -1,0 +1,910 @@
+import * as THREE from 'three';
+import { BedBase, BedMaterial, BedMount, BedStyle, FurnitureType, LightStyle, SinkMount } from '../types/prison';
+
+const matMetal = new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.28, metalness: 0.8 });
+const matChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 });
+const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.68 });
+const matBlack = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.2 });
+const matWood = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.72 });
+const matWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+const matWater = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.15, metalness: 0.1 });
+const matScreen = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1d4ed8, emissiveIntensity: 0.45 });
+const matGlass = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.38, roughness: 0.1 });
+const matLeather = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+function cyl(
+  rt: number,
+  rb: number,
+  h: number,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  seg = 14
+): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+export interface FurnitureMeshOpts {
+  bedStyle?: BedStyle;
+  bedMaterial?: BedMaterial;
+  bedColor?: string;
+  bedBase?: BedBase;
+  bedMount?: BedMount;
+  sinkMount?: SinkMount;
+  seatingMaterial?: BedMaterial;
+  seatingColor?: string;
+  cabinetLockers?: number;
+  cabinetScale?: number;
+  lightIntensity?: number;
+  lightStyle?: LightStyle;
+  isGhost?: boolean;
+}
+
+function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex: string): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: matKind === 'metal' ? 0.3 : matKind === 'plastic' ? 0.45 : 0.72,
+    metalness: matKind === 'metal' ? 0.78 : 0.05,
+  });
+}
+
+export function createFurnitureMesh(
+  type: FurnitureType,
+  opts?: FurnitureMeshOpts
+): THREE.Group {
+  const g = new THREE.Group();
+
+  switch (type) {
+    case 'bed': {
+      const style: BedStyle = opts?.bedStyle ?? 'single';
+      const matKind: BedMaterial = opts?.bedMaterial ?? 'metal';
+      const baseKind: BedBase = opts?.bedBase ?? 'metal';
+      const mountKind: BedMount = opts?.bedMount ?? 'freestanding';
+      const blanketColor = opts?.bedColor ?? '#2563eb';
+
+      const frameMat =
+        matKind === 'wood'
+          ? matWood
+          : matKind === 'plastic'
+          ? new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 })
+          : matDarkMetal;
+      const slabMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
+      const blanketMat = new THREE.MeshStandardMaterial({
+        color: blanketColor,
+        roughness: 0.85,
+      });
+
+      const cx = 1.0;
+      const len = 3.55;
+      const wid = 1.35;
+      const postH = style === 'bunk' ? 2.25 : 0.72;
+
+      if (mountKind === 'wall') {
+        // Wall-mounted steel brackets & cantilevered support along -Z side
+        const bracketZ = -wid / 2 - 0.04;
+        for (const bx of [cx - len / 2 + 0.35, cx + len / 2 - 0.35]) {
+          g.add(box(0.14, style === 'bunk' ? 1.85 : 0.55, 0.1, matDarkMetal, bx, style === 'bunk' ? 1.05 : 0.42, bracketZ));
+          g.add(box(0.12, 0.08, 0.6, matDarkMetal, bx, 0.28, bracketZ + 0.3));
+          if (style === 'bunk') {
+            g.add(box(0.12, 0.08, 0.6, matDarkMetal, bx, 1.48, bracketZ + 0.3));
+          }
+        }
+      } else {
+        // Freestanding: 4 corner posts (and slab plinth if base === 'slab')
+        for (const px of [cx - len / 2 + 0.06, cx + len / 2 - 0.06]) {
+          for (const pz of [-wid / 2 + 0.06, wid / 2 - 0.06]) {
+            g.add(box(0.1, postH, 0.1, frameMat, px, postH / 2, pz));
+          }
+        }
+        if (baseKind === 'slab') {
+          g.add(box(len - 0.1, 0.34, wid - 0.08, slabMat, cx, 0.17, 0));
+        }
+      }
+
+      // Lower bunk
+      g.add(box(len, 0.12, wid, baseKind === 'slab' ? slabMat : frameMat, cx, 0.36, 0));
+      g.add(box(len - 0.16, 0.16, wid - 0.16, matWhite, cx, 0.5, 0));
+      g.add(box(len - 0.75, 0.18, wid - 0.14, blanketMat, cx + 0.3, 0.52, 0));
+      g.add(box(0.45, 0.14, wid - 0.35, matWhite, cx - len / 2 + 0.42, 0.62, 0));
+
+      if (style === 'bunk') {
+        const topY = 1.55;
+        g.add(box(len, 0.12, wid, baseKind === 'slab' ? slabMat : frameMat, cx, topY, 0));
+        g.add(box(len - 0.16, 0.16, wid - 0.16, matWhite, cx, topY + 0.14, 0));
+        g.add(box(len - 0.75, 0.18, wid - 0.14, blanketMat, cx + 0.3, topY + 0.16, 0));
+        g.add(box(0.45, 0.14, wid - 0.35, matWhite, cx - len / 2 + 0.42, topY + 0.26, 0));
+        g.add(box(len - 0.9, 0.08, 0.06, frameMat, cx + 0.1, topY + 0.38, wid / 2 - 0.05));
+        const ladX = cx + len / 2 - 0.45;
+        const ladZ = wid / 2 + 0.05;
+        g.add(box(0.06, 1.85, 0.06, frameMat, ladX - 0.22, 0.95, ladZ));
+        g.add(box(0.06, 1.85, 0.06, frameMat, ladX + 0.22, 0.95, ladZ));
+        for (const ry of [0.35, 0.7, 1.05, 1.4]) {
+          g.add(box(0.44, 0.05, 0.05, frameMat, ladX, ry, ladZ));
+        }
+      }
+      break;
+    }
+
+    case 'toilet': {
+      // ~0.75m x 0.75m (1.4 x 1.5 world units) stainless steel prison toilet
+      g.add(cyl(0.32, 0.42, 0.42, matMetal, 0, 0.21, 0.16, 18));
+      const bowl = cyl(0.48, 0.34, 0.24, matMetal, 0, 0.5, 0.2, 20);
+      bowl.scale.set(0.95, 1, 1.15);
+      g.add(bowl);
+
+      const basin = cyl(0.35, 0.26, 0.04, matWater, 0, 0.61, 0.2, 18);
+      basin.scale.set(0.92, 1, 1.12);
+      g.add(basin);
+
+      const seat = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.07, 12, 24),
+        matBlack
+      );
+      seat.rotation.x = Math.PI / 2;
+      seat.scale.set(0.95, 1.14, 1);
+      seat.position.set(0, 0.64, 0.2);
+      seat.castShadow = true;
+      g.add(seat);
+
+      // Rear tank / shroud + flush button
+      g.add(box(0.86, 0.92, 0.4, matMetal, 0, 0.46, -0.45));
+      g.add(box(0.92, 0.08, 0.44, matChrome, 0, 0.95, -0.45));
+      g.add(cyl(0.06, 0.06, 0.06, matChrome, 0, 1.01, -0.45, 12));
+      break;
+    }
+
+    case 'sink': {
+      const mode: SinkMount = opts?.sinkMount ?? 'freestanding';
+      if (mode === 'toilet_combo') {
+        // Prison Toilet + Integrated Sink Combo (~0.75m x 0.75m)
+        g.add(cyl(0.32, 0.4, 0.4, matMetal, 0, 0.2, 0.22, 18));
+        const bowl = cyl(0.45, 0.32, 0.22, matMetal, 0, 0.48, 0.26, 20);
+        bowl.scale.set(0.95, 1, 1.12);
+        g.add(bowl);
+        const basin = cyl(0.32, 0.24, 0.04, matWater, 0, 0.58, 0.26, 18);
+        basin.scale.set(0.92, 1, 1.1);
+        g.add(basin);
+        const seat = new THREE.Mesh(
+          new THREE.TorusGeometry(0.35, 0.065, 12, 22),
+          matBlack
+        );
+        seat.rotation.x = Math.PI / 2;
+        seat.scale.set(0.94, 1.1, 1);
+        seat.position.set(0, 0.61, 0.26);
+        g.add(seat);
+
+        // Tall rear stainless unit with integrated sink basin + faucet + mirror
+        g.add(box(0.95, 1.15, 0.55, matMetal, 0, 0.575, -0.38));
+        g.add(box(0.88, 0.06, 0.48, matChrome, 0, 1.17, -0.36));
+        g.add(box(0.62, 0.06, 0.34, matWater, 0, 1.18, -0.34));
+        // Faucet & backsplash
+        g.add(box(0.95, 0.55, 0.08, matMetal, 0, 1.44, -0.62));
+        g.add(box(0.62, 0.38, 0.02, matChrome, 0, 1.46, -0.57));
+        g.add(cyl(0.035, 0.035, 0.22, matChrome, 0, 1.28, -0.54, 10));
+        const spout = cyl(0.025, 0.025, 0.2, matChrome, 0, 1.38, -0.46, 10);
+        spout.rotation.x = Math.PI / 2.2;
+        g.add(spout);
+      } else {
+        // Freestanding Stainless Sink (~0.75m x 0.70m = 1.5 x 1.4 world units)
+        g.add(box(1.38, 0.16, 1.1, matMetal, 0, 0.96, 0));
+        g.add(box(1.44, 0.06, 1.16, matChrome, 0, 1.06, 0));
+        g.add(box(1.05, 0.06, 0.75, matWater, 0, 1.07, 0.06));
+        // Pedestal / legs
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, -0.42, 10));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, -0.42, 10));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, 0.42, 10));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, 0.42, 10));
+        g.add(cyl(0.14, 0.14, 0.88, matDarkMetal, 0, 0.44, -0.1, 12)); // drain pipe
+        // Backsplash + faucet + knobs
+        g.add(box(1.44, 0.34, 0.1, matMetal, 0, 1.24, -0.53));
+        g.add(cyl(0.04, 0.04, 0.28, matChrome, 0, 1.22, -0.44, 10));
+        const spout = cyl(0.03, 0.03, 0.24, matChrome, 0, 1.35, -0.34, 10);
+        spout.rotation.x = Math.PI / 2.2;
+        g.add(spout);
+        g.add(cyl(0.04, 0.04, 0.08, matChrome, -0.22, 1.12, -0.44, 10));
+        g.add(cyl(0.04, 0.04, 0.08, matChrome, 0.22, 1.12, -0.44, 10));
+      }
+      break;
+    }
+
+    case 'table': {
+      const sMat = opts?.seatingMaterial ?? 'wood';
+      const sCol = opts?.seatingColor ?? '#8b5a3c';
+      const topMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      g.add(box(1.62, 0.1, 1.38, topMat, 0, 0.84, 0));
+      g.add(box(1.66, 0.05, 1.42, matDarkMetal, 0, 0.78, 0));
+      for (const lx of [-0.66, 0.66]) {
+        for (const lz of [-0.52, 0.52]) {
+          g.add(cyl(0.05, 0.05, 0.76, matDarkMetal, lx, 0.38, lz, 10));
+        }
+      }
+      g.add(box(1.28, 0.06, 0.08, matDarkMetal, 0, 0.28, 0));
+      break;
+    }
+
+    case 'bench': {
+      const sMat = opts?.seatingMaterial ?? 'wood';
+      const sCol = opts?.seatingColor ?? '#8b5a3c';
+      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      for (const pz of [-0.24, 0, 0.24]) {
+        g.add(box(1.52, 0.06, 0.18, seatMat, 0, 0.52, pz));
+      }
+      g.add(box(0.1, 0.5, 0.68, matDarkMetal, -0.58, 0.25, 0));
+      g.add(box(0.1, 0.5, 0.68, matDarkMetal, 0.58, 0.25, 0));
+      break;
+    }
+
+    case 'chair': {
+      const sMat = opts?.seatingMaterial ?? 'wood';
+      const sCol = opts?.seatingColor ?? '#8b5a3c';
+      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      // Seat + backrest + 4 legs (~0.55m x 0.55m)
+      g.add(box(0.88, 0.08, 0.86, seatMat, 0, 0.58, 0.02));
+      g.add(box(0.88, 0.62, 0.08, seatMat, 0, 0.96, -0.37));
+      g.add(box(0.07, 0.68, 0.07, matDarkMetal, -0.38, 0.92, -0.38));
+      g.add(box(0.07, 0.68, 0.07, matDarkMetal, 0.38, 0.92, -0.38));
+      for (const lx of [-0.36, 0.36]) {
+        for (const lz of [-0.34, 0.36]) {
+          g.add(cyl(0.04, 0.035, 0.56, matDarkMetal, lx, 0.28, lz, 10));
+        }
+      }
+      break;
+    }
+
+    case 'stool': {
+      const sMat = opts?.seatingMaterial ?? 'metal';
+      const sCol = opts?.seatingColor ?? '#94a3b8';
+      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      // Round top + pedestal/4-leg base + footrest ring
+      g.add(cyl(0.42, 0.4, 0.1, seatMat, 0, 0.68, 0, 18));
+      g.add(cyl(0.07, 0.1, 0.62, matDarkMetal, 0, 0.33, 0, 12));
+      g.add(cyl(0.32, 0.36, 0.05, matDarkMetal, 0, 0.03, 0, 16));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 8, 18), matChrome);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.24;
+      g.add(ring);
+      break;
+    }
+
+    case 'desk': {
+      // Writing/Office desk (~0.75m x 0.65m) with drawer pedestal & lamp
+      g.add(box(1.56, 0.08, 1.05, matWood, 0, 0.84, 0));
+      g.add(box(0.5, 0.78, 0.96, matDarkMetal, 0.48, 0.39, 0));
+      g.add(box(0.42, 0.04, 0.06, matChrome, 0.48, 0.62, 0.5));
+      g.add(box(0.42, 0.04, 0.06, matChrome, 0.48, 0.36, 0.5));
+      g.add(cyl(0.04, 0.04, 0.8, matDarkMetal, -0.66, 0.4, -0.4, 10));
+      g.add(cyl(0.04, 0.04, 0.8, matDarkMetal, -0.66, 0.4, 0.4, 10));
+      g.add(box(0.32, 0.04, 0.24, matWhite, -0.25, 0.9, 0.1)); // papers
+      break;
+    }
+
+    case 'simple_desk': {
+      // Clean small 4-legged desk with nothing on it (~0.68m x 0.45m)
+      const sMat = opts?.seatingMaterial ?? 'wood';
+      const sCol = opts?.seatingColor ?? '#8b5a3c';
+      const topMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      g.add(box(1.36, 0.07, 0.88, topMat, 0, 0.82, 0));
+      for (const lx of [-0.58, 0.58]) {
+        for (const lz of [-0.34, 0.34]) {
+          g.add(cyl(0.04, 0.035, 0.8, matDarkMetal, lx, 0.4, lz, 10));
+        }
+      }
+      break;
+    }
+
+    case 'shelf': {
+      // Wall-mounted shelf with 2 steel brackets (use ↑/↓ to adjust height)
+      const sMat = opts?.seatingMaterial ?? 'wood';
+      const sCol = opts?.seatingColor ?? '#8b5a3c';
+      const plankMat = makeSeatingSurfaceMat(sMat, sCol);
+
+      g.add(box(1.36, 0.07, 0.48, plankMat, 0, 1.35, -0.24));
+      for (const bx of [-0.48, 0.48]) {
+        g.add(box(0.06, 0.24, 0.06, matDarkMetal, bx, 1.21, -0.45));
+        g.add(box(0.06, 0.06, 0.42, matDarkMetal, bx, 1.29, -0.24));
+      }
+      break;
+    }
+
+    case 'cabinet': {
+      // Customizable 1..4 locker cabinet, scalable 0.5x..1.5x
+      const lockers = Math.max(1, Math.min(4, opts?.cabinetLockers ?? 2));
+      const sc = Math.max(0.5, Math.min(1.5, opts?.cabinetScale ?? 1.0));
+      const totalW = 0.55 * lockers + 0.12;
+      const cabH = 2.05;
+      const cabD = 0.92;
+
+      const cabGrp = new THREE.Group();
+      cabGrp.add(box(totalW, cabH, cabD, matMetal, 0, cabH / 2, 0));
+      const doorW = (totalW - 0.1) / lockers - 0.04;
+      for (let i = 0; i < lockers; i++) {
+        const dx = -totalW / 2 + 0.07 + doorW / 2 + i * (doorW + 0.04);
+        cabGrp.add(box(doorW, cabH - 0.14, 0.04, matDarkMetal, dx, cabH / 2, cabD / 2 + 0.01));
+        cabGrp.add(box(doorW * 0.6, 0.04, 0.02, matChrome, dx, cabH - 0.28, cabD / 2 + 0.035));
+        cabGrp.add(box(doorW * 0.6, 0.04, 0.02, matChrome, dx, cabH - 0.36, cabD / 2 + 0.035));
+        cabGrp.add(box(0.04, 0.22, 0.05, matChrome, dx + doorW * 0.32, cabH * 0.52, cabD / 2 + 0.04));
+      }
+      cabGrp.scale.setScalar(sc);
+      g.add(cabGrp);
+      break;
+    }
+
+    case 'workbench': {
+      // Industrial workshop bench with vise & pegboard back
+      g.add(box(1.68, 0.1, 1.24, matWood, 0, 0.92, 0));
+      g.add(box(1.68, 0.88, 0.08, matDarkMetal, 0, 1.4, -0.58));
+      for (const lx of [-0.72, 0.72]) {
+        for (const lz of [-0.5, 0.5]) {
+          g.add(box(0.1, 0.88, 0.1, matDarkMetal, lx, 0.44, lz));
+        }
+      }
+      g.add(box(1.5, 0.06, 1.05, matDarkMetal, 0, 0.28, 0)); // lower shelf
+      g.add(box(0.24, 0.18, 0.28, matMetal, 0.55, 1.04, 0.42)); // bench vise
+      break;
+    }
+
+    case 'serving_table': {
+      g.add(box(1.75, 0.85, 0.86, matMetal, 0, 0.425, 0));
+      g.add(box(1.78, 0.05, 0.9, matChrome, 0, 0.87, 0));
+      // 3 food trays
+      const trayColors = [0xeab308, 0x22c55e, 0xef4444];
+      trayColors.forEach((col, i) => {
+        const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 });
+        g.add(box(0.45, 0.06, 0.55, m, -0.52 + i * 0.52, 0.91, 0));
+      });
+      // Sneeze guard
+      g.add(cyl(0.025, 0.025, 0.45, matChrome, -0.8, 1.1, -0.32, 8));
+      g.add(cyl(0.025, 0.025, 0.45, matChrome, 0.8, 1.1, -0.32, 8));
+      g.add(box(1.7, 0.04, 0.45, matGlass, 0, 1.32, -0.12));
+      break;
+    }
+
+    case 'stove': {
+      g.add(box(1.5, 0.98, 1.4, matMetal, 0, 0.49, 0));
+      g.add(box(1.5, 0.48, 0.14, matMetal, 0, 1.22, -0.63)); // backguard
+      // Oven door & handle
+      g.add(box(1.18, 0.54, 0.07, matDarkMetal, 0, 0.42, 0.72));
+      g.add(cyl(0.03, 0.03, 0.98, matChrome, 0, 0.64, 0.79, 8));
+      // 4 burners
+      for (const bx of [-0.38, 0.38]) {
+        for (const bz of [-0.28, 0.28]) {
+          g.add(cyl(0.2, 0.22, 0.05, matBlack, bx, 1.0, bz, 14));
+        }
+      }
+      break;
+    }
+
+    case 'fridge': {
+      g.add(box(1.48, 2.24, 1.32, matMetal, 0, 1.12, 0));
+      g.add(box(1.4, 0.24, 0.05, matDarkMetal, 0, 2.08, 0.67)); // top vent
+      g.add(box(0.66, 1.78, 0.05, matChrome, -0.36, 1.02, 0.67));
+      g.add(box(0.66, 1.78, 0.05, matChrome, 0.36, 1.02, 0.67));
+      g.add(box(0.05, 0.58, 0.07, matDarkMetal, -0.07, 1.15, 0.72));
+      g.add(box(0.05, 0.58, 0.07, matDarkMetal, 0.07, 1.15, 0.72));
+      break;
+    }
+
+    case 'showerhead': {
+      g.add(cyl(0.05, 0.05, 2.15, matChrome, 0, 1.075, -0.5, 10));
+      const arm = cyl(0.04, 0.04, 0.48, matChrome, 0, 2.12, -0.28, 10);
+      arm.rotation.x = Math.PI / 2.6;
+      g.add(arm);
+      const nozzle = cyl(0.05, 0.2, 0.12, matChrome, 0, 2.05, -0.04, 16);
+      nozzle.rotation.x = 0.35;
+      g.add(nozzle);
+      // Valve & floor drain
+      g.add(cyl(0.08, 0.08, 0.06, matChrome, 0, 1.15, -0.45, 12));
+      g.add(box(0.45, 0.02, 0.45, matDarkMetal, 0, 0.02, 0.1));
+      break;
+    }
+
+    case 'weight_bench': {
+      g.add(box(0.64, 0.14, 1.54, matLeather, 0, 0.52, 0.06));
+      g.add(box(0.16, 0.48, 0.16, matDarkMetal, 0, 0.24, 0.62));
+      g.add(box(0.16, 0.48, 0.16, matDarkMetal, 0, 0.24, -0.5));
+      // Uprights & barbell
+      g.add(box(0.1, 1.15, 0.1, matDarkMetal, -0.5, 0.58, -0.52));
+      g.add(box(0.1, 1.15, 0.1, matDarkMetal, 0.5, 0.58, -0.52));
+      const bar = cyl(0.035, 0.035, 1.76, matChrome, 0, 1.14, -0.52, 10);
+      bar.rotation.z = Math.PI / 2;
+      g.add(bar);
+      for (const side of [-1, 1]) {
+        const plate1 = cyl(0.28, 0.28, 0.07, matBlack, side * 0.72, 1.14, -0.52, 16);
+        plate1.rotation.z = Math.PI / 2;
+        const plate2 = cyl(0.21, 0.21, 0.06, matDarkMetal, side * 0.8, 1.14, -0.52, 16);
+        plate2.rotation.z = Math.PI / 2;
+        g.add(plate1, plate2);
+      }
+      break;
+    }
+
+    case 'tv': {
+      g.add(box(1.52, 0.68, 0.92, matWood, 0, 0.34, 0));
+      g.add(box(0.28, 0.2, 0.18, matBlack, 0, 0.76, -0.05));
+      g.add(box(1.5, 0.88, 0.1, matBlack, 0, 1.28, -0.04));
+      g.add(box(1.38, 0.76, 0.03, matScreen, 0, 1.28, 0.01));
+      break;
+    }
+
+    case 'bookshelf': {
+      g.add(box(1.54, 2.05, 0.72, matWood, 0, 1.025, 0));
+      const bookColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e, 0xa855f7];
+      for (const sy of [0.48, 0.98, 1.48]) {
+        g.add(box(1.44, 0.06, 0.68, matDarkMetal, 0, sy, 0.03));
+        for (let b = 0; b < 6; b++) {
+          const bMat = new THREE.MeshStandardMaterial({
+            color: bookColors[(b + Math.round(sy * 10)) % bookColors.length],
+            roughness: 0.75,
+          });
+          g.add(box(0.16, 0.32 + (b % 2) * 0.07, 0.42, bMat, -0.52 + b * 0.21, sy + 0.19, 0.1));
+        }
+      }
+      break;
+    }
+
+    case 'cctv': {
+      g.add(cyl(0.05, 0.06, 2.55, matDarkMetal, 0, 1.275, 0, 10));
+      const body = box(0.22, 0.18, 0.42, matWhite, 0, 2.52, 0.18);
+      g.add(body);
+      const lens = cyl(0.06, 0.06, 0.08, matBlack, 0, 2.52, 0.41, 12);
+      lens.rotation.x = Math.PI / 2;
+      g.add(lens);
+      const led = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 })
+      );
+      led.position.set(0.07, 2.57, 0.39);
+      g.add(led);
+      break;
+    }
+
+    case 'metal_detector': {
+      g.add(box(0.18, 2.32, 0.46, matDarkMetal, -0.78, 1.16, 0));
+      g.add(box(0.18, 2.32, 0.46, matDarkMetal, 0.78, 1.16, 0));
+      g.add(box(1.74, 0.24, 0.48, matDarkMetal, 0, 2.3, 0));
+      g.add(box(1.4, 0.04, 0.56, matBlack, 0, 0.02, 0));
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.08, 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.8 })
+      );
+      led.position.set(0, 2.3, 0);
+      g.add(led);
+      break;
+    }
+
+    case 'visitation_booth': {
+      // Counter + glass divider + 2 phones + 2 stools
+      g.add(box(1.68, 0.92, 0.76, matWood, 0, 0.46, 0));
+      g.add(box(1.68, 1.05, 0.06, matGlass, 0, 1.44, 0));
+      g.add(box(0.08, 1.1, 0.1, matDarkMetal, -0.8, 1.46, 0));
+      g.add(box(0.08, 1.1, 0.1, matDarkMetal, 0.8, 1.46, 0));
+      g.add(box(1.68, 0.08, 0.12, matDarkMetal, 0, 2.0, 0));
+      // Visitor & inmate phones
+      g.add(box(0.16, 0.26, 0.08, matBlack, -0.45, 1.25, 0.06));
+      g.add(box(0.16, 0.26, 0.08, matBlack, 0.45, 1.25, -0.06));
+      // 2 Stools
+      for (const sz of [-0.68, 0.68]) {
+        g.add(cyl(0.28, 0.28, 0.08, matMetal, 0, 0.55, sz, 14));
+        g.add(cyl(0.05, 0.07, 0.52, matDarkMetal, 0, 0.26, sz, 10));
+      }
+      break;
+    }
+
+    case 'phone': {
+      // Payphone booth/stand with stainless housing, keypad & handset
+      g.add(cyl(0.06, 0.08, 1.7, matDarkMetal, 0, 0.85, -0.2, 10));
+      g.add(box(0.62, 0.76, 0.46, matMetal, 0, 1.45, 0));
+      g.add(box(0.42, 0.54, 0.08, matDarkMetal, 0, 1.45, 0.2));
+      g.add(box(0.12, 0.34, 0.1, matBlack, -0.14, 1.48, 0.26)); // handset
+      break;
+    }
+
+    case 'vending_machine': {
+      // Illuminated snack & drink vending machine
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45 });
+      g.add(box(1.26, 2.18, 0.96, bodyMat, 0, 1.09, 0));
+      g.add(box(0.92, 1.28, 0.06, matGlass, -0.08, 1.36, 0.48));
+      const snackCols = [0xef4444, 0xeab308, 0x22c55e, 0x38bdf8];
+      for (let r = 0; r < 4; r++) {
+        g.add(box(0.84, 0.04, 0.3, matMetal, -0.08, 0.85 + r * 0.32, 0.32));
+        for (let c = 0; c < 3; c++) {
+          const sMat = new THREE.MeshStandardMaterial({ color: snackCols[(r + c) % 4] });
+          g.add(box(0.18, 0.2, 0.14, sMat, -0.34 + c * 0.26, 0.97 + r * 0.32, 0.34));
+        }
+      }
+      g.add(box(0.86, 0.26, 0.08, matBlack, -0.08, 0.38, 0.48)); // dispenser flap
+      g.add(box(0.18, 0.45, 0.06, matDarkMetal, 0.48, 1.28, 0.48)); // keypad
+      break;
+    }
+
+    case 'intake_desk': {
+      // Processing counter + monitor + mugshot camera
+      g.add(box(1.68, 0.94, 0.88, matWood, 0, 0.47, 0));
+      g.add(box(1.74, 0.08, 0.94, matChrome, 0, 0.96, 0));
+      g.add(box(0.56, 0.4, 0.06, matBlack, -0.35, 1.26, -0.1));
+      g.add(box(0.5, 0.34, 0.03, matScreen, -0.35, 1.26, -0.07));
+      g.add(box(0.24, 0.18, 0.24, matDarkMetal, 0.45, 1.1, 0.1)); // scanner
+      break;
+    }
+
+    case 'scanner_station': {
+      // Mugshot height backdrop + biometric fingerprint pedestal
+      g.add(box(1.4, 2.35, 0.14, matWhite, 0, 1.175, -0.58));
+      for (let h = 0.6; h <= 2.1; h += 0.25) {
+        g.add(box(1.2, 0.025, 0.02, matBlack, 0, h, -0.5));
+      }
+      g.add(cyl(0.12, 0.16, 1.05, matDarkMetal, 0.45, 0.525, 0.25, 12));
+      g.add(box(0.32, 0.08, 0.32, matScreen, 0.45, 1.08, 0.25));
+      break;
+    }
+
+    case 'uniform_rack': {
+      // Rolling steel rack with hanging orange/amber jumpsuits
+      g.add(box(1.5, 0.06, 0.58, matDarkMetal, 0, 0.1, 0));
+      g.add(cyl(0.035, 0.035, 1.65, matChrome, -0.7, 0.92, 0, 10));
+      g.add(cyl(0.035, 0.035, 1.65, matChrome, 0.7, 0.92, 0, 10));
+      const topBar = cyl(0.035, 0.035, 1.46, matChrome, 0, 1.72, 0, 10);
+      topBar.rotation.z = Math.PI / 2;
+      g.add(topBar);
+      const suitCols = [0xf59e0b, 0xea580c, 0xdc2626, 0xf59e0b];
+      for (let i = 0; i < 4; i++) {
+        const sMat = new THREE.MeshStandardMaterial({ color: suitCols[i], roughness: 0.75 });
+        g.add(box(0.16, 0.95, 0.44, sMat, -0.45 + i * 0.3, 1.18, 0));
+      }
+      break;
+    }
+
+    case 'guard_tower': {
+      // Tall 2-story steel lattice guard tower + elevated watch booth + spotlight
+      const legOffsets = [
+        [-0.72, -0.72],
+        [0.72, -0.72],
+        [-0.72, 0.72],
+        [0.72, 0.72],
+      ];
+      for (const [lx, lz] of legOffsets) {
+        g.add(box(0.14, 4.2, 0.14, matDarkMetal, lx, 2.1, lz));
+      }
+      // Cross braces
+      g.add(box(1.5, 0.08, 1.5, matDarkMetal, 0, 1.6, 0));
+      g.add(box(1.5, 0.08, 1.5, matDarkMetal, 0, 3.0, 0));
+      // Platform & armored booth (y = 4.2 .. 6.4)
+      g.add(box(1.92, 0.18, 1.92, matMetal, 0, 4.2, 0));
+      g.add(box(1.68, 0.85, 1.68, matDarkMetal, 0, 4.7, 0));
+      g.add(box(1.62, 0.95, 1.62, matGlass, 0, 5.6, 0));
+      g.add(box(1.96, 0.18, 1.96, matDarkMetal, 0, 6.15, 0));
+      // Searchlight
+      const lightHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.9 })
+      );
+      lightHead.position.set(0, 6.38, 0.65);
+      g.add(lightHead);
+      break;
+    }
+
+    case 'light': {
+      const lightColorHex = opts?.seatingColor ?? opts?.bedColor ?? '#fef08a';
+      const intensity = Math.max(0.3, Math.min(3.0, opts?.lightIntensity ?? 1.2));
+      const style: LightStyle = opts?.lightStyle ?? 'pendant';
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: lightColorHex,
+        emissive: lightColorHex,
+        emissiveIntensity: 1.45,
+        roughness: 0.2,
+      });
+
+      let lightY = 2.38;
+      let lightRange = 12;
+      let lightMult = 2.2;
+
+      if (style === 'floodlight') {
+        // Heavy security dual-head floodlight on a tall stanchion/bracket
+        g.add(cyl(0.14, 0.18, 0.08, matDarkMetal, 0, 0.04, 0, 12));
+        g.add(cyl(0.045, 0.055, 2.75, matDarkMetal, 0, 1.4, 0, 10));
+        g.add(box(0.56, 0.06, 0.08, matDarkMetal, 0, 2.78, 0.04));
+        for (const sx of [-0.18, 0.18]) {
+          const head = box(0.24, 0.18, 0.16, matDarkMetal, sx, 2.74, 0.12);
+          head.rotation.x = 0.38;
+          const lens = box(0.2, 0.14, 0.03, bulbMat, sx, 2.71, 0.2);
+          lens.rotation.x = 0.38;
+          g.add(head, lens);
+        }
+        lightY = 2.58;
+        lightRange = 18;
+        lightMult = 3.0;
+      } else if (style === 'standing_lamp') {
+        // Floor standing lamp with weighted base, slender pole, and drum shade
+        g.add(cyl(0.22, 0.24, 0.06, matDarkMetal, 0, 0.03, 0, 14));
+        g.add(cyl(0.03, 0.035, 1.58, matChrome, 0, 0.82, 0, 10));
+        const shadeMat = new THREE.MeshStandardMaterial({
+          color: 0xf1f5f9,
+          emissive: lightColorHex,
+          emissiveIntensity: 0.35,
+          roughness: 0.75,
+        });
+        g.add(cyl(0.22, 0.26, 0.36, shadeMat, 0, 1.66, 0, 14));
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbMat);
+        bulb.position.set(0, 1.6, 0);
+        g.add(bulb);
+        lightY = 1.62;
+        lightRange = 10;
+        lightMult = 1.8;
+      } else if (style === 'fluoro') {
+        // Rectangular ceiling fluorescent troffer with dual glowing tubes
+        g.add(box(1.42, 0.08, 0.44, matDarkMetal, 0, 2.92, 0));
+        g.add(box(1.36, 0.04, 0.38, matWhite, 0, 2.88, 0));
+        g.add(box(1.3, 0.05, 0.08, bulbMat, 0, 2.84, -0.09));
+        g.add(box(1.3, 0.05, 0.08, bulbMat, 0, 2.84, 0.09));
+        lightY = 2.68;
+        lightRange = 14;
+        lightMult = 2.5;
+      } else {
+        // Default: hanging ceiling pendant fixture
+        g.add(cyl(0.18, 0.22, 0.08, matDarkMetal, 0, 2.86, 0, 12));
+        g.add(cyl(0.03, 0.03, 0.22, matDarkMetal, 0, 2.74, 0, 8));
+        g.add(cyl(0.28, 0.14, 0.14, matDarkMetal, 0, 2.62, 0, 14));
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), bulbMat);
+        bulb.position.set(0, 2.54, 0);
+        g.add(bulb);
+      }
+
+      if (!opts?.isGhost) {
+        const pt = new THREE.PointLight(lightColorHex, intensity * lightMult, lightRange, 1.6);
+        pt.position.set(0, lightY, 0);
+        g.add(pt);
+      }
+      break;
+    }
+
+    case 'washing_machine': {
+      // Industrial steel washer with front-load drum window & dial panel
+      g.add(box(1.15, 1.35, 1.05, matWhite, 0, 0.68, 0));
+      g.add(box(1.18, 0.22, 0.12, matDarkMetal, 0, 1.24, 0.5));
+      const drumRing = cyl(0.36, 0.36, 0.08, matChrome, 0, 0.62, 0.53, 16);
+      drumRing.rotation.x = Math.PI / 2;
+      const drumGlass = cyl(0.28, 0.28, 0.1, matWater, 0, 0.62, 0.53, 16);
+      drumGlass.rotation.x = Math.PI / 2;
+      g.add(drumRing, drumGlass);
+      const knob = cyl(0.05, 0.05, 0.06, matChrome, 0.36, 1.24, 0.57, 10);
+      knob.rotation.x = Math.PI / 2;
+      g.add(knob);
+      break;
+    }
+
+    case 'ironing_board': {
+      // Folding X-frame legs, padded cloth board, and small iron
+      const leg1 = box(0.06, 1.05, 0.06, matMetal, -0.22, 0.45, 0);
+      leg1.rotation.z = 0.38;
+      const leg2 = box(0.06, 1.05, 0.06, matMetal, 0.22, 0.45, 0);
+      leg2.rotation.z = -0.38;
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.85 });
+      g.add(leg1, leg2, box(1.38, 0.07, 0.52, padMat, 0, 0.88, 0));
+      g.add(box(0.24, 0.1, 0.14, matChrome, 0.42, 0.96, 0));
+      break;
+    }
+
+    case 'workshop_press': {
+      // Heavy hydraulic press frame (orange/slate) with ram & die table
+      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4, metalness: 0.6 });
+      g.add(box(1.4, 0.2, 1.15, matDarkMetal, 0, 0.1, 0));
+      g.add(box(0.18, 1.85, 0.22, orangeMat, -0.58, 1.02, 0));
+      g.add(box(0.18, 1.85, 0.22, orangeMat, 0.58, 1.02, 0));
+      g.add(box(1.38, 0.26, 0.34, orangeMat, 0, 1.92, 0));
+      g.add(box(0.92, 0.16, 0.78, matMetal, 0, 0.78, 0));
+      g.add(cyl(0.1, 0.1, 0.55, matChrome, 0, 1.54, 0, 12));
+      g.add(box(0.45, 0.14, 0.45, matDarkMetal, 0, 1.24, 0));
+      break;
+    }
+
+    case 'ore_cart': {
+      // Wooden ties, steel rails, mining cart & rocky ore chunks
+      for (const tz of [-0.55, 0, 0.55]) {
+        g.add(box(1.4, 0.06, 0.12, matWood, 0, 0.03, tz));
+      }
+      g.add(box(0.08, 0.08, 1.65, matMetal, -0.44, 0.08, 0));
+      g.add(box(0.08, 0.08, 1.65, matMetal, 0.44, 0.08, 0));
+      for (const [wx, wz] of [[-0.44, -0.45], [0.44, -0.45], [-0.44, 0.45], [0.44, 0.45]]) {
+        const wheel = cyl(0.14, 0.14, 0.07, matDarkMetal, wx, 0.22, wz, 12);
+        wheel.rotation.z = Math.PI / 2;
+        g.add(wheel);
+      }
+      g.add(box(0.96, 0.58, 1.25, matDarkMetal, 0, 0.62, 0));
+      const oreMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+      const goldOreMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.5 });
+      g.add(box(0.45, 0.26, 0.48, oreMat, -0.15, 0.96, -0.2));
+      g.add(box(0.42, 0.3, 0.46, oreMat, 0.18, 0.98, 0.22));
+      g.add(box(0.28, 0.22, 0.28, goldOreMat, 0.02, 1.05, -0.02));
+      break;
+    }
+
+    case 'crop_plot': {
+      // Tilled soil bed with timber border & 3 rows of leafy green crops
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x452719, roughness: 0.95 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.8 });
+      const sproutMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.75 });
+      g.add(box(1.75, 0.16, 1.75, matWood, 0, 0.08, 0));
+      g.add(box(1.56, 0.18, 1.56, soilMat, 0, 0.1, 0));
+      for (const rz of [-0.46, 0, 0.46]) {
+        for (const cx of [-0.48, 0, 0.48]) {
+          g.add(cyl(0.14, 0.08, 0.34, leafMat, cx, 0.34, rz, 7));
+          g.add(cyl(0.09, 0.05, 0.18, sproutMat, cx, 0.52, rz, 7));
+        }
+      }
+      break;
+    }
+
+    case 'planter_box': {
+      // Wood/stone planter box with lush greenery and colorful flowers
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.95 });
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.78 });
+      const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc];
+      g.add(box(1.5, 0.42, 0.85, matWood, 0, 0.21, 0));
+      g.add(box(1.36, 0.44, 0.72, soilMat, 0, 0.22, 0));
+      for (let i = -2; i <= 2; i++) {
+        const fx = i * 0.28;
+        g.add(cyl(0.16, 0.12, 0.28, foliageMat, fx, 0.54, (i % 2) * 0.12, 8));
+        const fMat = new THREE.MeshStandardMaterial({
+          color: flowerColors[Math.abs(i) % flowerColors.length],
+          roughness: 0.55,
+        });
+        g.add(cyl(0.09, 0.06, 0.1, fMat, fx, 0.72, (i % 2) * 0.12, 7));
+      }
+      break;
+    }
+
+    case 'reading_table': {
+      // Long hardwood reading table with green banker's lamps
+      const surfMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor ?? '#8b5a3c');
+      g.add(box(1.78, 0.1, 1.05, surfMat, 0, 0.82, 0));
+      for (const [lx, lz] of [[-0.78, -0.42], [0.78, -0.42], [-0.78, 0.42], [0.78, 0.42]]) {
+        g.add(box(0.09, 0.78, 0.09, matDarkMetal, lx, 0.39, lz));
+      }
+      const lampShadeMat = new THREE.MeshStandardMaterial({
+        color: 0x16a34a,
+        emissive: 0x15803d,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+      });
+      for (const lx of [-0.46, 0.46]) {
+        g.add(cyl(0.09, 0.11, 0.04, matChrome, lx, 0.89, 0, 10));
+        g.add(cyl(0.02, 0.02, 0.26, matChrome, lx, 1.02, 0, 8));
+        g.add(box(0.24, 0.1, 0.14, lampShadeMat, lx, 1.15, 0));
+      }
+      break;
+    }
+
+    case 'chalkboard': {
+      // Free-standing / classroom chalkboard on dark easel frame
+      const boardMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.88 });
+      g.add(box(0.12, 2.0, 0.14, matWood, -0.78, 1.0, -0.55));
+      g.add(box(0.12, 2.0, 0.14, matWood, 0.78, 1.0, -0.55));
+      g.add(box(1.66, 0.08, 0.45, matWood, 0, 0.04, -0.55));
+      g.add(box(1.7, 1.12, 0.08, matWood, 0, 1.48, -0.54));
+      g.add(box(1.56, 0.98, 0.1, boardMat, 0, 1.48, -0.53));
+      g.add(box(1.5, 0.05, 0.16, matWood, 0, 0.94, -0.45));
+      g.add(box(0.14, 0.04, 0.05, matWhite, -0.35, 0.98, -0.43));
+      break;
+    }
+
+    case 'power_generator': {
+      // Industrial diesel-electric power station with exhaust stacks & glowing power beacon
+      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.45 });
+      const activeLed = new THREE.MeshStandardMaterial({
+        color: 0x4ade80,
+        emissive: 0x22c55e,
+        emissiveIntensity: 1.4,
+      });
+      g.add(box(1.72, 0.22, 1.65, matDarkMetal, 0, 0.11, 0));
+      g.add(box(1.58, 1.35, 1.45, yellowMat, 0, 0.89, 0));
+      g.add(box(1.22, 0.85, 1.48, matDarkMetal, 0, 0.88, 0));
+      for (const px of [-0.45, 0.45]) {
+        g.add(cyl(0.1, 0.12, 0.72, matMetal, px, 1.92, -0.42, 10));
+      }
+      g.add(cyl(0.1, 0.1, 0.12, activeLed, 0, 1.62, 0.52, 10));
+      break;
+    }
+
+    case 'water_pump': {
+      // Pressurized water pump tank with pressure gauge & manifold pipes
+      const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.55 });
+      const pumpLed = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 1.2,
+      });
+      g.add(box(1.62, 0.18, 1.56, matDarkMetal, 0, 0.09, 0));
+      g.add(cyl(0.55, 0.58, 1.42, blueMat, -0.18, 0.89, 0, 16));
+      g.add(cyl(0.24, 0.26, 0.85, matChrome, 0.48, 0.6, 0.15, 12));
+      g.add(box(0.8, 0.14, 0.14, matChrome, 0.15, 1.05, 0.15));
+      g.add(cyl(0.11, 0.11, 0.08, pumpLed, -0.18, 1.64, 0, 10));
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  return g;
+}
+
+export interface CharacterRig {
+  group: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  plumbob: THREE.Mesh;
+  torsoMat: THREE.MeshStandardMaterial;
+  pantsMat: THREE.MeshStandardMaterial;
+}
+
+export function createCharacterRig(opts: {
+  torsoColor: number;
+  pantsColor: number;
+  skinColor: string;
+  hairColor: string;
+  isGuard?: boolean;
+  isCook?: boolean;
+}): CharacterRig {
+  const group = new THREE.Group();
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: opts.skinColor, roughness: 0.65 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: opts.hairColor, roughness: 0.8 });
+  const torsoMat = new THREE.MeshStandardMaterial({ color: opts.torsoColor, roughness: 0.7 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pantsColor, roughness: 0.8 });
+
+  const leftLeg = box(0.2, 0.62, 0.22, pantsMat, -0.13, 0.31, 0);
+  const rightLeg = box(0.2, 0.62, 0.22, pantsMat, 0.13, 0.31, 0);
+  group.add(leftLeg, rightLeg);
+
+  const torso = box(0.5, 0.62, 0.28, torsoMat, 0, 0.93, 0);
+  group.add(torso);
+
+  group.add(box(0.15, 0.52, 0.18, torsoMat, -0.34, 0.92, 0));
+  group.add(box(0.15, 0.52, 0.18, torsoMat, 0.34, 0.92, 0));
+
+  const head = box(0.34, 0.34, 0.34, skinMat, 0, 1.44, 0);
+  group.add(head);
+
+  if (opts.isGuard) {
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+    group.add(box(0.37, 0.12, 0.37, capMat, 0, 1.63, 0));
+    group.add(box(0.34, 0.04, 0.18, capMat, 0, 1.58, 0.2));
+  } else if (opts.isCook) {
+    group.add(box(0.32, 0.24, 0.32, matWhite, 0, 1.68, 0));
+  } else {
+    group.add(box(0.36, 0.12, 0.36, hairMat, 0, 1.62, 0));
+  }
+
+  const plumbobGeo = new THREE.OctahedronGeometry(0.14, 0);
+  plumbobGeo.scale(0.8, 1.5, 0.8);
+  const plumbobMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x22c55e,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  });
+  const plumbob = new THREE.Mesh(plumbobGeo, plumbobMat);
+  plumbob.position.set(0, 2.08, 0);
+  plumbob.visible = false;
+  group.add(plumbob);
+
+  return { group, leftLeg, rightLeg, plumbob, torsoMat, pantsMat };
+}

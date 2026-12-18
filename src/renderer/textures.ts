@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+
+function makeCanvas(size = 128): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  return [canvas, ctx];
+}
+
+function finalizeTexture(canvas: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export interface PrisonTextures {
+  grass: THREE.CanvasTexture;
+  concrete: THREE.CanvasTexture;
+  tile: THREE.CanvasTexture;
+  wood: THREE.CanvasTexture;
+  yard: THREE.CanvasTexture;
+  brick: THREE.CanvasTexture;
+  stoneBrick: THREE.CanvasTexture;
+  metal: THREE.CanvasTexture;
+  concreteWall: THREE.CanvasTexture;
+}
+
+export function createPrisonTextures(): PrisonTextures {
+  // Grass
+  const [gc, gx] = makeCanvas(128);
+  gx.fillStyle = '#3f6237';
+  gx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 600; i++) {
+    gx.fillStyle = i % 2 === 0 ? '#497040' : '#35542e';
+    gx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  const grass = finalizeTexture(gc);
+
+  // Concrete
+  const [cc, cx] = makeCanvas(128);
+  cx.fillStyle = '#9ca3af';
+  cx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 500; i++) {
+    cx.fillStyle = i % 2 === 0 ? '#a6adb8' : '#8f96a2';
+    cx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  cx.strokeStyle = 'rgba(55,65,81,0.22)';
+  cx.lineWidth = 2;
+  cx.strokeRect(1, 1, 126, 126);
+  const concrete = finalizeTexture(cc);
+
+  // Floor Tile
+  const [tc, tx] = makeCanvas(128);
+  tx.fillStyle = '#cbd5e1';
+  tx.fillRect(0, 0, 128, 128);
+  tx.strokeStyle = '#94a3b8';
+  tx.lineWidth = 2;
+  for (let y = 0; y < 128; y += 32) {
+    for (let x = 0; x < 128; x += 32) {
+      tx.fillStyle = (x / 32 + y / 32) % 2 === 0 ? '#d6dee8' : '#c3cddb';
+      tx.fillRect(x, y, 32, 32);
+      tx.strokeRect(x, y, 32, 32);
+    }
+  }
+  const tile = finalizeTexture(tc);
+
+  // Wood Floor
+  const [wc, wx] = makeCanvas(128);
+  wx.fillStyle = '#8b5a3c';
+  wx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    wx.fillStyle = y % 32 === 0 ? '#966343' : '#7f5135';
+    wx.fillRect(0, y, 128, 15);
+    wx.fillStyle = '#5c3822';
+    wx.fillRect(0, y + 15, 128, 1);
+  }
+  const wood = finalizeTexture(wc);
+
+  // Yard Tarmac
+  const [yc, yx] = makeCanvas(128);
+  yx.fillStyle = '#525866';
+  yx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 650; i++) {
+    yx.fillStyle = i % 2 === 0 ? '#5d6473' : '#474d59';
+    yx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  const yard = finalizeTexture(yc);
+
+  // Brick Wall (neutral base so wallColor tints cleanly)
+  const [bc, bx] = makeCanvas(128);
+  bx.fillStyle = '#d4d4d8';
+  bx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 400; i++) {
+    bx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+    bx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  bx.fillStyle = '#9ca3af';
+  for (let row = 0; row < 8; row++) {
+    const y = row * 16;
+    bx.fillRect(0, y, 128, 2);
+    const offset = row % 2 === 0 ? 0 : 16;
+    for (let x = offset; x < 128; x += 32) {
+      bx.fillRect(x, y, 2, 16);
+    }
+  }
+  const brick = finalizeTexture(bc);
+
+  // Stone Brick Wall
+  const [sc, sx] = makeCanvas(128);
+  sx.fillStyle = '#cbd5e1';
+  sx.fillRect(0, 0, 128, 128);
+  for (let row = 0; row < 4; row++) {
+    const y = row * 32;
+    sx.fillStyle = '#64748b';
+    sx.fillRect(0, y, 128, 3);
+    const offset = row % 2 === 0 ? 0 : 32;
+    for (let x = offset; x < 128; x += 64) {
+      sx.fillRect(x, y, 3, 32);
+    }
+    for (let i = 0; i < 120; i++) {
+      sx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+      sx.fillRect(Math.random() * 128, y + Math.random() * 30, 3, 3);
+    }
+  }
+  const stoneBrick = finalizeTexture(sc);
+
+  // Metal Panel Wall
+  const [mc, mx] = makeCanvas(128);
+  mx.fillStyle = '#e2e8f0';
+  mx.fillRect(0, 0, 128, 128);
+  mx.strokeStyle = '#94a3b8';
+  mx.lineWidth = 3;
+  mx.strokeRect(4, 4, 120, 120);
+  mx.fillStyle = '#64748b';
+  for (const rx of [12, 112]) {
+    for (const ry of [12, 64, 112]) {
+      mx.fillRect(rx, ry, 4, 4);
+    }
+  }
+  const metal = finalizeTexture(mc);
+
+  // Concrete Wall
+  const [cwc, cwx] = makeCanvas(128);
+  cwx.fillStyle = '#e5e7eb';
+  cwx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 650; i++) {
+    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
+    cwx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  cwx.fillStyle = 'rgba(0,0,0,0.12)';
+  cwx.fillRect(0, 63, 128, 2);
+  const concreteWall = finalizeTexture(cwc);
+
+  return { grass, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
+}

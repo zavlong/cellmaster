@@ -1,0 +1,2815 @@
+import * as THREE from 'three';
+import {
+  BuildToolSelection,
+  CameraMode,
+  CellData,
+  DoorMaterial,
+  FLOOR_HEIGHT,
+  FurnitureType,
+  GRID_H,
+  GRID_W,
+  Inmate,
+  NUM_FLOORS,
+  SecurityLevel,
+  StaffMember,
+  TileType,
+  UniformConfig,
+  UtilityViewMode,
+  WallMaterial,
+} from '../types/prison';
+import { isDoorTile, isWallTile, ZONE_COLORS } from '../engine/catalog';
+import {
+  getCellPowerDemand,
+  getCellWaterDemand,
+  UtilityNetworkState,
+} from '../engine/utilities';
+import { createPrisonTextures, PrisonTextures } from './textures';
+import {
+  CharacterRig,
+  createCharacterRig,
+  createFurnitureMesh,
+} from './furnitureMesh';
+import { buildUniformRig } from './uniformBuilder';
+import { computeEnclosedIndoorMask } from '../engine/autoFloor';
+
+export interface SceneCallbacks {
+  onTileClick: (floor: number, x: number, z: number) => void;
+  onTileRangeBuild?: (floor: number, coords: Array<{ x: number; z: number }>) => void;
+  onAreaSelect?: (
+    floor: number,
+    minX: number,
+    minZ: number,
+    maxX: number,
+    maxZ: number,
+    isDeselect: boolean
+  ) => void;
+  onAreaMove?: (floor: number, dx: number, dz: number) => void;
+  onTileHover: (floor: number, x: number, z: number | null) => void;
+  onRightClick?: (floor: number, x: number | null, z: number | null) => void;
+  onEntityClick: (type: 'inmate' | 'staff', id: string) => void;
+  onFloorAutoChange?: (floor: number) => void;
+}
+
+export class PrisonScene {
+  private container: HTMLElement;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer;
+  private textures: PrisonTextures;
+  private callbacks: SceneCallbacks;
+
+  private floorGroups: THREE.Group[] = [];
+  private tileMeshes: (THREE.Group | null)[][][] = [];
+  private ceilingMeshes: (THREE.InstancedMesh | null)[] = new Array(NUM_FLOORS).fill(null);
+  private gridW = GRID_W;
+  private gridH = GRID_H;
+  private gridRef: CellData[][][] | null = null;
+  private characterLayer = new THREE.Group();
+  private characterRigs = new Map<string, CharacterRig>();
+  private inmateUniformKeys = new Map<string, string>();
+  private hoverMesh: THREE.Mesh;
+  private previewGroup = new THREE.Group();
+  private dragPreviewGroup = new THREE.Group();
+  private areaSelectGroup = new THREE.Group();
+  private pastePreviewGroup = new THREE.Group();
+  private utilityOverlayGroup = new THREE.Group();
+  private utilityView: UtilityViewMode = 'none';
+  private lastUtilityNet: UtilityNetworkState | null = null;
+  private clipboardCoords: Array<{ dx: number; dz: number }> = [];
+  private selectedWallSegment: {
+    floor: number;
+    x: number;
+    z: number;
+    seg: 'n' | 's' | 'e' | 'w';
+  } | null = null;
+  private previewTool: BuildToolSelection | null = null;
+  private dragStart: { x: number; z: number } | null = null;
+  private dragEnd: { x: number; z: number } | null = null;
+  private areaDragStart: { x: number; z: number } | null = null;
+  private areaDragEnd: { x: number; z: number } | null = null;
+  private areaDragDeselect = false;
+  private areaSelectedKeys = new Set<string>();
+  private moveSelStart: { x: number; z: number } | null = null;
+  private moveSelEnd: { x: number; z: number } | null = null;
+
+  private ambientLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+
+  // Camera state
+  private cameraMode: CameraMode = 'isometric';
+  private currentFloor = 0;
+  private showGhostFloors = true;
+  private followId: string | null = null;
+
+  // Orbit / Pan target for topdown & isometric
+  private target = new THREE.Vector3((GRID_W * 2) / 2, 0, (GRID_H * 2) / 2);
+  private yaw = Math.PI * 0.25; // 45 deg
+  private pitch = 0.85; // ~49 deg
+  private distance = 42;
+
+  // First-person state
+  private fpPos = new THREE.Vector3(32, 1.7, 46);
+  private fpYaw = Math.PI;
+  private fpPitch = -0.05;
+
+  // Input state
+  private keys = new Set<string>();
+  private isDraggingLook = false;
+  private isDraggingBuild = false;
+  private lastPointer = { x: 0, y: 0 };
+  private pointerDownPos = { x: 0, y: 0 };
+  private raycaster = new THREE.Raycaster();
+  private ndc = new THREE.Vector2();
+  private hoveredTile: { x: number; z: number } | null = null;
+
+  // Shared geometries & materials
+  private floorGeo = new THREE.BoxGeometry(2, 0.14, 2);
+  private zoneGeo = new THREE.PlaneGeometry(1.88, 1.88);
+  private wallGeo = new THREE.BoxGeometry(2, FLOOR_HEIGHT - 0.1, 2);
+  private doorFrameGeo = new THREE.BoxGeometry(2, 0.45, 0.4);
+  private doorLeafGeo = new THREE.BoxGeometry(1.7, FLOOR_HEIGHT - 0.6, 0.18);
+  private barGeo = new THREE.CylinderGeometry(0.05, 0.05, FLOOR_HEIGHT - 0.15, 6);
+  private stairStepGeo = new THREE.BoxGeometry(1.7, 0.24, 0.32);
+  private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private planeHit = new THREE.Vector3();
+
+  private matGrass: THREE.MeshStandardMaterial;
+  private matConcrete: THREE.MeshStandardMaterial;
+  private matTile: THREE.MeshStandardMaterial;
+  private matWood: THREE.MeshStandardMaterial;
+  private matYard: THREE.MeshStandardMaterial;
+  private matBrick: THREE.MeshStandardMaterial;
+  private matSteel: THREE.MeshStandardMaterial;
+  private matJailDoor: THREE.MeshStandardMaterial;
+  private matWoodDoor: THREE.MeshStandardMaterial;
+  private matStairs: THREE.MeshStandardMaterial;
+  private coloredFloorMats = new Map<string, THREE.MeshStandardMaterial>();
+  private wallMats = new Map<string, THREE.MeshStandardMaterial>();
+  private zoneMats = new Map<string, THREE.MeshBasicMaterial>();
+  private sharedGeos = new Set<THREE.BufferGeometry>();
+
+  private animFrameId = 0;
+  private disposed = false;
+
+  constructor(container: HTMLElement, callbacks: SceneCallbacks) {
+    this.container = container;
+    this.callbacks = callbacks;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0f172a);
+    this.scene.fog = new THREE.Fog(0x0f172a, 75, 165);
+    for (const g of [
+      this.floorGeo,
+      this.zoneGeo,
+      this.wallGeo,
+      this.doorFrameGeo,
+      this.doorLeafGeo,
+      this.barGeo,
+      this.stairStepGeo,
+    ]) {
+      this.sharedGeos.add(g);
+    }
+
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 260);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setSize(w, h);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(this.renderer.domElement);
+
+    this.textures = createPrisonTextures();
+    this.matGrass = new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.95 });
+    this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, roughness: 0.85 });
+    this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, roughness: 0.65 });
+    this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, roughness: 0.75 });
+    this.matYard = new THREE.MeshStandardMaterial({ map: this.textures.yard, roughness: 0.9 });
+    this.matBrick = new THREE.MeshStandardMaterial({ map: this.textures.brick, roughness: 0.82 });
+    this.matSteel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+    this.matJailDoor = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.7 });
+    this.matWoodDoor = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+    this.matStairs = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 });
+    for (const m of [
+      this.matGrass,
+      this.matConcrete,
+      this.matTile,
+      this.matWood,
+      this.matYard,
+      this.matBrick,
+      this.matSteel,
+      this.matJailDoor,
+      this.matWoodDoor,
+      this.matStairs,
+    ]) {
+      m.userData.shared = true;
+    }
+
+    // Lights
+    this.ambientLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+    this.scene.add(this.ambientLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    this.sunLight.position.set(48, 68, 42);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 160;
+    const d = 48;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+
+    // Init floor groups
+    for (let f = 0; f < NUM_FLOORS; f++) {
+      const grp = new THREE.Group();
+      grp.position.y = f * FLOOR_HEIGHT;
+      this.scene.add(grp);
+      this.floorGroups.push(grp);
+
+      const rows: (THREE.Group | null)[][] = [];
+      for (let z = 0; z < GRID_H; z++) {
+        rows.push(new Array(GRID_W).fill(null));
+      }
+      this.tileMeshes.push(rows);
+    }
+
+    this.scene.add(this.characterLayer);
+
+    // Hover highlight
+    this.hoverMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(2.02, 0.22, 2.02),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      })
+    );
+    this.hoverMesh.visible = false;
+    this.scene.add(this.hoverMesh);
+    this.previewGroup.visible = false;
+    this.scene.add(this.previewGroup);
+    this.dragPreviewGroup.visible = false;
+    this.scene.add(this.dragPreviewGroup);
+    this.areaSelectGroup.visible = false;
+    this.scene.add(this.areaSelectGroup);
+    this.pastePreviewGroup.visible = false;
+    this.scene.add(this.pastePreviewGroup);
+    this.utilityOverlayGroup.visible = false;
+    this.scene.add(this.utilityOverlayGroup);
+
+    this.bindEvents();
+    this.animate();
+  }
+
+  private bindEvents() {
+    const dom = this.renderer.domElement;
+
+    const onResize = () => {
+      if (this.disposed) return;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      this.keys.add(e.code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      this.keys.delete(e.code);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (e.shiftKey && (e.button === 0 || e.button === 2) && this.cameraMode !== 'firstperson') {
+        const tile = this.raycastFloorPlane(e);
+        if (tile) {
+          this.areaDragStart = tile;
+          this.areaDragEnd = tile;
+          this.areaDragDeselect = e.button === 2;
+          this.refreshAreaDragPreview();
+        }
+        return;
+      }
+      if (e.button === 2 || e.button === 1) {
+        this.isDraggingLook = true;
+      } else if (e.button === 0) {
+        if (
+          this.cameraMode !== 'firstperson' &&
+          (!this.previewTool || this.previewTool.category === 'inspect') &&
+          this.areaSelectedKeys.size > 0
+        ) {
+          const tile = this.raycastFloorPlane(e);
+          if (tile && this.areaSelectedKeys.has(`${tile.x},${tile.z}`)) {
+            this.moveSelStart = tile;
+            this.moveSelEnd = tile;
+            return;
+          }
+        }
+        this.isDraggingBuild = true;
+        const canDrag =
+          this.cameraMode !== 'firstperson' &&
+          this.previewTool &&
+          (this.previewTool.category === 'structure' ||
+            this.previewTool.category === 'zones');
+        if (canDrag) {
+          const tile = this.raycastFloorPlane(e);
+          if (tile) {
+            this.dragStart = tile;
+            this.dragEnd = tile;
+            this.refreshDragPreview();
+          }
+        }
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const dx = e.clientX - this.lastPointer.x;
+      const dy = e.clientY - this.lastPointer.y;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+
+      if (this.moveSelStart) {
+        const tile = this.raycastFloorPlane(e);
+        if (tile) {
+          this.moveSelEnd = tile;
+          this.areaSelectGroup.position.set(
+            (tile.x - this.moveSelStart.x) * 2,
+            0,
+            (tile.z - this.moveSelStart.z) * 2
+          );
+        }
+        this.updateHover(e);
+        return;
+      }
+
+      if (this.areaDragStart) {
+        const tile = this.raycastFloorPlane(e);
+        if (tile && (!this.areaDragEnd || tile.x !== this.areaDragEnd.x || tile.z !== this.areaDragEnd.z)) {
+          this.areaDragEnd = tile;
+          this.refreshAreaDragPreview();
+        }
+        this.updateHover(e);
+        return;
+      }
+
+      if (this.isDraggingLook) {
+        if (this.cameraMode === 'firstperson') {
+          this.fpYaw -= dx * 0.0045;
+          this.fpPitch = Math.max(-1.2, Math.min(1.1, this.fpPitch - dy * 0.0045));
+        } else {
+          this.yaw -= dx * 0.007;
+          if (this.cameraMode === 'isometric' || this.cameraMode === 'exterior') {
+            this.pitch = Math.max(0.45, Math.min(1.35, this.pitch + dy * 0.006));
+          }
+        }
+        return;
+      }
+
+      if (this.isDraggingBuild && this.dragStart) {
+        const tile = this.raycastFloorPlane(e);
+        if (tile && (!this.dragEnd || tile.x !== this.dragEnd.x || tile.z !== this.dragEnd.z)) {
+          this.dragEnd = tile;
+          this.refreshDragPreview();
+        }
+      }
+
+      this.updateHover(e);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const moved = Math.hypot(
+        e.clientX - this.pointerDownPos.x,
+        e.clientY - this.pointerDownPos.y
+      );
+      if (this.moveSelStart && this.moveSelEnd) {
+        const mdx = this.moveSelEnd.x - this.moveSelStart.x;
+        const mdz = this.moveSelEnd.z - this.moveSelStart.z;
+        this.areaSelectGroup.position.set(0, 0, 0);
+        this.moveSelStart = null;
+        this.moveSelEnd = null;
+        if (mdx !== 0 || mdz !== 0) {
+          this.callbacks.onAreaMove?.(this.currentFloor, mdx, mdz);
+        } else if (moved < 6) {
+          this.handleLeftClick(e);
+        }
+        this.isDraggingLook = false;
+        this.isDraggingBuild = false;
+        return;
+      }
+
+      if (this.areaDragStart && this.areaDragEnd) {
+        const minX = Math.min(this.areaDragStart.x, this.areaDragEnd.x);
+        const maxX = Math.max(this.areaDragStart.x, this.areaDragEnd.x);
+        const minZ = Math.min(this.areaDragStart.z, this.areaDragEnd.z);
+        const maxZ = Math.max(this.areaDragStart.z, this.areaDragEnd.z);
+        this.callbacks.onAreaSelect?.(
+          this.currentFloor,
+          minX,
+          minZ,
+          maxX,
+          maxZ,
+          this.areaDragDeselect
+        );
+        this.areaDragStart = null;
+        this.areaDragEnd = null;
+        this.dragPreviewGroup.visible = false;
+        this.isDraggingLook = false;
+        this.isDraggingBuild = false;
+        return;
+      }
+      if (e.button === 0) {
+        if (
+          this.dragStart &&
+          this.dragEnd &&
+          (this.dragStart.x !== this.dragEnd.x || this.dragStart.z !== this.dragEnd.z)
+        ) {
+          const coords = this.computeDragCoords();
+          if (coords.length > 0) {
+            this.callbacks.onTileRangeBuild?.(this.currentFloor, coords);
+          }
+        } else if (moved < 6) {
+          this.handleLeftClick(e);
+        }
+      } else if (e.button === 2 && moved < 6) {
+        const tile = this.raycastTargetTile(e);
+        this.callbacks.onRightClick?.(
+          this.currentFloor,
+          tile ? tile.x : null,
+          tile ? tile.z : null
+        );
+      }
+      this.dragStart = null;
+      this.dragEnd = null;
+      this.dragPreviewGroup.visible = false;
+      this.isDraggingLook = false;
+      this.isDraggingBuild = false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (this.cameraMode !== 'firstperson') {
+        const maxDist = Math.max(95, this.gridW * 2.2);
+        this.distance = Math.max(12, Math.min(maxDist, this.distance + e.deltaY * 0.06));
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => e.preventDefault();
+
+    window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: false });
+    dom.addEventListener('contextmenu', onContextMenu);
+
+    (this as unknown as { _cleanup: () => void })._cleanup = () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
+      dom.removeEventListener('contextmenu', onContextMenu);
+    };
+  }
+
+  private getNDC(e: PointerEvent) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private raycastTargetTile(e: PointerEvent): { x: number; z: number } | null {
+    this.getNDC(e);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const floorGrp = this.floorGroups[this.currentFloor];
+    if (floorGrp) {
+      const hits = this.raycaster.intersectObjects(floorGrp.children, true);
+      for (const h of hits) {
+        if (h.object.userData?.isFloorSlab || h.object.userData?.isCeilingSlab) continue;
+        let cur: THREE.Object3D | null = h.object;
+        while (cur) {
+          if (cur.userData?.tileCoord) {
+            return cur.userData.tileCoord as { x: number; z: number };
+          }
+          cur = cur.parent;
+        }
+      }
+    }
+    return this.raycastFloorPlane(e);
+  }
+
+  private disposeObject(root: THREE.Object3D) {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !this.sharedGeos.has(mesh.geometry)) {
+        mesh.geometry.dispose();
+      }
+      const disposeMat = (m: THREE.Material | undefined) => {
+        if (!m || m.userData?.shared) return;
+        m.dispose();
+      };
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach(disposeMat);
+      } else if (mesh.material) {
+        disposeMat(mesh.material);
+      }
+      if (mesh.userData?.ghostMat) {
+        disposeMat(mesh.userData.ghostMat as THREE.Material);
+      }
+    });
+  }
+
+  private clearGroup(grp: THREE.Group) {
+    while (grp.children.length > 0) {
+      const child = grp.children[0];
+      grp.remove(child);
+      this.disposeObject(child);
+    }
+  }
+
+  private raycastFloorPlane(e: PointerEvent): { x: number; z: number } | null {
+    this.getNDC(e);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    this.floorPlane.constant = -this.currentFloor * FLOOR_HEIGHT;
+    if (this.raycaster.ray.intersectPlane(this.floorPlane, this.planeHit)) {
+      const gx = Math.floor(this.planeHit.x / 2 + 0.5);
+      const gz = Math.floor(this.planeHit.z / 2 + 0.5);
+      if (gx >= 0 && gx < this.gridW && gz >= 0 && gz < this.gridH) {
+        return { x: gx, z: gz };
+      }
+    }
+    return null;
+  }
+
+  private updateHover(e: PointerEvent) {
+    if (this.cameraMode === 'firstperson') {
+      this.hoverMesh.visible = false;
+      this.previewGroup.visible = false;
+      this.pastePreviewGroup.visible = false;
+      return;
+    }
+    const tile = this.raycastFloorPlane(e);
+    if (tile) {
+      if (
+        this.hoveredTile &&
+        this.hoveredTile.x === tile.x &&
+        this.hoveredTile.z === tile.z &&
+        this.hoverMesh.visible
+      ) {
+        return;
+      }
+      this.hoveredTile = tile;
+      this.hoverMesh.visible = true;
+      this.hoverMesh.position.set(
+        tile.x * 2,
+        this.currentFloor * FLOOR_HEIGHT + 0.14,
+        tile.z * 2
+      );
+      this.callbacks.onTileHover(this.currentFloor, tile.x, tile.z);
+      this.refreshPreview();
+      this.refreshPastePreview();
+    } else if (this.hoveredTile !== null || this.hoverMesh.visible) {
+      this.hoveredTile = null;
+      this.hoverMesh.visible = false;
+      this.previewGroup.visible = false;
+      this.pastePreviewGroup.visible = false;
+      this.callbacks.onTileHover(this.currentFloor, 0, null);
+    }
+  }
+
+  public setPreviewTool(tool: BuildToolSelection | null) {
+    this.previewTool = tool;
+    this.refreshPreview();
+  }
+
+  private refreshPreview() {
+    this.clearGroup(this.previewGroup);
+    if (!this.hoveredTile || !this.previewTool || this.previewTool.category === 'inspect') {
+      this.previewGroup.visible = false;
+      return;
+    }
+
+    const { x, z } = this.hoveredTile;
+    const f = this.currentFloor;
+    this.previewGroup.position.set(x * 2, f * FLOOR_HEIGHT, z * 2);
+
+    const t = this.previewTool;
+    let built: THREE.Group | null = null;
+
+    if (
+      t.category === 'structure' &&
+      (t.id === 'wall' || t.id === 'wall_inner' || t.id === 'wall_outer' || t.id === 'window')
+    ) {
+      const isOuter = t.id === 'wall_outer';
+      const invalidFloor = isOuter && f > 0;
+      const fakeCell: CellData = {
+        floor: f,
+        x,
+        z,
+        floorTile: 'concrete',
+        tile:
+          t.id === 'window'
+            ? 'window'
+            : t.wallMaterial === 'iron_bars' || t.wallMaterial === 'fence'
+            ? 'wall_bars'
+            : 'wall_brick',
+        zone: 'none',
+        furniture: 'none',
+        rot: t.rot,
+        flip: t.flip,
+        offsetY: t.offsetY,
+        wallMaterial: t.wallMaterial,
+        wallColor: invalidFloor ? '#ef4444' : t.wallColor,
+        wallKind: isOuter ? 'outer' : 'inner',
+        wallThickness: t.wallThickness,
+        wallHeight: isOuter ? t.wallHeight : undefined,
+        barbedWire: isOuter ? t.barbedWire : false,
+        electrified: isOuter ? t.electrified : false,
+        wallAutoConnect: t.wallAutoConnect,
+        wallOffset: t.wallOffset,
+        windowWidth: t.windowWidth,
+        windowHeight: t.windowHeight,
+        windowSill: t.windowSill,
+        windowMaterial: t.windowMaterial,
+      };
+      built =
+        t.id === 'window'
+          ? this.buildWindowMesh(fakeCell, true)
+          : this.buildCustomWallMesh(fakeCell, true);
+    } else if (
+      t.category === 'furniture' ||
+      (t.category === 'utilities' &&
+        (t.id === 'power_generator' || t.id === 'water_pump'))
+    ) {
+      const fMesh = createFurnitureMesh(t.id as FurnitureType, {
+        bedStyle: t.bedStyle,
+        bedMaterial: t.bedMaterial,
+        bedColor: t.bedColor,
+        bedBase: t.bedBase,
+        bedMount: t.bedMount,
+        sinkMount: t.sinkMount,
+        seatingMaterial: t.seatingMaterial,
+        seatingColor: t.seatingColor,
+        cabinetLockers: t.cabinetLockers,
+        cabinetScale: t.cabinetScale,
+        lightIntensity: t.lightIntensity,
+        lightStyle: t.lightStyle,
+        isGhost: true,
+      });
+      const angle = (t.rot * Math.PI) / 2;
+      fMesh.rotation.y = angle;
+      if (t.flip) fMesh.scale.x = -1;
+      if (t.flipZ) fMesh.scale.z = -1;
+      const fBack = (t.furnitureOffset ?? 0) * 2;
+      const fSide = (t.furnitureOffsetX ?? 0) * 2;
+      fMesh.position.set(fSide, t.offsetY ?? 0, fBack);
+      built = new THREE.Group();
+      built.add(fMesh);
+      built.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = ((obj as THREE.Mesh).material as THREE.Material).clone();
+          m.transparent = true;
+          m.opacity = 0.55;
+          (obj as THREE.Mesh).material = m;
+        }
+      });
+    } else if (
+      t.category === 'structure' &&
+      (t.id === 'door_jail' || t.id === 'door_wooden' || t.id === 'door_fence')
+    ) {
+      const fakeCell: CellData = {
+        floor: f,
+        x,
+        z,
+        floorTile: 'concrete',
+        tile: t.id as TileType,
+        zone: 'none',
+        furniture: 'none',
+        rot: t.rot,
+        flip: t.flip,
+        offsetY: t.offsetY,
+        wallMaterial: t.wallMaterial,
+        wallColor: t.wallColor,
+        wallThickness: t.wallThickness,
+        wallOffset: t.wallOffset,
+        doorMaterial: t.doorMaterial,
+        doorColor: t.doorColor,
+        doorWidth: t.doorWidth,
+        doorHeight: t.doorHeight,
+        doorAction: t.doorAction,
+        doorOpen: t.doorOpen,
+        doorPanelMaterial: t.doorPanelMaterial,
+      };
+      built = this.buildDoorMesh(fakeCell, true);
+    }
+
+    if (built) {
+      if (t.category === 'structure') {
+        if (t.flip) built.scale.x = -1;
+        if (t.flipZ) built.scale.z = -1;
+        built.position.y += t.offsetY ?? 0;
+      }
+      this.previewGroup.add(built);
+      this.previewGroup.visible = true;
+    } else {
+      this.previewGroup.visible = false;
+    }
+  }
+
+  private computeDragCoords(): Array<{ x: number; z: number }> {
+    if (!this.dragStart || !this.dragEnd || !this.previewTool) return [];
+
+    // Orthogonal L-path for cables and water pipes
+    if (
+      this.previewTool.category === 'utilities' &&
+      (this.previewTool.id === 'power_cable' ||
+        this.previewTool.id === 'water_pipe' ||
+        this.previewTool.id === 'utility_remove')
+    ) {
+      const coords: Array<{ x: number; z: number }> = [];
+      let cx = this.dragStart.x;
+      let cz = this.dragStart.z;
+      const tx = this.dragEnd.x;
+      const tz = this.dragEnd.z;
+      const dx = Math.abs(tx - cx);
+      const dz = Math.abs(tz - cz);
+      coords.push({ x: cx, z: cz });
+      if (dx >= dz) {
+        while (cx !== tx) {
+          cx += Math.sign(tx - cx);
+          coords.push({ x: cx, z: cz });
+        }
+        while (cz !== tz) {
+          cz += Math.sign(tz - cz);
+          coords.push({ x: cx, z: cz });
+        }
+      } else {
+        while (cz !== tz) {
+          cz += Math.sign(tz - cz);
+          coords.push({ x: cx, z: cz });
+        }
+        while (cx !== tx) {
+          cx += Math.sign(tx - cx);
+          coords.push({ x: cx, z: cz });
+        }
+      }
+      return coords;
+    }
+
+    const minX = Math.min(this.dragStart.x, this.dragEnd.x);
+    const maxX = Math.max(this.dragStart.x, this.dragEnd.x);
+    const minZ = Math.min(this.dragStart.z, this.dragEnd.z);
+    const maxZ = Math.max(this.dragStart.z, this.dragEnd.z);
+
+    const isPerimeter =
+      this.previewTool.category === 'structure' &&
+      (this.previewTool.id === 'wall' ||
+        this.previewTool.id === 'wall_inner' ||
+        this.previewTool.id === 'wall_outer' ||
+        this.previewTool.id === 'window');
+
+    const coords: Array<{ x: number; z: number }> = [];
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (isPerimeter) {
+          if (x === minX || x === maxX || z === minZ || z === maxZ) {
+            coords.push({ x, z });
+          }
+        } else {
+          coords.push({ x, z });
+        }
+      }
+    }
+    return coords;
+  }
+
+  private refreshDragPreview() {
+    this.clearGroup(this.dragPreviewGroup);
+    const coords = this.computeDragCoords();
+    if (coords.length <= 1) {
+      this.dragPreviewGroup.visible = false;
+      return;
+    }
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: this.previewTool?.id === 'demolish' ? 0xef4444 : 0x38bdf8,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const geo = new THREE.BoxGeometry(1.94, 0.28, 1.94);
+    const y = this.currentFloor * FLOOR_HEIGHT + 0.16;
+
+    for (const c of coords) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(c.x * 2, y, c.z * 2);
+      this.dragPreviewGroup.add(m);
+    }
+    this.dragPreviewGroup.visible = true;
+  }
+
+  private refreshAreaDragPreview() {
+    this.clearGroup(this.dragPreviewGroup);
+    if (!this.areaDragStart || !this.areaDragEnd) {
+      this.dragPreviewGroup.visible = false;
+      return;
+    }
+    const minX = Math.min(this.areaDragStart.x, this.areaDragEnd.x);
+    const maxX = Math.max(this.areaDragStart.x, this.areaDragEnd.x);
+    const minZ = Math.min(this.areaDragStart.z, this.areaDragEnd.z);
+    const maxZ = Math.max(this.areaDragStart.z, this.areaDragEnd.z);
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: this.areaDragDeselect ? 0xf43f5e : 0x3b82f6,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    const w = (maxX - minX + 1) * 2;
+    const d = (maxZ - minZ + 1) * 2;
+    const boxGeo = new THREE.BoxGeometry(w, 0.25, d);
+    const mesh = new THREE.Mesh(boxGeo, mat);
+    mesh.position.set(
+      minX + maxX,
+      this.currentFloor * FLOOR_HEIGHT + 0.14,
+      minZ + maxZ
+    );
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(boxGeo),
+      new THREE.LineBasicMaterial({ color: this.areaDragDeselect ? 0xfb7185 : 0x60a5fa })
+    );
+    outline.position.copy(mesh.position);
+    this.dragPreviewGroup.add(mesh, outline);
+    this.dragPreviewGroup.visible = true;
+  }
+
+  public setAreaSelection(floor: number, keys: Set<string>) {
+    this.areaSelectedKeys = new Set(keys);
+    this.clearGroup(this.areaSelectGroup);
+    if (keys.size === 0) {
+      this.areaSelectGroup.visible = false;
+      return;
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x3b82f6,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const geo = new THREE.BoxGeometry(1.94, 0.12, 1.94);
+    const y = floor * FLOOR_HEIGHT + 0.08;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (const k of keys) {
+      const [xs, zs] = k.split(',');
+      const x = Number(xs);
+      const z = Number(zs);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x * 2, y, z * 2);
+      this.areaSelectGroup.add(m);
+    }
+    const bw = (maxX - minX + 1) * 2;
+    const bd = (maxZ - minZ + 1) * 2;
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, 0.2, bd)),
+      new THREE.LineBasicMaterial({ color: 0x60a5fa })
+    );
+    outline.position.set(minX + maxX, y + 0.05, minZ + maxZ);
+    this.areaSelectGroup.add(outline);
+    this.areaSelectGroup.visible = true;
+  }
+
+  public setClipboardCoords(coords: Array<{ dx: number; dz: number }> | null) {
+    this.clipboardCoords = coords ?? [];
+    this.refreshPastePreview();
+  }
+
+  private refreshPastePreview() {
+    this.clearGroup(this.pastePreviewGroup);
+    if (
+      this.clipboardCoords.length === 0 ||
+      !this.hoveredTile ||
+      this.cameraMode === 'firstperson'
+    ) {
+      this.pastePreviewGroup.visible = false;
+      return;
+    }
+
+    const fillMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x34d399 });
+    const tileGeo = new THREE.BoxGeometry(1.94, 0.14, 1.94);
+    const y = this.currentFloor * FLOOR_HEIGHT + 0.1;
+
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (const c of this.clipboardCoords) {
+      const tx = this.hoveredTile.x + c.dx;
+      const tz = this.hoveredTile.z + c.dz;
+      if (tx < 0 || tx >= this.gridW || tz < 0 || tz >= this.gridH) continue;
+      if (tx < minX) minX = tx;
+      if (tx > maxX) maxX = tx;
+      if (tz < minZ) minZ = tz;
+      if (tz > maxZ) maxZ = tz;
+      const m = new THREE.Mesh(tileGeo, fillMat);
+      m.position.set(tx * 2, y, tz * 2);
+      this.pastePreviewGroup.add(m);
+    }
+
+    if (minX <= maxX && minZ <= maxZ) {
+      const bw = (maxX - minX + 1) * 2;
+      const bd = (maxZ - minZ + 1) * 2;
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, 0.24, bd)),
+        edgeMat
+      );
+      outline.position.set(minX + maxX, y + 0.06, minZ + maxZ);
+      this.pastePreviewGroup.add(outline);
+      this.pastePreviewGroup.visible = true;
+    } else {
+      this.pastePreviewGroup.visible = false;
+    }
+  }
+
+  private handleLeftClick(e: PointerEvent) {
+    this.getNDC(e);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+
+    // Check characters first
+    const charHits = this.raycaster.intersectObjects(this.characterLayer.children, true);
+    if (charHits.length > 0) {
+      let obj: THREE.Object3D | null = charHits[0].object;
+      while (obj && !obj.userData.entityId) {
+        obj = obj.parent;
+      }
+      if (obj?.userData.entityId) {
+        this.callbacks.onEntityClick(obj.userData.entityType, obj.userData.entityId);
+        return;
+      }
+    }
+
+    const useTargetHit =
+      this.previewTool?.id === 'demolish' || this.previewTool?.category === 'inspect';
+    const tile = useTargetHit ? this.raycastTargetTile(e) : this.raycastFloorPlane(e);
+    if (tile) {
+      this.callbacks.onTileClick(this.currentFloor, tile.x, tile.z);
+    }
+  }
+
+  public setCameraMode(mode: CameraMode) {
+    if (mode === this.cameraMode) return;
+    if (mode === 'firstperson') {
+      this.fpPos.set(this.target.x, this.currentFloor * FLOOR_HEIGHT + 1.7, this.target.z);
+      this.fpYaw = this.yaw;
+      this.fpPitch = -0.05;
+      this.camera.fov = 65;
+    } else if (mode === 'topdown') {
+      this.pitch = 1.52; // ~87 deg top-down
+      this.camera.fov = 36;
+    } else if (mode === 'exterior') {
+      this.pitch = 0.72; // 3D exterior orbit view
+      this.camera.fov = 45;
+    } else {
+      this.pitch = 0.85; // ~49 deg 2.5D isometric
+      this.camera.fov = 45;
+    }
+    this.camera.updateProjectionMatrix();
+    this.cameraMode = mode;
+    this.updateFloorVisibility();
+  }
+
+  public rotateCameraStep(deltaYaw: number) {
+    this.yaw += deltaYaw;
+    this.fpYaw += deltaYaw;
+  }
+
+  public adjustCameraHeight(deltaY: number) {
+    this.target.y = Math.max(-2, Math.min(NUM_FLOORS * FLOOR_HEIGHT + 6, this.target.y + deltaY));
+    this.fpPos.y = Math.max(0.5, Math.min(NUM_FLOORS * FLOOR_HEIGHT + 6, this.fpPos.y + deltaY));
+  }
+
+  /** Returns cardinal [dx, dz] unit vectors for screen-right and screen-up based on camera yaw */
+  public getScreenCardinalAxes(): { right: [number, number]; up: [number, number] } {
+    const yaw = this.cameraMode === 'firstperson' ? this.fpYaw : this.yaw;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+
+    const snap = (x: number, z: number): [number, number] =>
+      Math.abs(x) >= Math.abs(z) ? [x >= 0 ? 1 : -1, 0] : [0, z >= 0 ? 1 : -1];
+
+    return {
+      right: snap(rx, rz),
+      up: snap(fx, fz),
+    };
+  }
+
+  public setFloor(floor: number) {
+    const clamped = Math.max(0, Math.min(NUM_FLOORS - 1, floor));
+    this.currentFloor = clamped;
+    this.target.y = clamped * FLOOR_HEIGHT;
+    this.fpPos.y = clamped * FLOOR_HEIGHT + 1.7;
+    this.updateFloorVisibility();
+    if (this.gridRef && this.utilityView !== 'none') {
+      this.refreshUtilityOverlay(this.gridRef, this.lastUtilityNet ?? undefined);
+    }
+  }
+
+  public setUtilityView(mode: UtilityViewMode, net?: UtilityNetworkState) {
+    this.utilityView = mode;
+    if (net) this.lastUtilityNet = net;
+    if (this.gridRef) {
+      this.refreshUtilityOverlay(this.gridRef, this.lastUtilityNet ?? undefined);
+    }
+  }
+
+  public refreshUtilityOverlay(grid: CellData[][][], net?: UtilityNetworkState) {
+    this.clearGroup(this.utilityOverlayGroup);
+    if (net) this.lastUtilityNet = net;
+    if (this.utilityView === 'none') {
+      this.utilityOverlayGroup.visible = false;
+      return;
+    }
+
+    const f = this.currentFloor;
+    const fGrid = grid[f];
+    if (!fGrid) {
+      this.utilityOverlayGroup.visible = false;
+      return;
+    }
+
+    const isPower = this.utilityView === 'power';
+    const w = fGrid[0]?.length ?? this.gridW;
+    const h = fGrid.length;
+    const y = f * FLOOR_HEIGHT + 0.18;
+
+    const conduitMat = new THREE.MeshBasicMaterial({
+      color: isPower ? 0xfacc15 : 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const okMat = new THREE.MeshBasicMaterial({
+      color: isPower ? 0x22c55e : 0x06b6d4,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const warnMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+
+    const nodeGeo = new THREE.BoxGeometry(0.32, 0.08, 0.32);
+    const armXGeo = new THREE.BoxGeometry(1.0, 0.06, 0.18);
+    const armZGeo = new THREE.BoxGeometry(0.18, 0.06, 1.0);
+    const ringGeo = new THREE.RingGeometry(0.55, 0.88, 20);
+    ringGeo.rotateX(-Math.PI / 2);
+
+    const hasConduit = (c: CellData | undefined): boolean => {
+      if (!c) return false;
+      if (isPower) {
+        return Boolean(
+          c.powerCable ||
+            c.furniture === 'power_generator' ||
+            c.furnitureList?.some((i) => i.type === 'power_generator')
+        );
+      }
+      return Boolean(
+        c.waterPipe ||
+          c.furniture === 'water_pump' ||
+          c.furnitureList?.some((i) => i.type === 'water_pump')
+      );
+    };
+
+    const mask = isPower ? net?.poweredMask[f] : net?.wateredMask[f];
+
+    for (let z = 0; z < h; z++) {
+      for (let x = 0; x < w; x++) {
+        const cell = fGrid[z][x];
+        if (hasConduit(cell)) {
+          const hub = new THREE.Mesh(nodeGeo, conduitMat);
+          hub.position.set(x * 2, y, z * 2);
+          this.utilityOverlayGroup.add(hub);
+
+          if (x + 1 < w && hasConduit(fGrid[z][x + 1])) {
+            const link = new THREE.Mesh(armXGeo, conduitMat);
+            link.position.set(x * 2 + 1, y, z * 2);
+            this.utilityOverlayGroup.add(link);
+          }
+          if (z + 1 < h && hasConduit(fGrid[z + 1][x])) {
+            const link = new THREE.Mesh(armZGeo, conduitMat);
+            link.position.set(x * 2, y, z * 2 + 1);
+            this.utilityOverlayGroup.add(link);
+          }
+        }
+
+        const demand = isPower ? getCellPowerDemand(cell) : getCellWaterDemand(cell);
+        if (demand > 0) {
+          const supplied = mask ? mask[z * w + x] === 1 : false;
+          const ring = new THREE.Mesh(ringGeo, supplied ? okMat : warnMat);
+          ring.position.set(x * 2, y + 0.02, z * 2);
+          this.utilityOverlayGroup.add(ring);
+        }
+      }
+    }
+
+    this.utilityOverlayGroup.visible = true;
+  }
+
+  public setFollowEntity(id: string | null) {
+    this.followId = id;
+  }
+
+  public setSelectedWallSegment(
+    seg: { floor: number; x: number; z: number; seg: 'n' | 's' | 'e' | 'w' } | null
+  ) {
+    const prev = this.selectedWallSegment;
+    this.selectedWallSegment = seg;
+    if (prev && this.gridRef?.[prev.floor]?.[prev.z]?.[prev.x]) {
+      this.rebuildTile(this.gridRef[prev.floor][prev.z][prev.x]);
+    }
+    if (seg && this.gridRef?.[seg.floor]?.[seg.z]?.[seg.x]) {
+      this.rebuildTile(this.gridRef[seg.floor][seg.z][seg.x]);
+    }
+  }
+
+  public getHitWallSegment(
+    clientX: number,
+    clientY: number
+  ): { floor: number; x: number; z: number; seg: 'n' | 's' | 'e' | 'w' } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.floorGroups[this.currentFloor].children, true);
+    for (const h of hits) {
+      let cur: THREE.Object3D | null = h.object;
+      while (cur) {
+        if (cur.userData?.wallSegment && cur.userData?.wallCell) {
+          const wc = cur.userData.wallCell as { floor: number; x: number; z: number };
+          return {
+            floor: wc.floor,
+            x: wc.x,
+            z: wc.z,
+            seg: cur.userData.wallSegment as 'n' | 's' | 'e' | 'w',
+          };
+        }
+        cur = cur.parent;
+      }
+    }
+    return null;
+  }
+
+  public setShowGhostFloors(show: boolean) {
+    this.showGhostFloors = show;
+    this.updateFloorVisibility();
+  }
+
+  private updateFloorVisibility() {
+    for (let f = 0; f < NUM_FLOORS; f++) {
+      const grp = this.floorGroups[f];
+
+      if (this.cameraMode === 'firstperson' || this.cameraMode === 'exterior') {
+        grp.visible = true;
+        this.applyFloorOpacity(grp, 1.0, false);
+      } else if (f === this.currentFloor) {
+        grp.visible = true;
+        this.applyFloorOpacity(grp, 1.0, false);
+      } else if (!this.showGhostFloors) {
+        grp.visible = false;
+      } else if (f < this.currentFloor) {
+        grp.visible = true;
+        this.applyFloorOpacity(grp, 0.28, false);
+      } else {
+        grp.visible = true;
+        this.applyFloorOpacity(grp, 0.16, true);
+      }
+
+      const ceil = this.ceilingMeshes[f];
+      if (ceil) {
+        const ceilMat = ceil.material as THREE.MeshStandardMaterial;
+        if (this.cameraMode === 'firstperson' || this.cameraMode === 'exterior') {
+          ceil.visible = true;
+          ceilMat.opacity = this.cameraMode === 'exterior' ? 1.0 : 0.95;
+          ceilMat.depthWrite = true;
+        } else if (f === this.currentFloor) {
+          ceil.visible = true;
+          ceilMat.opacity = 0.13;
+          ceilMat.depthWrite = false;
+        } else if (f < this.currentFloor && this.showGhostFloors) {
+          ceil.visible = true;
+          ceilMat.opacity = 0.35;
+          ceilMat.depthWrite = false;
+        } else {
+          ceil.visible = false;
+        }
+      }
+    }
+  }
+
+  private applyFloorOpacity(grp: THREE.Group, opacity: number, hideSlabs: boolean) {
+    const isSolid = opacity >= 0.99;
+    const hideUpperGrid = this.cameraMode === 'exterior' || this.cameraMode === 'firstperson';
+    grp.traverse((obj) => {
+      if (obj.userData?.isUpperGridGuide) {
+        obj.visible = !hideUpperGrid && !hideSlabs;
+        return;
+      }
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      if (mesh.userData.isFloorSlab) {
+        mesh.visible = !hideSlabs;
+        if (hideSlabs) return;
+      }
+
+      if (!mesh.userData.solidMat) {
+        mesh.userData.solidMat = mesh.material;
+      }
+
+      if (isSolid) {
+        mesh.material = mesh.userData.solidMat;
+      } else {
+        const cachedOpacity = mesh.userData.ghostOpacity;
+        if (!mesh.userData.ghostMat || cachedOpacity !== opacity) {
+          const base = mesh.userData.solidMat as THREE.Material;
+          const ghost = base.clone();
+          ghost.transparent = true;
+          const baseOp = base.transparent ? base.opacity : 1;
+          ghost.opacity = baseOp * opacity;
+          ghost.depthWrite = false;
+          mesh.userData.ghostMat = ghost;
+          mesh.userData.ghostOpacity = opacity;
+        }
+        mesh.material = mesh.userData.ghostMat;
+      }
+    });
+  }
+
+  public updateLighting(hour: number, lightsOutAtNight: boolean) {
+    const isNight = hour >= 22 || hour < 6;
+    if (isNight) {
+      this.ambientLight.intensity = lightsOutAtNight ? 0.32 : 0.52;
+      this.sunLight.intensity = 0.28;
+      this.sunLight.color.setHex(0x93c5fd);
+      (this.scene.background as THREE.Color).setHex(0x060b16);
+    } else {
+      const noonFactor = 1 - Math.abs(hour - 13) / 10;
+      this.ambientLight.intensity = 0.72 + noonFactor * 0.2;
+      this.sunLight.intensity = 1.0 + noonFactor * 0.45;
+      this.sunLight.color.setHex(0xfffbeb);
+      (this.scene.background as THREE.Color).setHex(0x0f172a);
+    }
+  }
+
+  public rebuildTile(cell: CellData) {
+    const existing = this.tileMeshes[cell.floor][cell.z][cell.x];
+    if (existing) {
+      this.floorGroups[cell.floor].remove(existing);
+      this.disposeObject(existing);
+      this.tileMeshes[cell.floor][cell.z][cell.x] = null;
+    }
+
+    if (
+      cell.floor === 0 &&
+      cell.floorTile === 'concrete' &&
+      !cell.floorColor &&
+      cell.tile === 'concrete' &&
+      cell.zone === 'none' &&
+      cell.furniture === 'none' &&
+      (!cell.furnitureList || cell.furnitureList.length === 0)
+    ) {
+      return;
+    }
+
+    if (
+      cell.floorTile === 'empty' &&
+      cell.tile === 'empty' &&
+      cell.furniture === 'none' &&
+      (!cell.furnitureList || cell.furnitureList.length === 0)
+    ) {
+      return;
+    }
+
+    const grp = new THREE.Group();
+    grp.position.set(cell.x * 2, 0, cell.z * 2);
+
+    // Separate floor layer beneath walls, windows, doors & furniture
+    // On Floor 0, default untinted 'concrete' is handled by the single baseSlab plane
+    if (!(cell.floor === 0 && cell.floorTile === 'concrete' && !cell.floorColor)) {
+      const floorMat = this.getFloorMat(cell.floorTile, cell.floorColor);
+      if (floorMat) {
+        const slab = new THREE.Mesh(this.floorGeo, floorMat);
+        slab.position.y = -0.055;
+        slab.receiveShadow = true;
+        slab.userData.isFloorSlab = true;
+        grp.add(slab);
+      }
+    }
+
+    // Zone overlay (cached material per zone type)
+    if (cell.zone !== 'none') {
+      let zMat = this.zoneMats.get(cell.zone);
+      if (!zMat) {
+        zMat = new THREE.MeshBasicMaterial({
+          color: ZONE_COLORS[cell.zone],
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+        });
+        zMat.userData.shared = true;
+        this.zoneMats.set(cell.zone, zMat);
+      }
+      const zPlane = new THREE.Mesh(this.zoneGeo, zMat);
+      zPlane.rotation.x = -Math.PI / 2;
+      zPlane.position.y = 0.02;
+      grp.add(zPlane);
+    }
+
+    // Walls / Windows / Doors / Stairs
+    if (cell.tile === 'window') {
+      const wMesh = this.buildWindowMesh(cell, false);
+      if (cell.flip) wMesh.scale.x = -1;
+      if (cell.flipZ) wMesh.scale.z = -1;
+      wMesh.position.y += cell.offsetY ?? 0;
+      grp.add(wMesh);
+    } else if (isWallTile(cell.tile)) {
+      const wallMesh = this.buildCustomWallMesh(cell, false);
+      if (cell.flip) wallMesh.scale.x = -1;
+      if (cell.flipZ) wallMesh.scale.z = -1;
+      wallMesh.position.y += cell.offsetY ?? 0;
+      grp.add(wallMesh);
+    } else if (
+      cell.tile === 'door_jail' ||
+      cell.tile === 'door_wooden' ||
+      cell.tile === 'door_fence'
+    ) {
+      const doorMesh = this.buildDoorMesh(cell, false);
+      if (cell.flip) doorMesh.scale.x = -1;
+      if (cell.flipZ) doorMesh.scale.z = -1;
+      doorMesh.position.y += cell.offsetY ?? 0;
+      grp.add(doorMesh);
+    } else if (cell.tile === 'stairs_up' || cell.tile === 'stairs_down') {
+      for (let s = 0; s < 6; s++) {
+        const step = new THREE.Mesh(this.stairStepGeo, this.matStairs);
+        step.position.set(0, 0.14 + s * 0.5, -0.75 + s * 0.3);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        grp.add(step);
+      }
+    }
+
+    // Furniture (supports multiple items per block via furnitureList)
+    const itemsToRender =
+      cell.furnitureList && cell.furnitureList.length > 0
+        ? cell.furnitureList
+        : cell.furniture !== 'none'
+        ? [
+            {
+              type: cell.furniture,
+              rot: cell.rot,
+              flip: cell.flip,
+              flipZ: cell.flipZ,
+              offsetY: cell.offsetY,
+              offsetX: cell.furnitureOffsetX,
+              offsetZ: cell.furnitureOffset,
+              style: cell.furnitureStyle,
+              material: cell.furnitureMaterial,
+              color: cell.furnitureColor,
+              base: cell.furnitureBase,
+              mount: cell.furnitureMount,
+              sinkMount: cell.furnitureSinkMount,
+              cabinetLockers: cell.cabinetLockers,
+              cabinetScale: cell.cabinetScale,
+              lightIntensity: cell.lightIntensity,
+              lightStyle: cell.lightStyle,
+            },
+          ]
+        : [];
+
+    grp.userData.tileCoord = { x: cell.x, z: cell.z };
+    for (const item of itemsToRender) {
+      const fMesh = createFurnitureMesh(item.type as FurnitureType, {
+        bedStyle: item.style,
+        bedMaterial: item.material,
+        bedColor: item.color,
+        bedBase: item.base,
+        bedMount: item.mount,
+        sinkMount: item.sinkMount,
+        seatingMaterial: item.material,
+        seatingColor: item.color,
+        cabinetLockers: item.cabinetLockers,
+        cabinetScale: item.cabinetScale,
+        lightIntensity: item.lightIntensity,
+        lightStyle: item.lightStyle,
+        isGhost: false,
+      });
+      fMesh.rotation.y = (item.rot * Math.PI) / 2;
+      if (item.flip) fMesh.scale.x = -1;
+      if (item.flipZ) fMesh.scale.z = -1;
+      const fBack = (item.offsetZ ?? 0) * 2;
+      const fSide = (item.offsetX ?? 0) * 2;
+      fMesh.position.set(fSide, item.offsetY ?? 0, fBack);
+      grp.add(fMesh);
+    }
+
+    this.floorGroups[cell.floor].add(grp);
+    this.tileMeshes[cell.floor][cell.z][cell.x] = grp;
+
+    if (
+      this.cameraMode !== 'firstperson' &&
+      this.cameraMode !== 'exterior' &&
+      cell.floor !== this.currentFloor
+    ) {
+      const op = cell.floor < this.currentFloor ? 0.28 : 0.16;
+      this.applyFloorOpacity(grp, op, cell.floor > this.currentFloor);
+    }
+  }
+
+  private getFloorMat(tile: TileType, floorColor?: string): THREE.Material | null {
+    let base: THREE.MeshStandardMaterial | null = null;
+    switch (tile) {
+      case 'grass':
+        base = this.matGrass;
+        break;
+      case 'concrete':
+      case 'wall_brick':
+      case 'wall_bars':
+      case 'door_jail':
+      case 'door_wooden':
+      case 'stairs_up':
+      case 'stairs_down':
+        base = this.matConcrete;
+        break;
+      case 'floor_tile':
+        base = this.matTile;
+        break;
+      case 'floor_wood':
+        base = this.matWood;
+        break;
+      case 'floor_yard':
+        base = this.matYard;
+        break;
+      default:
+        return null;
+    }
+    if (!floorColor || floorColor.toLowerCase() === '#ffffff') {
+      return base;
+    }
+    const key = `${tile}_${floorColor.toLowerCase()}`;
+    let cached = this.coloredFloorMats.get(key);
+    if (!cached) {
+      cached = new THREE.MeshStandardMaterial({
+        map: base.map,
+        color: new THREE.Color(floorColor),
+        roughness: base.roughness,
+      });
+      this.coloredFloorMats.set(key, cached);
+    }
+    return cached;
+  }
+
+  private createWallMaterial(
+    matType: WallMaterial,
+    colorHex: string,
+    isGhost: boolean
+  ): THREE.MeshStandardMaterial {
+    const key = `${matType}_${colorHex.toLowerCase()}_${isGhost ? 1 : 0}`;
+    const existing = this.wallMats.get(key);
+    if (existing) return existing;
+
+    const color = new THREE.Color(colorHex);
+    let mat: THREE.MeshStandardMaterial;
+    if (matType === 'glass') {
+      mat = new THREE.MeshStandardMaterial({
+        color,
+        transparent: true,
+        opacity: isGhost ? 0.3 : 0.42,
+        roughness: 0.08,
+        metalness: 0.15,
+      });
+    } else {
+      const texMap: Partial<Record<WallMaterial, THREE.CanvasTexture>> = {
+        brick: this.textures.brick,
+        concrete: this.textures.concreteWall,
+        stone_brick: this.textures.stoneBrick,
+        metal: this.textures.metal,
+        wood: this.textures.wood,
+      };
+      mat = new THREE.MeshStandardMaterial({
+        map: texMap[matType] ?? null,
+        color,
+        roughness: matType === 'metal' || matType === 'iron_bars' ? 0.35 : 0.82,
+        metalness: matType === 'metal' || matType === 'iron_bars' ? 0.72 : 0.05,
+        transparent: isGhost,
+        opacity: isGhost ? 0.58 : 1,
+      });
+    }
+    mat.userData.shared = true;
+    this.wallMats.set(key, mat);
+    return mat;
+  }
+
+  private buildWindowMesh(cell: CellData, isGhost: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const matType: WallMaterial = cell.wallMaterial ?? 'brick';
+    const colorHex = cell.wallColor ?? '#b96a5d';
+    const thickness = Math.max(0.25, Math.min(1.0, cell.wallThickness ?? 0.5));
+    const tWorld = thickness * 2;
+    const wallH =
+      cell.wallKind === 'outer'
+        ? Math.max(1.5, Math.min(6.0, cell.wallHeight ?? 3.2))
+        : FLOOR_HEIGHT - 0.1;
+
+    const wallMat = this.createWallMaterial(
+      matType === 'glass' || matType === 'iron_bars' ? 'concrete' : matType,
+      colorHex,
+      isGhost
+    );
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.4,
+      metalness: 0.6,
+      transparent: isGhost,
+      opacity: isGhost ? 0.55 : 1,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: isGhost ? 0.25 : 0.42,
+      roughness: 0.08,
+      metalness: 0.15,
+    });
+
+    // Determine orientation from neighbors or rot
+    const isWallOrDoor = (fx: number, fz: number) => {
+      if (!this.gridRef || fx < 0 || fx >= this.gridW || fz < 0 || fz >= this.gridH) return false;
+      const nb = this.gridRef[cell.floor][fz][fx];
+      return isWallTile(nb.tile) || isDoorTile(nb.tile);
+    };
+    const hasEW = isWallOrDoor(cell.x - 1, cell.z) || isWallOrDoor(cell.x + 1, cell.z);
+    const hasNS = isWallOrDoor(cell.x, cell.z - 1) || isWallOrDoor(cell.x, cell.z + 1);
+
+    // Custom Window dimensions
+    const winFrac = Math.max(0.35, Math.min(1.0, cell.windowWidth ?? 0.85));
+    const winW = winFrac * 2;
+    const sillH = Math.max(0.2, Math.min(1.8, cell.windowSill ?? 0.95));
+    const midH = Math.min(
+      Math.max(0.4, Math.min(2.2, cell.windowHeight ?? 1.65)),
+      wallH - sillH - 0.15
+    );
+    const lintelH = Math.max(0.15, wallH - sillH - midH);
+    const midY = sillH + midH / 2;
+
+    // Lower sill
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(2, sillH, tWorld), wallMat);
+    sill.position.y = sillH / 2;
+    sill.castShadow = !isGhost;
+    sill.receiveShadow = !isGhost;
+    grp.add(sill);
+
+    // Upper lintel
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(2, lintelH, tWorld), wallMat);
+    lintel.position.y = wallH - lintelH / 2;
+    lintel.castShadow = !isGhost;
+    lintel.receiveShadow = !isGhost;
+    grp.add(lintel);
+
+    // Side wall jambs if windowWidth < 1.0
+    const jambW = (2 - winW) / 2;
+    if (jambW > 0.02) {
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(jambW, midH, tWorld), wallMat);
+      jambL.position.set(-1 + jambW / 2, midY, 0);
+      jambL.castShadow = !isGhost;
+      jambL.receiveShadow = !isGhost;
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(jambW, midH, tWorld), wallMat);
+      jambR.position.set(1 - jambW / 2, midY, 0);
+      jambR.castShadow = !isGhost;
+      jambR.receiveShadow = !isGhost;
+      grp.add(jambL, jambR);
+    }
+
+    // Window frame
+    const frameThick = 0.1;
+    const sideL = new THREE.Mesh(new THREE.BoxGeometry(frameThick, midH, tWorld * 0.92), frameMat);
+    sideL.position.set(-winW / 2 + frameThick / 2, midY, 0);
+    const sideR = new THREE.Mesh(new THREE.BoxGeometry(frameThick, midH, tWorld * 0.92), frameMat);
+    sideR.position.set(winW / 2 - frameThick / 2, midY, 0);
+    grp.add(sideL, sideR);
+
+    // Window insert material (Glass, Iron Bars, Tinted Glass, Security Mesh)
+    const insertMatType = cell.windowMaterial ?? 'glass';
+    const paneW = Math.max(0.2, winW - frameThick * 2);
+
+    if (insertMatType === 'iron_bars') {
+      const barMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.35,
+        metalness: 0.78,
+        transparent: isGhost,
+        opacity: isGhost ? 0.55 : 1,
+      });
+      const count = Math.max(2, Math.round(paneW / 0.32));
+      const barGeo = new THREE.CylinderGeometry(0.035, 0.035, midH, 8);
+      for (let i = 0; i < count; i++) {
+        const frac = count === 1 ? 0 : (i / (count - 1) - 0.5) * (paneW - 0.18);
+        const bar = new THREE.Mesh(barGeo, barMat);
+        bar.position.set(frac, midY, 0);
+        bar.castShadow = !isGhost;
+        grp.add(bar);
+      }
+      if (midH > 1.05) {
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(paneW, 0.06, 0.08), barMat);
+        cross.position.set(0, midY, 0);
+        grp.add(cross);
+      }
+    } else if (insertMatType === 'mesh') {
+      const meshMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.45,
+        metalness: 0.7,
+        transparent: isGhost,
+        opacity: isGhost ? 0.55 : 1,
+      });
+      const vCount = Math.max(4, Math.round(paneW / 0.18));
+      for (let i = 0; i < vCount; i++) {
+        const xOff = (i / (vCount - 1) - 0.5) * (paneW - 0.08);
+        const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.025, midH, 0.04), meshMat);
+        vBar.position.set(xOff, midY, 0);
+        grp.add(vBar);
+      }
+      const hCount = Math.max(3, Math.round(midH / 0.22));
+      for (let j = 0; j < hCount; j++) {
+        const yOff = sillH + (j / (hCount - 1)) * (midH - 0.08) + 0.04;
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(paneW, 0.025, 0.04), meshMat);
+        hBar.position.set(0, yOff, 0);
+        grp.add(hBar);
+      }
+    } else {
+      const isTinted = insertMatType === 'tinted_glass';
+      const paneMat = isTinted
+        ? new THREE.MeshStandardMaterial({
+            color: 0x1e293b,
+            transparent: true,
+            opacity: isGhost ? 0.35 : 0.74,
+            roughness: 0.08,
+            metalness: 0.35,
+          })
+        : glassMat;
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, midH, 0.12), frameMat);
+      mullion.position.set(0, midY, 0);
+      grp.add(mullion);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(paneW, midH - 0.04, 0.08), paneMat);
+      pane.position.set(0, midY, 0);
+      grp.add(pane);
+    }
+
+    if (hasNS && !hasEW) {
+      grp.rotation.y = Math.PI / 2;
+    } else if (!hasEW && !hasNS) {
+      grp.rotation.y = (cell.rot * Math.PI) / 2;
+    }
+
+    const offsetWorld = Math.max(
+      -1 + tWorld / 2,
+      Math.min(1 - tWorld / 2, (cell.wallOffset ?? 0) * 2)
+    );
+    if (Math.abs(offsetWorld) > 0.001) {
+      const inner = new THREE.Group();
+      while (grp.children.length > 0) {
+        inner.add(grp.children[0]);
+      }
+      inner.position.z = offsetWorld;
+      grp.add(inner);
+    }
+
+    return grp;
+  }
+
+  private buildDoorMesh(cell: CellData, isGhost: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const matType: WallMaterial = cell.wallMaterial ?? 'brick';
+    const wallColorHex = cell.wallColor ?? '#b96a5d';
+    const thickness = Math.max(0.25, Math.min(1.0, cell.wallThickness ?? 0.5));
+    const tWorld = thickness * 2;
+    const wallH =
+      cell.wallKind === 'outer'
+        ? Math.max(1.5, Math.min(6.0, cell.wallHeight ?? 3.2))
+        : FLOOR_HEIGHT - 0.1;
+
+    const wallMat = this.createWallMaterial(
+      matType === 'glass' || matType === 'iron_bars' ? 'concrete' : matType,
+      wallColorHex,
+      isGhost
+    );
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.4,
+      metalness: 0.65,
+      transparent: isGhost,
+      opacity: isGhost ? 0.55 : 1,
+    });
+
+    const isWallOrDoor = (fx: number, fz: number) => {
+      if (!this.gridRef || fx < 0 || fx >= this.gridW || fz < 0 || fz >= this.gridH) return false;
+      const nb = this.gridRef[cell.floor][fz][fx];
+      return isWallTile(nb.tile) || isDoorTile(nb.tile);
+    };
+    const hasEW = isWallOrDoor(cell.x - 1, cell.z) || isWallOrDoor(cell.x + 1, cell.z);
+    const hasNS = isWallOrDoor(cell.x, cell.z - 1) || isWallOrDoor(cell.x, cell.z + 1);
+
+    const isFenceGate = cell.tile === 'door_fence';
+    const doorFrac = Math.max(0.5, Math.min(1.0, cell.doorWidth ?? 0.85));
+    const doorW = doorFrac * 2;
+    const doorH = isFenceGate ? wallH : Math.max(1.8, Math.min(wallH - 0.15, cell.doorHeight ?? 2.45));
+    const lintelH = isFenceGate ? 0 : Math.max(0.15, wallH - doorH);
+
+    // Upper wall lintel (omitted for open-top fence gates)
+    if (!isFenceGate && lintelH > 0.01) {
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(2, lintelH, tWorld), wallMat);
+      lintel.position.y = wallH - lintelH / 2;
+      lintel.castShadow = !isGhost;
+      lintel.receiveShadow = !isGhost;
+      grp.add(lintel);
+    }
+
+    // Side wall jambs if doorWidth < 1.0 (for solid/jail doors)
+    const jambW = (2 - doorW) / 2;
+    if (!isFenceGate && jambW > 0.02) {
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(jambW, doorH, tWorld), wallMat);
+      jambL.position.set(-1 + jambW / 2, doorH / 2, 0);
+      jambL.castShadow = !isGhost;
+      jambL.receiveShadow = !isGhost;
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(jambW, doorH, tWorld), wallMat);
+      jambR.position.set(1 - jambW / 2, doorH / 2, 0);
+      jambR.castShadow = !isGhost;
+      jambR.receiveShadow = !isGhost;
+      grp.add(jambL, jambR);
+    }
+
+    // Door frame / Gate posts
+    const frameThick = 0.09;
+    if (isFenceGate) {
+      const postGeo = new THREE.CylinderGeometry(0.065, 0.075, doorH, 10);
+      const pL = new THREE.Mesh(postGeo, frameMat);
+      pL.position.set(-doorW / 2 + 0.05, doorH / 2, 0);
+      const pR = new THREE.Mesh(postGeo, frameMat);
+      pR.position.set(doorW / 2 - 0.05, doorH / 2, 0);
+      grp.add(pL, pR);
+    } else {
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(frameThick, doorH, tWorld * 0.94), frameMat);
+      sideL.position.set(-doorW / 2 + frameThick / 2, doorH / 2, 0);
+      const sideR = new THREE.Mesh(new THREE.BoxGeometry(frameThick, doorH, tWorld * 0.94), frameMat);
+      sideR.position.set(doorW / 2 - frameThick / 2, doorH / 2, 0);
+      grp.add(sideL, sideR);
+    }
+
+    // Door leaf (closed, swung 90 deg, or slid left/right into wall)
+    const leafW = Math.max(0.4, doorW - frameThick * 2);
+    const leafGrp = new THREE.Group();
+    const action = cell.doorAction ?? 'swing';
+    const isOpen = cell.doorOpen ?? false;
+    let leafX = -leafW / 2;
+    let leafRotY = 0;
+
+    if (isOpen) {
+      if (action === 'swing') {
+        leafRotY = Math.PI / 2;
+      } else if (action === 'slide_left') {
+        leafX = -leafW / 2 - leafW * 0.92;
+      } else if (action === 'slide_right') {
+        leafX = -leafW / 2 + leafW * 0.92;
+      }
+    }
+
+    leafGrp.position.set(leafX, 0, 0);
+    leafGrp.rotation.y = leafRotY;
+
+    const dMatType: DoorMaterial =
+      cell.doorMaterial ?? (cell.tile === 'door_jail' ? 'steel_bars' : 'wood');
+    const dColor =
+      cell.doorColor ?? (cell.tile === 'door_jail' ? '#64748b' : '#92400e');
+
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: dColor,
+      roughness: dMatType === 'wood' ? 0.72 : dMatType === 'polymer' ? 0.45 : 0.38,
+      metalness: dMatType === 'wood' || dMatType === 'polymer' ? 0.05 : 0.72,
+      transparent: isGhost,
+      opacity: isGhost ? 0.58 : 1,
+    });
+
+    if (isFenceGate) {
+      const gateMat = new THREE.MeshStandardMaterial({
+        color: cell.doorColor ?? '#cbd5e1',
+        roughness: 0.4,
+        metalness: 0.72,
+        transparent: isGhost,
+        opacity: isGhost ? 0.58 : 1,
+      });
+      const topR = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.08, 0.08), gateMat);
+      topR.position.set(leafW / 2, doorH - 0.1, 0);
+      const midR = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.06, 0.06), gateMat);
+      midR.position.set(leafW / 2, doorH * 0.48, 0);
+      const botR = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.08, 0.08), gateMat);
+      botR.position.set(leafW / 2, 0.06, 0);
+      const sidePipeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH - 0.1, 0.07), gateMat);
+      sidePipeL.position.set(0.035, doorH / 2, 0);
+      const sidePipeR = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH - 0.1, 0.07), gateMat);
+      sidePipeR.position.set(leafW - 0.035, doorH / 2, 0);
+      leafGrp.add(topR, midR, botR, sidePipeL, sidePipeR);
+
+      const wireGeo = new THREE.BoxGeometry(0.025, doorH - 0.2, 0.025);
+      const wCount = Math.max(4, Math.round(leafW / 0.24));
+      for (let i = 0; i < wCount; i++) {
+        const wx = (i / (wCount - 1)) * (leafW - 0.2) + 0.1;
+        const w1 = new THREE.Mesh(wireGeo, gateMat);
+        w1.position.set(wx, doorH / 2, 0);
+        w1.rotation.z = 0.24;
+        const w2 = new THREE.Mesh(wireGeo, gateMat);
+        w2.position.set(wx, doorH / 2, 0);
+        w2.rotation.z = -0.24;
+        leafGrp.add(w1, w2);
+      }
+    } else if (dMatType === 'steel_bars') {
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.12), leafMat);
+      topRail.position.set(leafW / 2, doorH - 0.07, 0);
+      const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.12), leafMat);
+      botRail.position.set(leafW / 2, 0.07, 0);
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.1, 0.12), leafMat);
+      midRail.position.set(leafW / 2, doorH * 0.48, 0);
+      leafGrp.add(topRail, botRail, midRail);
+
+      const barCount = Math.max(3, Math.round(leafW / 0.28));
+      const barGeo = new THREE.CylinderGeometry(0.032, 0.032, doorH - 0.14, 8);
+      for (let i = 0; i < barCount; i++) {
+        const bx = (i / (barCount - 1)) * (leafW - 0.14) + 0.07;
+        const bar = new THREE.Mesh(barGeo, leafMat);
+        bar.position.set(bx, doorH / 2, 0);
+        bar.castShadow = !isGhost;
+        leafGrp.add(bar);
+      }
+    } else {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH - 0.04, 0.12), leafMat);
+      panel.position.set(leafW / 2, doorH / 2, 0);
+      panel.castShadow = !isGhost;
+      leafGrp.add(panel);
+
+      if (dMatType === 'glass_panel') {
+        const panelMatType = cell.doorPanelMaterial ?? 'glass';
+        const pw = leafW * 0.56;
+        const ph = doorH * 0.42;
+        const py = doorH * 0.65;
+
+        if (panelMatType === 'iron_bars') {
+          const barMat = new THREE.MeshStandardMaterial({
+            color: 0x94a3b8,
+            metalness: 0.8,
+            roughness: 0.3,
+            transparent: isGhost,
+            opacity: isGhost ? 0.55 : 1,
+          });
+          const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(pw, ph, 0.13),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, transparent: true, opacity: 0.35 })
+          );
+          frame.position.set(leafW / 2, py, 0);
+          leafGrp.add(frame);
+          const count = 4;
+          const bGeo = new THREE.CylinderGeometry(0.02, 0.02, ph, 8);
+          for (let i = 0; i < count; i++) {
+            const bx = leafW / 2 + (i / (count - 1) - 0.5) * (pw - 0.12);
+            const bar = new THREE.Mesh(bGeo, barMat);
+            bar.position.set(bx, py, 0);
+            leafGrp.add(bar);
+          }
+        } else if (panelMatType === 'mesh') {
+          const meshMat = new THREE.MeshStandardMaterial({
+            color: 0x64748b,
+            metalness: 0.7,
+            roughness: 0.4,
+            transparent: isGhost,
+            opacity: isGhost ? 0.55 : 1,
+          });
+          for (let i = 0; i < 5; i++) {
+            const bx = leafW / 2 + (i / 4 - 0.5) * (pw - 0.06);
+            const vb = new THREE.Mesh(new THREE.BoxGeometry(0.02, ph, 0.14), meshMat);
+            vb.position.set(bx, py, 0);
+            leafGrp.add(vb);
+          }
+          for (let j = 0; j < 4; j++) {
+            const by = py + (j / 3 - 0.5) * (ph - 0.06);
+            const hb = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.02, 0.14), meshMat);
+            hb.position.set(leafW / 2, by, 0);
+            leafGrp.add(hb);
+          }
+        } else {
+          const isTinted = panelMatType === 'tinted_glass';
+          const glassPane = new THREE.Mesh(
+            new THREE.BoxGeometry(pw, ph, 0.14),
+            new THREE.MeshStandardMaterial({
+              color: isTinted ? 0x1e293b : 0xbae6fd,
+              transparent: true,
+              opacity: isGhost ? 0.3 : isTinted ? 0.76 : 0.48,
+              roughness: 0.1,
+              metalness: isTinted ? 0.35 : 0.1,
+            })
+          );
+          glassPane.position.set(leafW / 2, py, 0);
+          leafGrp.add(glassPane);
+        }
+      }
+
+      // Handle
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.85, roughness: 0.25 });
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.22), handleMat);
+      handle.position.set(leafW - 0.14, 1.05, 0);
+      leafGrp.add(handle);
+    }
+
+    grp.add(leafGrp);
+
+    if (hasNS && !hasEW) {
+      grp.rotation.y = Math.PI / 2;
+    } else if (!hasEW && !hasNS) {
+      grp.rotation.y = (cell.rot * Math.PI) / 2;
+    }
+
+    const offsetWorld = Math.max(
+      -1 + tWorld / 2,
+      Math.min(1 - tWorld / 2, (cell.wallOffset ?? 0) * 2)
+    );
+    if (Math.abs(offsetWorld) > 0.001) {
+      const inner = new THREE.Group();
+      while (grp.children.length > 0) {
+        inner.add(grp.children[0]);
+      }
+      inner.position.z = offsetWorld;
+      grp.add(inner);
+    }
+
+    return grp;
+  }
+
+  private buildCustomWallMesh(cell: CellData, isGhost: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const matType: WallMaterial =
+      cell.wallMaterial ?? (cell.tile === 'wall_bars' ? 'iron_bars' : 'brick');
+    const colorHex =
+      cell.wallColor ?? (matType === 'iron_bars' ? '#94a3b8' : '#b96a5d');
+    const thickness = Math.max(0.25, Math.min(1.0, cell.wallThickness ?? 1.0));
+    const tWorld = thickness * 2; // 1 block = 2 world units = 1.0m
+    const offsetWorld = Math.max(
+      -1 + tWorld / 2,
+      Math.min(1 - tWorld / 2, (cell.wallOffset ?? 0) * 2)
+    );
+    const wallH =
+      cell.wallKind === 'outer'
+        ? Math.max(1.5, Math.min(6.0, cell.wallHeight ?? 3.2))
+        : FLOOR_HEIGHT - 0.1;
+
+    const mat = this.createWallMaterial(matType, colorHex, isGhost);
+    const autoConnect = cell.wallAutoConnect !== false;
+    const removed = cell.wallRemovedArms;
+    const isWallOrDoor = (fx: number, fz: number) => {
+      if (!autoConnect || !this.gridRef || fx < 0 || fx >= this.gridW || fz < 0 || fz >= this.gridH) {
+        return false;
+      }
+      const nb = this.gridRef[cell.floor][fz][fx];
+      if (nb.wallAutoConnect === false) return false;
+      return isWallTile(nb.tile) || isDoorTile(nb.tile);
+    };
+    const tagSegment = (obj: THREE.Object3D, seg: 'n' | 's' | 'e' | 'w') => {
+      obj.userData.wallSegment = seg;
+      obj.userData.wallCell = { floor: cell.floor, x: cell.x, z: cell.z };
+      if (
+        !isGhost &&
+        this.selectedWallSegment &&
+        this.selectedWallSegment.floor === cell.floor &&
+        this.selectedWallSegment.x === cell.x &&
+        this.selectedWallSegment.z === cell.z &&
+        this.selectedWallSegment.seg === seg &&
+        (obj as THREE.Mesh).isMesh
+      ) {
+        const hlMat = mat.clone();
+        hlMat.color.setHex(0xf59e0b);
+        hlMat.emissive.setHex(0xb45309);
+        hlMat.emissiveIntensity = 0.65;
+        (obj as THREE.Mesh).material = hlMat;
+      }
+    };
+
+    if (matType === 'iron_bars' || matType === 'fence') {
+      const hasN = isWallOrDoor(cell.x, cell.z - 1);
+      const hasS = isWallOrDoor(cell.x, cell.z + 1);
+      const hasW = isWallOrDoor(cell.x - 1, cell.z);
+      const hasE = isWallOrDoor(cell.x + 1, cell.z);
+      const anyNeighbor = hasN || hasS || hasW || hasE;
+
+      const ewMode = anyNeighbor ? hasE || hasW : cell.rot % 2 === 0;
+      const nsMode = anyNeighbor ? hasN || hasS : cell.rot % 2 === 1;
+      const postX = nsMode ? offsetWorld : 0;
+      const postZ = ewMode ? offsetWorld : 0;
+
+      // Central corner/junction post
+      const postRad = matType === 'fence' ? 0.065 : 0.045 + thickness * 0.04;
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(postRad, postRad * 1.1, wallH, 10),
+        mat
+      );
+      post.position.set(postX, wallH / 2, postZ);
+      post.castShadow = !isGhost;
+      grp.add(post);
+
+      const addOpenArm = (dx: number, dz: number, seg: 'n' | 's' | 'e' | 'w') => {
+        if (removed?.[seg]) return;
+        const edgeDist =
+          dx !== 0 ? 1 - dx * postX : 1 - dz * postZ;
+        if (edgeDist <= 0.05) return;
+        const midX = postX + dx * (edgeDist / 2);
+        const midZ = postZ + dz * (edgeDist / 2);
+
+        if (matType === 'iron_bars') {
+          const railW = dx !== 0 ? edgeDist : Math.max(0.14, tWorld * 0.28);
+          const railD = dz !== 0 ? edgeDist : Math.max(0.14, tWorld * 0.28);
+          const topR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.14, railD), mat);
+          topR.position.set(midX, wallH - 0.16, midZ);
+          const botR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.12, railD), mat);
+          botR.position.set(midX, 0.06, midZ);
+          tagSegment(topR, seg);
+          tagSegment(botR, seg);
+          grp.add(topR, botR);
+
+          const barRadius = 0.03 + thickness * 0.04;
+          const barGeo = new THREE.CylinderGeometry(barRadius, barRadius, wallH, 8);
+          const count = Math.max(2, Math.round(edgeDist / 0.38));
+          for (let i = 1; i <= count; i++) {
+            const frac = i / (count + 0.3);
+            const bar = new THREE.Mesh(barGeo, mat);
+            bar.position.set(
+              postX + dx * edgeDist * frac,
+              wallH / 2,
+              postZ + dz * edgeDist * frac
+            );
+            bar.castShadow = !isGhost;
+            tagSegment(bar, seg);
+            grp.add(bar);
+          }
+        } else {
+          // Fence arm: top/mid/bot rails + criss-cross wire strands
+          const railW = dx !== 0 ? edgeDist : 0.07;
+          const railD = dz !== 0 ? edgeDist : 0.07;
+          const topR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.08, railD), mat);
+          topR.position.set(midX, wallH - 0.12, midZ);
+          const midR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.06, railD), mat);
+          midR.position.set(midX, wallH * 0.48, midZ);
+          const botR = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.08, railD), mat);
+          botR.position.set(midX, 0.05, midZ);
+          tagSegment(topR, seg);
+          tagSegment(midR, seg);
+          tagSegment(botR, seg);
+          grp.add(topR, midR, botR);
+
+          const wireGeo = new THREE.BoxGeometry(0.025, wallH - 0.2, 0.025);
+          const wCount = Math.max(3, Math.round(edgeDist / 0.24));
+          for (let i = 1; i <= wCount; i++) {
+            const frac = (i - 0.5) / wCount;
+            const wx = postX + dx * edgeDist * frac;
+            const wz = postZ + dz * edgeDist * frac;
+            const w1 = new THREE.Mesh(wireGeo, mat);
+            w1.position.set(wx, wallH / 2, wz);
+            const w2 = new THREE.Mesh(wireGeo, mat);
+            w2.position.set(wx, wallH / 2, wz);
+            if (dx !== 0) {
+              w1.rotation.z = 0.24;
+              w2.rotation.z = -0.24;
+            } else {
+              w1.rotation.x = 0.24;
+              w2.rotation.x = -0.24;
+            }
+            tagSegment(w1, seg);
+            tagSegment(w2, seg);
+            grp.add(w1, w2);
+          }
+        }
+      };
+
+      if (anyNeighbor) {
+        if (hasN) addOpenArm(0, -1, 'n');
+        if (hasS) addOpenArm(0, 1, 's');
+        if (hasW) addOpenArm(-1, 0, 'w');
+        if (hasE) addOpenArm(1, 0, 'e');
+      } else {
+        if (cell.rot % 2 === 0) {
+          addOpenArm(-1, 0, 'w');
+          addOpenArm(1, 0, 'e');
+        } else {
+          addOpenArm(0, -1, 'n');
+          addOpenArm(0, 1, 's');
+        }
+      }
+      if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
+        this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost);
+      }
+      return grp;
+    }
+
+    // Full 1.0m thickness block
+    if (thickness >= 0.98) {
+      const geo =
+        Math.abs(wallH - (FLOOR_HEIGHT - 0.1)) < 0.02
+          ? this.wallGeo
+          : new THREE.BoxGeometry(2, wallH, 2);
+      const wall = new THREE.Mesh(geo, mat);
+      wall.position.y = wallH / 2;
+      wall.castShadow = !isGhost && matType !== 'glass';
+      wall.receiveShadow = !isGhost;
+      grp.add(wall);
+      if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
+        this.addOuterWallUpgrades(grp, cell, wallH, 0, 0, cell.rot % 2 === 0, cell.rot % 2 === 1, isGhost);
+      }
+      return grp;
+    }
+
+    // Thin walls (< 1.0m): central post + connected neighbor arms (with lateral offset)
+    const hasN = isWallOrDoor(cell.x, cell.z - 1);
+    const hasS = isWallOrDoor(cell.x, cell.z + 1);
+    const hasW = isWallOrDoor(cell.x - 1, cell.z);
+    const hasE = isWallOrDoor(cell.x + 1, cell.z);
+    const anyNeighbor = hasN || hasS || hasW || hasE;
+
+    const ewMode = anyNeighbor ? hasE || hasW : cell.rot % 2 === 0;
+    const nsMode = anyNeighbor ? hasN || hasS : cell.rot % 2 === 1;
+    const postX = nsMode ? offsetWorld : 0;
+    const postZ = ewMode ? offsetWorld : 0;
+
+    // Central junction post
+    const post = new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, tWorld), mat);
+    post.position.set(postX, wallH / 2, postZ);
+    post.castShadow = !isGhost && matType !== 'glass';
+    post.receiveShadow = !isGhost;
+    grp.add(post);
+
+    const addArm = (dx: number, dz: number, seg: 'n' | 's' | 'e' | 'w') => {
+      if (removed?.[seg]) return;
+      if (dx !== 0) {
+        const edgeDist = 1 - dx * postX - tWorld / 2;
+        if (edgeDist <= 0.01) return;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(edgeDist, wallH, tWorld), mat);
+        arm.position.set(postX + dx * (tWorld / 2 + edgeDist / 2), wallH / 2, postZ);
+        arm.castShadow = !isGhost && matType !== 'glass';
+        arm.receiveShadow = !isGhost;
+        tagSegment(arm, seg);
+        grp.add(arm);
+      } else {
+        const edgeDist = 1 - dz * postZ - tWorld / 2;
+        if (edgeDist <= 0.01) return;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, edgeDist), mat);
+        arm.position.set(postX, wallH / 2, postZ + dz * (tWorld / 2 + edgeDist / 2));
+        arm.castShadow = !isGhost && matType !== 'glass';
+        arm.receiveShadow = !isGhost;
+        tagSegment(arm, seg);
+        grp.add(arm);
+      }
+    };
+
+    if (anyNeighbor) {
+      if (hasN) addArm(0, -1, 'n');
+      if (hasS) addArm(0, 1, 's');
+      if (hasW) addArm(-1, 0, 'w');
+      if (hasE) addArm(1, 0, 'e');
+    } else {
+      if (cell.rot % 2 === 0) {
+        addArm(-1, 0, 'w');
+        addArm(1, 0, 'e');
+      } else {
+        addArm(0, -1, 'n');
+        addArm(0, 1, 's');
+      }
+    }
+
+    if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
+      this.addOuterWallUpgrades(grp, cell, wallH, postX, postZ, ewMode, nsMode, isGhost);
+    }
+
+    return grp;
+  }
+
+  private addOuterWallUpgrades(
+    grp: THREE.Group,
+    cell: CellData,
+    wallH: number,
+    postX: number,
+    postZ: number,
+    ewMode: boolean,
+    nsMode: boolean,
+    isGhost: boolean
+  ) {
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      metalness: 0.85,
+      roughness: 0.35,
+      transparent: isGhost,
+      opacity: isGhost ? 0.5 : 1,
+    });
+    const bracketMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.7,
+      roughness: 0.45,
+      transparent: isGhost,
+      opacity: isGhost ? 0.5 : 1,
+    });
+
+    const spanEW = ewMode || !nsMode;
+    if (cell.barbedWire) {
+      // Angled Y-brackets
+      for (const offset of [-0.6, 0.6]) {
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), bracketMat);
+        if (spanEW) {
+          b1.position.set(offset, wallH + 0.14, postZ - 0.08);
+          b1.rotation.x = -0.45;
+          b2.position.set(offset, wallH + 0.14, postZ + 0.08);
+          b2.rotation.x = 0.45;
+        } else {
+          b1.position.set(postX - 0.08, wallH + 0.14, offset);
+          b1.rotation.z = 0.45;
+          b2.position.set(postX + 0.08, wallH + 0.14, offset);
+          b2.rotation.z = -0.45;
+        }
+        grp.add(b1, b2);
+      }
+
+      // Razor/barbed wire coils along top
+      const coilGeo = new THREE.TorusGeometry(0.16, 0.016, 6, 12);
+      for (let i = -3; i <= 3; i++) {
+        const coil = new THREE.Mesh(coilGeo, wireMat);
+        if (spanEW) {
+          coil.position.set(i * 0.27, wallH + 0.22, postZ);
+          coil.rotation.y = Math.PI / 2 + 0.22;
+        } else {
+          coil.position.set(postX, wallH + 0.22, i * 0.27);
+          coil.rotation.y = 0.22;
+        }
+        grp.add(coil);
+      }
+    }
+
+    if (cell.electrified) {
+      const elecY = cell.barbedWire ? wallH + 0.42 : wallH + 0.16;
+      const elecMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 1.3,
+        metalness: 0.5,
+        roughness: 0.2,
+        transparent: isGhost,
+        opacity: isGhost ? 0.55 : 0.95,
+      });
+      const insulatorMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.4,
+        roughness: 0.3,
+        transparent: isGhost,
+        opacity: isGhost ? 0.55 : 1,
+      });
+
+      // Glowing electrified lines
+      for (const dy of [0, 0.12]) {
+        const wire = new THREE.Mesh(
+          new THREE.BoxGeometry(spanEW ? 2.0 : 0.025, 0.025, spanEW ? 0.025 : 2.0),
+          elecMat
+        );
+        wire.position.set(spanEW ? 0 : postX, elecY + dy, spanEW ? postZ : 0);
+        grp.add(wire);
+      }
+
+      // Insulator nodes at ends
+      for (const off of [-0.75, 0.75]) {
+        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8), insulatorMat);
+        ins.position.set(spanEW ? off : postX, elecY + 0.05, spanEW ? postZ : off);
+        grp.add(ins);
+      }
+    }
+  }
+
+  private rebuildCeilingsForFloor(floor: number) {
+    const old = this.ceilingMeshes[floor];
+    if (old) {
+      this.floorGroups[floor].remove(old);
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
+      this.ceilingMeshes[floor] = null;
+    }
+    if (!this.gridRef) return;
+    const fGrid = this.gridRef[floor];
+    if (!fGrid) return;
+
+    const w = this.gridW;
+    const h = this.gridH;
+    const indoorTiles: Array<{ x: number; z: number }> = [];
+
+    if (floor + 1 < NUM_FLOORS && this.gridRef[floor + 1]) {
+      // Floor on layer f+1 IS the ceiling on layer f
+      const upperGrid = this.gridRef[floor + 1];
+      for (let z = 0; z < h; z++) {
+        for (let x = 0; x < w; x++) {
+          if (upperGrid[z][x].floorTile !== 'empty') {
+            indoorTiles.push({ x, z });
+          }
+        }
+      }
+    } else {
+      const mask = computeEnclosedIndoorMask(fGrid);
+      for (let z = 0; z < h; z++) {
+        for (let x = 0; x < w; x++) {
+          if (mask[z * w + x] === 1) {
+            indoorTiles.push({ x, z });
+          }
+        }
+      }
+    }
+
+    if (indoorTiles.length === 0) return;
+
+    const geo = new THREE.BoxGeometry(2, 0.08, 2);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.85,
+      transparent: true,
+      opacity:
+        this.cameraMode === 'exterior'
+          ? 1.0
+          : this.cameraMode === 'firstperson'
+          ? 0.95
+          : floor === this.currentFloor
+          ? 0.13
+          : 0.35,
+      depthWrite: this.cameraMode === 'firstperson' || this.cameraMode === 'exterior',
+    });
+    const inst = new THREE.InstancedMesh(geo, mat, indoorTiles.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < indoorTiles.length; i++) {
+      const { x, z } = indoorTiles[i];
+      dummy.position.set(x * 2, FLOOR_HEIGHT - 0.05, z * 2);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.userData.isCeilingSlab = true;
+    this.floorGroups[floor].add(inst);
+    this.ceilingMeshes[floor] = inst;
+  }
+
+  public rebuildTileAndNeighbors(grid: CellData[][][], floor: number, x: number, z: number) {
+    this.gridRef = grid;
+    this.rebuildTile(grid[floor][z][x]);
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dz] of dirs) {
+      const nx = x + dx;
+      const nz = z + dz;
+      if (nx >= 0 && nx < this.gridW && nz >= 0 && nz < this.gridH) {
+        if (isWallTile(grid[floor][nz][nx].tile)) {
+          this.rebuildTile(grid[floor][nz][nx]);
+        }
+      }
+    }
+    this.rebuildCeilingsForFloor(floor);
+    if (floor > 0) {
+      this.rebuildCeilingsForFloor(floor - 1);
+    }
+    this.updateFloorVisibility();
+  }
+
+  public rebuildTilesBatch(
+    grid: CellData[][][],
+    floor: number,
+    coords: Array<{ x: number; z: number }>
+  ) {
+    if (coords.length === 0) return;
+    this.gridRef = grid;
+    const rebuilt = new Set<string>();
+    const dirs = [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const { x, z } of coords) {
+      for (const [dx, dz] of dirs) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (nx < 0 || nx >= this.gridW || nz < 0 || nz >= this.gridH) continue;
+        if (dx !== 0 || dz !== 0) {
+          if (!isWallTile(grid[floor][nz][nx].tile)) continue;
+        }
+        const key = `${nx},${nz}`;
+        if (rebuilt.has(key)) continue;
+        rebuilt.add(key);
+        this.rebuildTile(grid[floor][nz][nx]);
+      }
+    }
+    this.rebuildCeilingsForFloor(floor);
+    if (floor > 0) {
+      this.rebuildCeilingsForFloor(floor - 1);
+    }
+    this.updateFloorVisibility();
+  }
+
+  public rebuildAll(grid: CellData[][][]) {
+    this.gridRef = grid;
+    this.gridH = grid[0]?.length ?? GRID_H;
+    this.gridW = grid[0]?.[0]?.length ?? GRID_W;
+
+    // Update camera & fog for lot size (32..256)
+    this.camera.far = Math.max(400, this.gridW * 4.5);
+    this.camera.updateProjectionMatrix();
+    this.scene.fog = new THREE.Fog(0x0f172a, Math.max(75, this.gridW * 1.4), Math.max(220, this.gridW * 3.5));
+    this.target.set(this.gridW - 1, 0, this.gridH - 1);
+    this.distance = Math.min(90, Math.max(36, this.gridW * 1.1));
+
+    const baseGeo = new THREE.PlaneGeometry(this.gridW * 2, this.gridH * 2);
+    const baseTex = this.textures.concrete.clone();
+    baseTex.repeat.set(this.gridW, this.gridH);
+    baseTex.needsUpdate = true;
+    const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.85 });
+
+    this.tileMeshes = [];
+    for (let f = 0; f < NUM_FLOORS; f++) {
+      const grp = this.floorGroups[f];
+      this.clearGroup(grp);
+      this.ceilingMeshes[f] = null;
+
+      if (f === 0) {
+        const baseSlab = new THREE.Mesh(baseGeo, baseMat);
+        baseSlab.rotation.x = -Math.PI / 2;
+        baseSlab.position.set(this.gridW - 1, -0.01, this.gridH - 1);
+        baseSlab.receiveShadow = true;
+        baseSlab.userData.isFloorSlab = true;
+        grp.add(baseSlab);
+      } else {
+        // Upper floors start blank: show subtle ceiling/grid guide when viewing
+        const gridHelper = new THREE.GridHelper(
+          this.gridW * 2,
+          this.gridW,
+          0x38bdf8,
+          0x1e293b
+        );
+        gridHelper.position.set(this.gridW - 1, 0.01, this.gridH - 1);
+        (gridHelper.material as THREE.Material).transparent = true;
+        (gridHelper.material as THREE.Material).opacity = 0.22;
+        gridHelper.userData.isFloorSlab = true;
+        gridHelper.userData.isUpperGridGuide = true;
+        grp.add(gridHelper);
+      }
+
+      const rows: (THREE.Group | null)[][] = [];
+      for (let z = 0; z < this.gridH; z++) {
+        rows.push(new Array(this.gridW).fill(null));
+      }
+      this.tileMeshes.push(rows);
+
+      for (let z = 0; z < this.gridH; z++) {
+        for (let x = 0; x < this.gridW; x++) {
+          this.rebuildTile(grid[f][z][x]);
+        }
+      }
+      this.rebuildCeilingsForFloor(f);
+    }
+    this.updateFloorVisibility();
+  }
+
+  public syncCharacters(
+    inmates: Inmate[],
+    staff: StaffMember[],
+    selectedId: string | null,
+    timeSec: number,
+    uniformConfigs?: Record<SecurityLevel, { uniform: UniformConfig; maxHairLength: number }>
+  ) {
+    const activeIds = new Set<string>();
+
+    const updateOrCreate = (
+      id: string,
+      type: 'inmate' | 'staff',
+      floor: number,
+      x: number,
+      z: number,
+      facing: number,
+      isMoving: boolean,
+      mood: number,
+      rigOpts: Parameters<typeof createCharacterRig>[0]
+    ) => {
+      activeIds.add(id);
+      let rig = this.characterRigs.get(id);
+      if (!rig) {
+        rig = createCharacterRig(rigOpts);
+        rig.group.userData = { entityId: id, entityType: type };
+        this.characterLayer.add(rig.group);
+        this.characterRigs.set(id, rig);
+      }
+
+      rig.group.visible =
+        this.cameraMode === 'firstperson' ? true : floor <= this.currentFloor;
+
+      const targetX = x * 2;
+      const targetY = floor * FLOOR_HEIGHT;
+      const targetZ = z * 2;
+
+      rig.group.position.x += (targetX - rig.group.position.x) * 0.35;
+      rig.group.position.y = targetY;
+      rig.group.position.z += (targetZ - rig.group.position.z) * 0.35;
+      rig.group.rotation.y = facing;
+
+      if (isMoving) {
+        const swing = Math.sin(timeSec * 10) * 0.45;
+        rig.leftLeg.rotation.x = swing;
+        rig.rightLeg.rotation.x = -swing;
+      } else {
+        rig.leftLeg.rotation.x = 0;
+        rig.rightLeg.rotation.x = 0;
+      }
+
+      // Plumbob for selected or low-mood inmates
+      const isSelected = id === selectedId;
+      rig.plumbob.visible = isSelected || (type === 'inmate' && mood < 40);
+      if (rig.plumbob.visible) {
+        rig.plumbob.rotation.y = timeSec * 2.2;
+        rig.plumbob.position.y = 2.08 + Math.sin(timeSec * 3) * 0.06;
+        const pMat = rig.plumbob.material as THREE.MeshStandardMaterial;
+        const color =
+          mood >= 65 ? 0x22c55e : mood >= 38 ? 0xf59e0b : 0xef4444;
+        pMat.color.setHex(color);
+        pMat.emissive.setHex(color);
+      }
+
+      // Follow camera
+      if (this.followId === id) {
+        if (floor !== this.currentFloor) {
+          this.setFloor(floor);
+          this.callbacks.onFloorAutoChange?.(floor);
+        }
+        this.target.set(rig.group.position.x, targetY, rig.group.position.z);
+        if (this.cameraMode === 'firstperson') {
+          this.fpPos.set(
+            rig.group.position.x - Math.sin(facing) * 1.4,
+            targetY + 1.85,
+            rig.group.position.z - Math.cos(facing) * 1.4
+          );
+          this.fpYaw = facing + Math.PI;
+        }
+      }
+    };
+
+    for (const inm of inmates) {
+      const secEntry = uniformConfigs?.[inm.security];
+      const uCfg = secEntry?.uniform;
+      const maxHair = secEntry?.maxHairLength ?? 0.65;
+      const uKey = secEntry ? JSON.stringify(secEntry) : inm.security;
+      if (this.inmateUniformKeys.get(inm.id) !== uKey) {
+        const old = this.characterRigs.get(inm.id);
+        if (old) {
+          this.characterLayer.remove(old.group);
+          this.characterRigs.delete(inm.id);
+        }
+        if (uCfg) {
+          const built = buildUniformRig(
+            uCfg,
+            'inmate',
+            inm.skinTone,
+            inm.hairColor,
+            maxHair,
+            inm.gender ?? 'male'
+          );
+          built.group.userData = { entityId: inm.id, entityType: 'inmate' };
+          const pGeo = new THREE.OctahedronGeometry(0.14, 0);
+          pGeo.scale(0.8, 1.5, 0.8);
+          const pMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.45 });
+          const plumbob = new THREE.Mesh(pGeo, pMat);
+          plumbob.position.set(0, 2.08, 0);
+          plumbob.visible = false;
+          built.group.add(plumbob);
+          this.characterLayer.add(built.group);
+          const dummyMat = new THREE.MeshStandardMaterial();
+          this.characterRigs.set(inm.id, {
+            group: built.group,
+            leftLeg: built.leftLeg as unknown as THREE.Mesh,
+            rightLeg: built.rightLeg as unknown as THREE.Mesh,
+            plumbob,
+            torsoMat: dummyMat,
+            pantsMat: dummyMat,
+          });
+        }
+        this.inmateUniformKeys.set(inm.id, uKey);
+      }
+
+      const torsoColor = uCfg
+        ? new THREE.Color(uCfg.topColor).getHex()
+        : inm.security === 'max'
+        ? 0xdc2626
+        : inm.security === 'med'
+        ? 0xea580c
+        : 0xf59e0b;
+      updateOrCreate(
+        inm.id,
+        'inmate',
+        inm.floor,
+        inm.x,
+        inm.z,
+        inm.facing,
+        inm.path.length > 0,
+        inm.mood,
+        {
+          torsoColor,
+          pantsColor: torsoColor,
+          skinColor: inm.skinTone,
+          hairColor: inm.hairColor,
+        }
+      );
+    }
+
+    for (const st of staff) {
+      const torsoColor =
+        st.role === 'guard'
+          ? 0x1d4ed8
+          : st.role === 'cook'
+          ? 0xf8fafc
+          : 0x0d9488;
+      updateOrCreate(
+        st.id,
+        'staff',
+        st.floor,
+        st.x,
+        st.z,
+        st.facing,
+        st.path.length > 0,
+        100,
+        {
+          torsoColor,
+          pantsColor: 0x1e293b,
+          skinColor: '#e5b899',
+          hairColor: '#374151',
+          isGuard: st.role === 'guard',
+          isCook: st.role === 'cook',
+        }
+      );
+    }
+
+    for (const [id, rig] of this.characterRigs.entries()) {
+      if (!activeIds.has(id)) {
+        this.characterLayer.remove(rig.group);
+        this.characterRigs.delete(id);
+      }
+    }
+  }
+
+  private updateCamera(dt: number) {
+    const panSpeed = (this.cameraMode === 'firstperson' ? 9 : this.distance * 0.65) * dt;
+
+    if (this.cameraMode === 'firstperson') {
+      if (!this.followId) {
+        const fwdX = -Math.sin(this.fpYaw);
+        const fwdZ = -Math.cos(this.fpYaw);
+        const rightX = Math.cos(this.fpYaw);
+        const rightZ = -Math.sin(this.fpYaw);
+
+        if (this.keys.has('KeyW')) {
+          this.fpPos.x += fwdX * panSpeed;
+          this.fpPos.z += fwdZ * panSpeed;
+        }
+        if (this.keys.has('KeyS')) {
+          this.fpPos.x -= fwdX * panSpeed;
+          this.fpPos.z -= fwdZ * panSpeed;
+        }
+        if (this.keys.has('KeyA')) {
+          this.fpPos.x -= rightX * panSpeed;
+          this.fpPos.z -= rightZ * panSpeed;
+        }
+        if (this.keys.has('KeyD')) {
+          this.fpPos.x += rightX * panSpeed;
+          this.fpPos.z += rightZ * panSpeed;
+        }
+        if (this.keys.has('KeyQ')) this.fpYaw += 1.8 * dt;
+        if (this.keys.has('KeyE')) this.fpYaw -= 1.8 * dt;
+      }
+
+      this.camera.position.copy(this.fpPos);
+      const lookTarget = new THREE.Vector3(
+        this.fpPos.x - Math.sin(this.fpYaw) * Math.cos(this.fpPitch),
+        this.fpPos.y + Math.sin(this.fpPitch),
+        this.fpPos.z - Math.cos(this.fpYaw) * Math.cos(this.fpPitch)
+      );
+      this.camera.lookAt(lookTarget);
+      return;
+    }
+
+    // Topdown & Isometric
+    if (!this.followId) {
+      const fwdX = -Math.sin(this.yaw);
+      const fwdZ = -Math.cos(this.yaw);
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+
+      if (this.keys.has('KeyW')) {
+        this.target.x += fwdX * panSpeed;
+        this.target.z += fwdZ * panSpeed;
+      }
+      if (this.keys.has('KeyS')) {
+        this.target.x -= fwdX * panSpeed;
+        this.target.z -= fwdZ * panSpeed;
+      }
+      if (this.keys.has('KeyA')) {
+        this.target.x -= rightX * panSpeed;
+        this.target.z -= rightZ * panSpeed;
+      }
+      if (this.keys.has('KeyD')) {
+        this.target.x += rightX * panSpeed;
+        this.target.z += rightZ * panSpeed;
+      }
+    }
+
+    if (this.keys.has('KeyQ')) this.yaw += 1.6 * dt;
+    if (this.keys.has('KeyE')) this.yaw -= 1.6 * dt;
+
+    const horiz = Math.cos(this.pitch) * this.distance;
+    const vert = Math.sin(this.pitch) * this.distance;
+    this.camera.position.set(
+      this.target.x + Math.sin(this.yaw) * horiz,
+      this.target.y + vert,
+      this.target.z + Math.cos(this.yaw) * horiz
+    );
+    this.camera.lookAt(this.target);
+  }
+
+  private lastFrame = performance.now();
+
+  private animate = () => {
+    if (this.disposed) return;
+    this.animFrameId = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+
+    this.updateCamera(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  public dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.animFrameId);
+    (this as unknown as { _cleanup?: () => void })._cleanup?.();
+    for (const grp of this.floorGroups) this.clearGroup(grp);
+    this.clearGroup(this.previewGroup);
+    this.clearGroup(this.dragPreviewGroup);
+    this.clearGroup(this.areaSelectGroup);
+    this.clearGroup(this.pastePreviewGroup);
+    this.clearGroup(this.utilityOverlayGroup);
+    this.clearGroup(this.characterLayer);
+    this.sharedGeos.forEach((g) => g.dispose());
+    this.coloredFloorMats.forEach((m) => m.dispose());
+    this.wallMats.forEach((m) => m.dispose());
+    this.zoneMats.forEach((m) => m.dispose());
+    Object.values(this.textures).forEach((t) => t.dispose());
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement) {
+      this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
+    }
+  }
+}

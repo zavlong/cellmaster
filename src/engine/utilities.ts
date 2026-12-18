@@ -1,0 +1,196 @@
+import { CellData, FurnitureType, NUM_FLOORS } from '../types/prison';
+
+export const POWER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
+  light: 2,
+  tv: 3,
+  stove: 5,
+  fridge: 4,
+  metal_detector: 4,
+  cctv: 2,
+  washing_machine: 5,
+  workshop_press: 6,
+  vending_machine: 3,
+  scanner_station: 3,
+};
+
+export const WATER_CONSUMERS: Partial<Record<FurnitureType, number>> = {
+  toilet: 2,
+  sink: 2,
+  showerhead: 3,
+  washing_machine: 4,
+  crop_plot: 2,
+  planter_box: 1,
+};
+
+export interface UtilityNetworkState {
+  poweredMask: Uint8Array[];
+  wateredMask: Uint8Array[];
+  powerCapKw: number;
+  powerUsedKw: number;
+  waterCap: number;
+  waterUsed: number;
+  hasPowerGrid: boolean;
+  hasWaterGrid: boolean;
+}
+
+function cellHasFurniture(cell: CellData, target: FurnitureType): boolean {
+  if (cell.furniture === target) return true;
+  if (cell.furnitureList) {
+    return cell.furnitureList.some((item) => item.type === target);
+  }
+  return false;
+}
+
+export function getCellPowerDemand(cell: CellData): number {
+  let demand = cell.electrified ? 4 : 0;
+  if (cell.furnitureList && cell.furnitureList.length > 0) {
+    for (const item of cell.furnitureList) {
+      demand += POWER_CONSUMERS[item.type] ?? 0;
+    }
+  } else if (cell.furniture !== 'none') {
+    demand += POWER_CONSUMERS[cell.furniture] ?? 0;
+  }
+  return demand;
+}
+
+export function getCellWaterDemand(cell: CellData): number {
+  let demand = 0;
+  if (cell.furnitureList && cell.furnitureList.length > 0) {
+    for (const item of cell.furnitureList) {
+      demand += WATER_CONSUMERS[item.type] ?? 0;
+    }
+  } else if (cell.furniture !== 'none') {
+    demand += WATER_CONSUMERS[cell.furniture] ?? 0;
+  }
+  return demand;
+}
+
+function propagateUtility(
+  grid: CellData[][][],
+  gridW: number,
+  gridH: number,
+  hasConduit: (c: CellData) => boolean,
+  isSource: (c: CellData) => boolean
+): { reachMask: Uint8Array[]; sourcesCount: number } {
+  const floors = Math.min(NUM_FLOORS, grid.length);
+  const visitedConduit = Array.from({ length: floors }, () => new Uint8Array(gridW * gridH));
+  const reachMask = Array.from({ length: floors }, () => new Uint8Array(gridW * gridH));
+  const queue: number[] = [];
+  let sourcesCount = 0;
+
+  for (let f = 0; f < floors; f++) {
+    for (let z = 0; z < gridH; z++) {
+      for (let x = 0; x < gridW; x++) {
+        const c = grid[f][z][x];
+        if (isSource(c)) {
+          sourcesCount++;
+          const idx = z * gridW + x;
+          if (!visitedConduit[f][idx]) {
+            visitedConduit[f][idx] = 1;
+            queue.push((f << 16) | idx);
+          }
+        }
+      }
+    }
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const packed = queue[head++];
+    const f = packed >>> 16;
+    const idx = packed & 0xffff;
+    const x = idx % gridW;
+    const z = (idx - x) / gridW;
+
+    // Radiate supply within Manhattan radius 2 of energized conduits/sources
+    for (let dz = -2; dz <= 2; dz++) {
+      const rem = 2 - Math.abs(dz);
+      for (let dx = -rem; dx <= rem; dx++) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (nx >= 0 && nx < gridW && nz >= 0 && nz < gridH) {
+          reachMask[f][nz * gridW + nx] = 1;
+        }
+      }
+    }
+
+    // 4-neighbor conduit propagation on same floor
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dz] of dirs) {
+      const nx = x + dx;
+      const nz = z + dz;
+      if (nx < 0 || nx >= gridW || nz < 0 || nz >= gridH) continue;
+      const nIdx = nz * gridW + nx;
+      if (visitedConduit[f][nIdx]) continue;
+      const nb = grid[f][nz][nx];
+      if (hasConduit(nb) || isSource(nb)) {
+        visitedConduit[f][nIdx] = 1;
+        queue.push((f << 16) | nIdx);
+      }
+    }
+
+    // Vertical riser propagation at same (x, z)
+    for (const df of [-1, 1]) {
+      const nf = f + df;
+      if (nf < 0 || nf >= floors) continue;
+      if (visitedConduit[nf][idx]) continue;
+      const nb = grid[nf][z][x];
+      if (hasConduit(nb) || isSource(nb)) {
+        visitedConduit[nf][idx] = 1;
+        queue.push((nf << 16) | idx);
+      }
+    }
+  }
+
+  return { reachMask, sourcesCount };
+}
+
+export function computeUtilityNetworks(grid: CellData[][][]): UtilityNetworkState {
+  const gridH = grid[0]?.length ?? 32;
+  const gridW = grid[0]?.[0]?.length ?? 32;
+
+  const powerProp = propagateUtility(
+    grid,
+    gridW,
+    gridH,
+    (c) => Boolean(c.powerCable),
+    (c) => cellHasFurniture(c, 'power_generator')
+  );
+
+  const waterProp = propagateUtility(
+    grid,
+    gridW,
+    gridH,
+    (c) => Boolean(c.waterPipe),
+    (c) => cellHasFurniture(c, 'water_pump')
+  );
+
+  let powerUsedKw = 0;
+  let waterUsed = 0;
+  const floors = Math.min(NUM_FLOORS, grid.length);
+  for (let f = 0; f < floors; f++) {
+    for (let z = 0; z < gridH; z++) {
+      for (let x = 0; x < gridW; x++) {
+        const c = grid[f][z][x];
+        powerUsedKw += getCellPowerDemand(c);
+        waterUsed += getCellWaterDemand(c);
+      }
+    }
+  }
+
+  return {
+    poweredMask: powerProp.reachMask,
+    wateredMask: waterProp.reachMask,
+    powerCapKw: powerProp.sourcesCount * 50,
+    powerUsedKw,
+    waterCap: waterProp.sourcesCount * 50,
+    waterUsed,
+    hasPowerGrid: powerProp.sourcesCount > 0,
+    hasWaterGrid: waterProp.sourcesCount > 0,
+  };
+}
