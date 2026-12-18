@@ -59,11 +59,16 @@ export interface FurnitureMeshOpts {
   controllerOn?: boolean;
 }
 
-function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex: string): THREE.MeshStandardMaterial {
+function defaultSurfaceColor(matKind: BedMaterial): string {
+  return matKind === 'metal' ? '#94a3b8' : matKind === 'plastic' ? '#e2e8f0' : '#8b5a3c';
+}
+
+function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex?: string): THREE.MeshStandardMaterial {
+  const hex = colorHex && colorHex.trim().length > 0 ? colorHex : defaultSurfaceColor(matKind);
   return new THREE.MeshStandardMaterial({
-    color: colorHex,
-    roughness: matKind === 'metal' ? 0.3 : matKind === 'plastic' ? 0.45 : 0.72,
-    metalness: matKind === 'metal' ? 0.78 : 0.05,
+    color: hex,
+    roughness: matKind === 'metal' ? 0.28 : matKind === 'plastic' ? 0.36 : 0.74,
+    metalness: matKind === 'metal' ? 0.78 : matKind === 'plastic' ? 0.06 : 0.04,
   });
 }
 
@@ -230,8 +235,7 @@ export function createFurnitureMesh(
 
     case 'table': {
       const sMat = opts?.seatingMaterial ?? 'wood';
-      const sCol = opts?.seatingColor ?? '#8b5a3c';
-      const topMat = makeSeatingSurfaceMat(sMat, sCol);
+      const topMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       g.add(box(1.62, 0.1, 1.38, topMat, 0, 0.84, 0));
       g.add(box(1.66, 0.05, 1.42, matDarkMetal, 0, 0.78, 0));
@@ -246,8 +250,7 @@ export function createFurnitureMesh(
 
     case 'bench': {
       const sMat = opts?.seatingMaterial ?? 'wood';
-      const sCol = opts?.seatingColor ?? '#8b5a3c';
-      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+      const seatMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       for (const pz of [-0.24, 0, 0.24]) {
         g.add(box(1.52, 0.06, 0.18, seatMat, 0, 0.52, pz));
@@ -259,8 +262,7 @@ export function createFurnitureMesh(
 
     case 'chair': {
       const sMat = opts?.seatingMaterial ?? 'wood';
-      const sCol = opts?.seatingColor ?? '#8b5a3c';
-      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+      const seatMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       // Seat + backrest + 4 legs (~0.55m x 0.55m)
       g.add(box(0.88, 0.08, 0.86, seatMat, 0, 0.58, 0.02));
@@ -277,8 +279,7 @@ export function createFurnitureMesh(
 
     case 'stool': {
       const sMat = opts?.seatingMaterial ?? 'metal';
-      const sCol = opts?.seatingColor ?? '#94a3b8';
-      const seatMat = makeSeatingSurfaceMat(sMat, sCol);
+      const seatMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       // Round top + pedestal/4-leg base + footrest ring
       g.add(cyl(0.42, 0.4, 0.1, seatMat, 0, 0.68, 0, 18));
@@ -292,8 +293,9 @@ export function createFurnitureMesh(
     }
 
     case 'desk': {
-      // Writing/Office desk (~0.75m x 0.65m) with drawer pedestal & lamp
-      g.add(box(1.56, 0.08, 1.05, matWood, 0, 0.84, 0));
+      // Writing/Office desk (~0.75m x 0.65m) with drawer pedestal & papers
+      const topMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
+      g.add(box(1.56, 0.08, 1.05, topMat, 0, 0.84, 0));
       g.add(box(0.5, 0.78, 0.96, matDarkMetal, 0.48, 0.39, 0));
       g.add(box(0.42, 0.04, 0.06, matChrome, 0.48, 0.62, 0.5));
       g.add(box(0.42, 0.04, 0.06, matChrome, 0.48, 0.36, 0.5));
@@ -306,8 +308,7 @@ export function createFurnitureMesh(
     case 'simple_desk': {
       // Clean small 4-legged desk with nothing on it (~0.68m x 0.45m)
       const sMat = opts?.seatingMaterial ?? 'wood';
-      const sCol = opts?.seatingColor ?? '#8b5a3c';
-      const topMat = makeSeatingSurfaceMat(sMat, sCol);
+      const topMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       g.add(box(1.36, 0.07, 0.88, topMat, 0, 0.82, 0));
       for (const lx of [-0.58, 0.58]) {
@@ -321,8 +322,7 @@ export function createFurnitureMesh(
     case 'shelf': {
       // Wall-mounted shelf with 2 steel brackets (use ↑/↓ to adjust height)
       const sMat = opts?.seatingMaterial ?? 'wood';
-      const sCol = opts?.seatingColor ?? '#8b5a3c';
-      const plankMat = makeSeatingSurfaceMat(sMat, sCol);
+      const plankMat = makeSeatingSurfaceMat(sMat, opts?.seatingColor);
 
       g.add(box(1.36, 0.07, 0.48, plankMat, 0, 1.35, -0.24));
       for (const bx of [-0.48, 0.48]) {
@@ -339,9 +339,13 @@ export function createFurnitureMesh(
       const totalW = 0.55 * lockers + 0.12;
       const cabH = 2.05;
       const cabD = 0.92;
+      const bodyMat = makeSeatingSurfaceMat(
+        opts?.seatingMaterial ?? 'metal',
+        opts?.seatingColor || (opts?.seatingMaterial === 'metal' || !opts?.seatingMaterial ? '#b8c4d0' : undefined)
+      );
 
       const cabGrp = new THREE.Group();
-      cabGrp.add(box(totalW, cabH, cabD, matMetal, 0, cabH / 2, 0));
+      cabGrp.add(box(totalW, cabH, cabD, bodyMat, 0, cabH / 2, 0));
       const doorW = (totalW - 0.1) / lockers - 0.04;
       for (let i = 0; i < lockers; i++) {
         const dx = -totalW / 2 + 0.07 + doorW / 2 + i * (doorW + 0.04);
@@ -357,7 +361,8 @@ export function createFurnitureMesh(
 
     case 'workbench': {
       // Industrial workshop bench with vise & pegboard back
-      g.add(box(1.68, 0.1, 1.24, matWood, 0, 0.92, 0));
+      const topMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
+      g.add(box(1.68, 0.1, 1.24, topMat, 0, 0.92, 0));
       g.add(box(1.68, 0.88, 0.08, matDarkMetal, 0, 1.4, -0.58));
       for (const lx of [-0.72, 0.72]) {
         for (const lz of [-0.5, 0.5]) {
@@ -370,7 +375,11 @@ export function createFurnitureMesh(
     }
 
     case 'serving_table': {
-      g.add(box(1.75, 0.85, 0.86, matMetal, 0, 0.425, 0));
+      const bodyMat = makeSeatingSurfaceMat(
+        opts?.seatingMaterial ?? 'metal',
+        opts?.seatingColor || (opts?.seatingMaterial === 'metal' || !opts?.seatingMaterial ? '#b8c4d0' : undefined)
+      );
+      g.add(box(1.75, 0.85, 0.86, bodyMat, 0, 0.425, 0));
       g.add(box(1.78, 0.05, 0.9, matChrome, 0, 0.87, 0));
       // 3 food trays
       const trayColors = [0xeab308, 0x22c55e, 0xef4444];
@@ -468,17 +477,23 @@ export function createFurnitureMesh(
 
     case 'bookshelf': {
       // Open-front bookcase carcass so shelves and colorful books are clearly visible
-      const backWood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78 });
+      const shelfMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
+      const backCol = shelfMat.color.clone().multiplyScalar(0.76);
+      const backPanelMat = new THREE.MeshStandardMaterial({
+        color: backCol,
+        roughness: shelfMat.roughness,
+        metalness: shelfMat.metalness,
+      });
       // Back panel, left & right side walls, top cornice, bottom plinth
-      g.add(box(1.54, 2.04, 0.08, backWood, 0, 1.02, -0.32));
-      g.add(box(0.08, 2.04, 0.70, matWood, -0.73, 1.02, 0));
-      g.add(box(0.08, 2.04, 0.70, matWood, 0.73, 1.02, 0));
-      g.add(box(1.58, 0.08, 0.74, matWood, 0, 2.02, 0));
-      g.add(box(1.54, 0.12, 0.70, matWood, 0, 0.06, 0));
+      g.add(box(1.54, 2.04, 0.08, backPanelMat, 0, 1.02, -0.32));
+      g.add(box(0.08, 2.04, 0.70, shelfMat, -0.73, 1.02, 0));
+      g.add(box(0.08, 2.04, 0.70, shelfMat, 0.73, 1.02, 0));
+      g.add(box(1.58, 0.08, 0.74, shelfMat, 0, 2.02, 0));
+      g.add(box(1.54, 0.12, 0.70, shelfMat, 0, 0.06, 0));
 
       const bookColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e, 0xa855f7, 0xf97316, 0xec4899];
       for (const sy of [0.14, 0.58, 1.04, 1.50]) {
-        g.add(box(1.40, 0.05, 0.62, matWood, 0, sy, 0));
+        g.add(box(1.40, 0.05, 0.62, shelfMat, 0, sy, 0));
         for (let b = 0; b < 7; b++) {
           const bh = 0.27 + ((b * 3 + Math.round(sy * 10)) % 3) * 0.055;
           const bMat = new THREE.MeshStandardMaterial({
@@ -532,7 +547,8 @@ export function createFurnitureMesh(
 
     case 'visitation_booth': {
       // Counter + glass divider + 2 phones + 2 stools
-      g.add(box(1.68, 0.92, 0.76, matWood, 0, 0.46, 0));
+      const counterMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
+      g.add(box(1.68, 0.92, 0.76, counterMat, 0, 0.46, 0));
       g.add(box(1.68, 1.05, 0.06, matGlass, 0, 1.44, 0));
       g.add(box(0.08, 1.1, 0.1, matDarkMetal, -0.8, 1.46, 0));
       g.add(box(0.08, 1.1, 0.1, matDarkMetal, 0.8, 1.46, 0));
@@ -577,7 +593,8 @@ export function createFurnitureMesh(
 
     case 'intake_desk': {
       // Processing counter + monitor + mugshot camera
-      g.add(box(1.68, 0.94, 0.88, matWood, 0, 0.47, 0));
+      const counterMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
+      g.add(box(1.68, 0.94, 0.88, counterMat, 0, 0.47, 0));
       g.add(box(1.74, 0.08, 0.94, matChrome, 0, 0.96, 0));
       g.add(box(0.56, 0.4, 0.06, matBlack, -0.35, 1.26, -0.1));
       g.add(box(0.5, 0.34, 0.03, matScreen, -0.35, 1.26, -0.07));
@@ -643,7 +660,7 @@ export function createFurnitureMesh(
 
     case 'light': {
       const lit = opts?.isGhost || (opts?.isPowered !== false && opts?.isLit !== false);
-      const lightColorHex = opts?.seatingColor ?? opts?.bedColor ?? '#fef08a';
+      const lightColorHex = opts?.seatingColor || opts?.bedColor || '#fef08a';
       const intensity = Math.max(0.3, Math.min(3.0, opts?.lightIntensity ?? 1.2));
       const style: LightStyle = opts?.lightStyle ?? 'pendant';
       const bulbMat = lit
@@ -810,10 +827,11 @@ export function createFurnitureMesh(
 
     case 'planter_box': {
       // Wood/stone planter box with lush greenery and colorful flowers
+      const boxMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
       const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.95 });
       const foliageMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.78 });
       const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc];
-      g.add(box(1.5, 0.42, 0.85, matWood, 0, 0.21, 0));
+      g.add(box(1.5, 0.42, 0.85, boxMat, 0, 0.21, 0));
       g.add(box(1.36, 0.44, 0.72, soilMat, 0, 0.22, 0));
       for (let i = -2; i <= 2; i++) {
         const fx = i * 0.28;
@@ -828,8 +846,8 @@ export function createFurnitureMesh(
     }
 
     case 'reading_table': {
-      // Long hardwood reading table with green banker's lamps
-      const surfMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor ?? '#8b5a3c');
+      // Long reading table with green banker's lamps (customizable Wood / Metal / Plastic & Color)
+      const surfMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
       g.add(box(1.78, 0.1, 1.05, surfMat, 0, 0.82, 0));
       for (const [lx, lz] of [[-0.78, -0.42], [0.78, -0.42], [-0.78, 0.42], [0.78, 0.42]]) {
         g.add(box(0.09, 0.78, 0.09, matDarkMetal, lx, 0.39, lz));
@@ -849,14 +867,15 @@ export function createFurnitureMesh(
     }
 
     case 'chalkboard': {
-      // Free-standing / classroom chalkboard on dark easel frame
+      // Free-standing / classroom chalkboard on customizable frame
+      const frameMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
       const boardMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.88 });
-      g.add(box(0.12, 2.0, 0.14, matWood, -0.78, 1.0, -0.55));
-      g.add(box(0.12, 2.0, 0.14, matWood, 0.78, 1.0, -0.55));
-      g.add(box(1.66, 0.08, 0.45, matWood, 0, 0.04, -0.55));
-      g.add(box(1.7, 1.12, 0.08, matWood, 0, 1.48, -0.54));
+      g.add(box(0.12, 2.0, 0.14, frameMat, -0.78, 1.0, -0.55));
+      g.add(box(0.12, 2.0, 0.14, frameMat, 0.78, 1.0, -0.55));
+      g.add(box(1.66, 0.08, 0.45, frameMat, 0, 0.04, -0.55));
+      g.add(box(1.7, 1.12, 0.08, frameMat, 0, 1.48, -0.54));
       g.add(box(1.56, 0.98, 0.1, boardMat, 0, 1.48, -0.53));
-      g.add(box(1.5, 0.05, 0.16, matWood, 0, 0.94, -0.45));
+      g.add(box(1.5, 0.05, 0.16, frameMat, 0, 0.94, -0.45));
       g.add(box(0.14, 0.04, 0.05, matWhite, -0.35, 0.98, -0.43));
       break;
     }
@@ -1028,14 +1047,15 @@ export function createFurnitureMesh(
     }
 
     case 'sewing_table': {
-      // Tailor's workstation: wood-top metal table, sewing head, spool, blue fabric roll
+      // Tailor's workstation: customizable table, sewing head, spool, blue fabric roll
       const on = opts?.isGhost || opts?.isPowered !== false;
+      const topMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
       const fabricMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.85 });
       const threadMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.6 });
       for (const lx of [-0.62, 0.62]) {
         g.add(box(0.08, 0.78, 0.72, matDarkMetal, lx, 0.39, 0));
       }
-      g.add(box(1.42, 0.07, 0.86, matWood, 0, 0.82, 0));
+      g.add(box(1.42, 0.07, 0.86, topMat, 0, 0.82, 0));
       // Sewing machine L-arm
       g.add(box(0.56, 0.07, 0.26, matWhite, -0.08, 0.88, -0.02));
       g.add(box(0.13, 0.32, 0.18, matWhite, 0.12, 1.06, -0.02));
@@ -1319,6 +1339,63 @@ export function createFurnitureMesh(
 
     default:
       break;
+  }
+
+  // Universal material & color finish pass for all remaining furniture & consoles
+  const EXPLICIT_FINISH = new Set<FurnitureType>([
+    'bed',
+    'light',
+    'table',
+    'bench',
+    'chair',
+    'stool',
+    'desk',
+    'simple_desk',
+    'shelf',
+    'cabinet',
+    'workbench',
+    'serving_table',
+    'bookshelf',
+    'visitation_booth',
+    'intake_desk',
+    'planter_box',
+    'reading_table',
+    'chalkboard',
+    'sewing_table',
+  ]);
+  const hasCustomColor = Boolean(opts?.seatingColor && opts.seatingColor.trim().length > 0);
+  if (!EXPLICIT_FINISH.has(type) && (hasCustomColor || opts?.seatingMaterial)) {
+    const finMat = opts?.seatingMaterial;
+    const rough = finMat === 'metal' ? 0.28 : finMat === 'plastic' ? 0.36 : 0.74;
+    const metal = finMat === 'metal' ? 0.78 : finMat === 'plastic' ? 0.06 : 0.04;
+    g.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const m = mesh.material as THREE.MeshStandardMaterial;
+      if (!m || !m.isMeshStandardMaterial) return;
+      if (
+        m.transparent ||
+        m.emissiveIntensity > 0.05 ||
+        m === matScreen ||
+        m === matWater ||
+        m === matBlack ||
+        m === matOff ||
+        m === matDryBasin ||
+        m === matChrome ||
+        m === matDarkMetal
+      ) {
+        return;
+      }
+      const cloned = m.clone();
+      if (finMat) {
+        cloned.roughness = rough;
+        cloned.metalness = metal;
+      }
+      if (hasCustomColor && opts?.seatingColor) {
+        cloned.color.set(opts.seatingColor);
+      }
+      mesh.material = cloned;
+    });
   }
 
   return g;

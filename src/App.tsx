@@ -146,7 +146,7 @@ export function App() {
     furnitureOffset: 0,
     furnitureOffsetX: 0,
     seatingMaterial: 'wood',
-    seatingColor: '#8b5a3c',
+    seatingColor: '',
     cabinetLockers: 2,
     cabinetScale: 1.0,
     floorMaterial: 'concrete',
@@ -828,26 +828,20 @@ export function App() {
         newItem.color = activeTool.bedColor;
         newItem.base = activeTool.bedBase;
         newItem.mount = activeTool.bedMount;
-      } else if (
-        activeTool.id === 'bench' ||
-        activeTool.id === 'stool' ||
-        activeTool.id === 'chair' ||
-        activeTool.id === 'table' ||
-        activeTool.id === 'simple_desk' ||
-        activeTool.id === 'shelf'
-      ) {
-        newItem.material = activeTool.seatingMaterial;
-        newItem.color = activeTool.seatingColor;
-      } else if (activeTool.id === 'cabinet') {
-        newItem.cabinetLockers = activeTool.cabinetLockers;
-        newItem.cabinetScale = activeTool.cabinetScale;
-      } else if (activeTool.id === 'sink') {
-        newItem.sinkMount = activeTool.sinkMount;
       } else if (activeTool.id === 'light') {
-        newItem.color = activeTool.seatingColor;
+        newItem.color = activeTool.seatingColor || '#fef08a';
         newItem.lightIntensity = activeTool.lightIntensity;
         newItem.lightStyle = activeTool.lightStyle;
         newItem.lightMode = activeTool.lightMode;
+      } else {
+        newItem.material = activeTool.seatingMaterial;
+        newItem.color = activeTool.seatingColor || undefined;
+        if (activeTool.id === 'cabinet') {
+          newItem.cabinetLockers = activeTool.cabinetLockers;
+          newItem.cabinetScale = activeTool.cabinetScale;
+        } else if (activeTool.id === 'sink') {
+          newItem.sinkMount = activeTool.sinkMount;
+        }
       }
 
       const list = cell.furnitureList ? [...cell.furnitureList] : [];
@@ -972,6 +966,8 @@ export function App() {
         cell.furniture = activeTool.id as FurnitureType;
         cell.furnitureList = undefined;
         cell.rot = activeTool.rot;
+        cell.furnitureMaterial = activeTool.seatingMaterial;
+        cell.furnitureColor = activeTool.seatingColor || undefined;
         if (activeTool.id === 'power_generator') cell.powerCable = true;
         if (activeTool.id === 'water_pump') cell.waterPipe = true;
         if (activeTool.id === 'door_controller') cell.controllerOn = false;
@@ -1462,14 +1458,21 @@ export function App() {
       const cell = ctx.grid[floor][z][x];
 
       if (cell.furniture !== 'none') {
-        const fMeta = FURNITURE_TOOLS.find((f) => f.id === cell.furniture);
-        if (fMeta?.groups?.[0]) {
-          setFurnitureGroup(fMeta.groups[0]);
+        const isUtilityPlaceable =
+          cell.furniture === 'power_generator' ||
+          cell.furniture === 'water_pump' ||
+          cell.furniture === 'door_controller' ||
+          cell.furniture === 'light_controller';
+        if (!isUtilityPlaceable) {
+          const fMeta = FURNITURE_TOOLS.find((f) => f.id === cell.furniture);
+          if (fMeta?.groups?.[0]) {
+            setFurnitureGroup(fMeta.groups[0]);
+          }
         }
         manualRotRef.current = true;
         setTool((prev) => ({
           ...prev,
-          category: 'furniture',
+          category: isUtilityPlaceable ? 'utilities' : 'furniture',
           id: cell.furniture,
           rot: cell.rot,
           flip: !!cell.flip,
@@ -1484,7 +1487,7 @@ export function App() {
           bedMount: cell.furnitureMount ?? prev.bedMount,
           sinkMount: cell.furnitureSinkMount ?? prev.sinkMount,
           seatingMaterial: cell.furnitureMaterial ?? prev.seatingMaterial,
-          seatingColor: cell.furnitureColor ?? prev.seatingColor,
+          seatingColor: cell.furnitureColor ?? '',
           cabinetLockers: cell.cabinetLockers ?? prev.cabinetLockers,
           cabinetScale: cell.cabinetScale ?? prev.cabinetScale,
           lightIntensity: cell.lightIntensity ?? prev.lightIntensity,
@@ -1692,32 +1695,36 @@ export function App() {
           cell.furnitureColor = tool.bedColor;
           cell.furnitureBase = tool.bedBase;
           cell.furnitureMount = tool.bedMount;
-        } else if (cell.furniture === 'sink') {
-          cell.furnitureSinkMount = tool.sinkMount;
-        } else if (
-          cell.furniture === 'bench' ||
-          cell.furniture === 'stool' ||
-          cell.furniture === 'chair' ||
-          cell.furniture === 'table' ||
-          cell.furniture === 'simple_desk' ||
-          cell.furniture === 'shelf'
-        ) {
-          cell.furnitureMaterial = tool.seatingMaterial;
-          cell.furnitureColor = tool.seatingColor;
-        } else if (cell.furniture === 'cabinet') {
-          cell.cabinetLockers = tool.cabinetLockers;
-          cell.cabinetScale = tool.cabinetScale;
         } else if (cell.furniture === 'light') {
-          cell.furnitureColor = tool.seatingColor;
+          cell.furnitureColor = tool.seatingColor || '#fef08a';
           cell.lightIntensity = tool.lightIntensity;
           cell.lightStyle = tool.lightStyle;
           cell.lightMode = tool.lightMode;
           const li = cell.furnitureList?.find((i) => i.type === 'light');
           if (li) {
-            li.color = tool.seatingColor;
+            li.color = cell.furnitureColor;
             li.lightIntensity = tool.lightIntensity;
             li.lightStyle = tool.lightStyle;
             li.lightMode = tool.lightMode;
+          }
+        } else {
+          cell.furnitureMaterial = tool.seatingMaterial;
+          cell.furnitureColor = tool.seatingColor || undefined;
+          if (cell.furniture === 'sink') {
+            cell.furnitureSinkMount = tool.sinkMount;
+          } else if (cell.furniture === 'cabinet') {
+            cell.cabinetLockers = tool.cabinetLockers;
+            cell.cabinetScale = tool.cabinetScale;
+          }
+          const lastItem = cell.furnitureList?.[cell.furnitureList.length - 1];
+          if (lastItem && lastItem.type === cell.furniture) {
+            lastItem.material = cell.furnitureMaterial;
+            lastItem.color = cell.furnitureColor;
+            if (cell.furniture === 'sink') lastItem.sinkMount = tool.sinkMount;
+            if (cell.furniture === 'cabinet') {
+              lastItem.cabinetLockers = tool.cabinetLockers;
+              lastItem.cabinetScale = tool.cabinetScale;
+            }
           }
         }
         sc.rebuildTile(cell);

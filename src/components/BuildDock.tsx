@@ -127,14 +127,13 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   const isSinkTool = tool.category === 'furniture' && tool.id === 'sink';
   const isCabinetTool = tool.category === 'furniture' && tool.id === 'cabinet';
   const isLightTool = tool.category === 'furniture' && tool.id === 'light';
-  const isSeatingTool =
-    tool.category === 'furniture' &&
-    (tool.id === 'bench' ||
-      tool.id === 'stool' ||
-      tool.id === 'chair' ||
-      tool.id === 'table' ||
-      tool.id === 'simple_desk' ||
-      tool.id === 'shelf');
+  const showUniversalFinishBar =
+    (tool.category === 'furniture' && !isBedTool && !isLightTool) ||
+    (tool.category === 'utilities' &&
+      (tool.id === 'power_generator' ||
+        tool.id === 'water_pump' ||
+        tool.id === 'door_controller' ||
+        tool.id === 'light_controller'));
   const showRotate =
     tool.category === 'furniture' || isWallTool || isDoorTool;
 
@@ -1431,9 +1430,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           </div>
         )}
 
-        {/* Seating & Table Material & Color Customizer */}
-        {isSeatingTool && (
-          <div className="flex flex-wrap items-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs">
+        {/* Universal Furniture & Console Material & Color Customizer */}
+        {showUniversalFinishBar && (
+          <div className="flex flex-wrap items-center gap-3 prison-inset rounded-sm px-2.5 py-1.5 text-xs">
             <div className="flex items-center gap-1">
               <span className="text-[10px] uppercase text-amber-300 font-bold mr-1">
                 Material:
@@ -1444,9 +1443,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                   onClick={() =>
                     onSelectTool({ ...tool, seatingMaterial: sm.id })
                   }
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition ${
+                  className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border transition ${
                     tool.seatingMaterial === sm.id
-                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                      ? 'bg-amber-500 border-amber-300 text-slate-950 font-bold'
                       : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
                   }`}
                 >
@@ -1461,8 +1460,19 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <span className="text-[10px] uppercase text-slate-400 font-bold">
                 Color:
               </span>
+              <button
+                onClick={() => onSelectTool({ ...tool, seatingColor: '' })}
+                title="Use Default / Material Color"
+                className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold border transition ${
+                  tool.seatingColor === ''
+                    ? 'bg-amber-500 border-amber-300 text-slate-950'
+                    : 'bg-slate-900 border-slate-600 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                Auto
+              </button>
               <div className="flex items-center gap-1">
-                {['#8b5a3c', '#94a3b8', '#475569', '#1e293b', '#dc2626', '#2563eb', '#eab308'].map(
+                {['#8b5a3c', '#d4a373', '#f8fafc', '#94a3b8', '#475569', '#1e293b', '#dc2626', '#2563eb', '#eab308', '#16a34a'].map(
                   (c) => (
                     <button
                       key={c}
@@ -1471,7 +1481,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       }
                       className={`w-4 h-4 rounded-sm border transition ${
                         tool.seatingColor.toLowerCase() === c
-                          ? 'border-white scale-110'
+                          ? 'border-white scale-110 ring-1 ring-amber-400'
                           : 'border-slate-600'
                       }`}
                       style={{ backgroundColor: c }}
@@ -1486,7 +1496,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 title="Custom HSV Color Picker"
                 className={`w-5 h-5 rounded-sm bg-black text-white font-bold text-xs flex items-center justify-center border transition ${
                   hsvOpen
-                    ? 'border-sky-400 ring-1 ring-sky-400'
+                    ? 'border-amber-400 ring-1 ring-amber-400'
                     : 'border-slate-500 hover:border-white'
                 }`}
               >
@@ -1496,9 +1506,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <button
                 onClick={onToggleEyedropper}
                 title="Eyedropper: Click any element in 3D to copy its color"
-                className={`p-1 rounded border transition ${
+                className={`p-1 rounded-sm border transition ${
                   eyedropperActive
-                    ? 'bg-sky-500 border-sky-300 text-slate-950'
+                    ? 'bg-amber-500 border-amber-300 text-slate-950'
                     : 'bg-slate-900/70 border-slate-600 text-slate-200 hover:bg-slate-700'
                 }`}
               >
@@ -1508,7 +1518,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               {hsvOpen && (
                 <div className="absolute bottom-8 left-0 z-50">
                   <HsvColorPicker
-                    color={tool.seatingColor}
+                    color={tool.seatingColor || '#8b5a3c'}
                     onChange={(hex) =>
                       onSelectTool({ ...tool, seatingColor: hex })
                     }
@@ -1648,7 +1658,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               {hsvOpen && (
                 <div className="absolute bottom-8 left-0 z-50">
                   <HsvColorPicker
-                    color={tool.seatingColor}
+                    color={tool.seatingColor || '#fef08a'}
                     onChange={(hex) =>
                       onSelectTool({ ...tool, seatingColor: hex })
                     }

@@ -25,7 +25,7 @@ export const BED_STYLES: Array<{ id: BedStyle; label: string; capacity: number }
 export const BED_MATERIALS: Array<{ id: BedMaterial; label: string }> = [
   { id: 'metal', label: 'Metal' },
   { id: 'wood', label: 'Wood' },
-  { id: 'plastic', label: 'Polymer' },
+  { id: 'plastic', label: 'Plastic' },
 ];
 
 export const BED_BASES: Array<{ id: BedBase; label: string }> = [
