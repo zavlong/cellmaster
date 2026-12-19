@@ -259,6 +259,7 @@ export interface CellData {
   stairHeight?: number;
   /** Painted exterior roof override on this tile */
   roofStyle?: RoofStyle;
+  roofMaterial?: WallMaterial;
   roofColor?: string;
   /** True when the user explicitly demolished the auto-fallback roof on an enclosed tile */
   roofRemoved?: boolean;
@@ -599,6 +600,7 @@ export interface BuildToolSelection {
   stairLength: number;
   stairHeight: number;
   roofStyle: RoofStyle;
+  roofMaterial: WallMaterial;
   roofColor: string;
 }
 

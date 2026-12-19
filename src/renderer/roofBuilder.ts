@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CellData, NUM_FLOORS, RoofStyle } from '../types/prison';
+import { CellData, NUM_FLOORS, RoofStyle, WallMaterial } from '../types/prison';
+import { PrisonTextures } from './textures';
 import { computeEnclosedIndoorMask } from '../engine/autoFloor';
 import { isDoorTile, isWallTile } from '../engine/catalog';
 
@@ -31,6 +32,8 @@ interface RoofTextures {
   metalSeamBump: THREE.CanvasTexture;
   gravel: THREE.CanvasTexture;
   gravelBump: THREE.CanvasTexture;
+  ironBars: THREE.CanvasTexture;
+  fenceMesh: THREE.CanvasTexture;
 }
 
 let cachedTex: RoofTextures | null = null;
@@ -139,7 +142,49 @@ function getRoofTextures(): RoofTextures {
     }
   }, 1.0);
 
-  cachedTex = { shingle, shingleBump, metalSeam, metalSeamBump, gravel, gravelBump };
+  // Transparent iron bar grille roof texture
+  const ibC = document.createElement('canvas');
+  ibC.width = 256;
+  ibC.height = 256;
+  const ibX = ibC.getContext('2d')!;
+  ibX.clearRect(0, 0, 256, 256);
+  ibX.fillStyle = '#e2e8f0';
+  for (let x = 0; x < 256; x += 32) ibX.fillRect(x, 0, 9, 256);
+  ibX.fillRect(0, 0, 256, 8);
+  ibX.fillRect(0, 124, 256, 8);
+  const ironBars = new THREE.CanvasTexture(ibC);
+  ironBars.wrapS = THREE.RepeatWrapping;
+  ironBars.wrapT = THREE.RepeatWrapping;
+  ironBars.anisotropy = 4;
+  ironBars.colorSpace = THREE.SRGBColorSpace;
+  ironBars.needsUpdate = true;
+
+  // Transparent chain-link diamond mesh roof texture
+  const fnC = document.createElement('canvas');
+  fnC.width = 256;
+  fnC.height = 256;
+  const fnX = fnC.getContext('2d')!;
+  fnX.clearRect(0, 0, 256, 256);
+  fnX.strokeStyle = '#f1f5f9';
+  fnX.lineWidth = 5;
+  for (let i = -256; i <= 512; i += 32) {
+    fnX.beginPath();
+    fnX.moveTo(i, 0);
+    fnX.lineTo(i + 256, 256);
+    fnX.stroke();
+    fnX.beginPath();
+    fnX.moveTo(i + 256, 0);
+    fnX.lineTo(i, 256);
+    fnX.stroke();
+  }
+  const fenceMesh = new THREE.CanvasTexture(fnC);
+  fenceMesh.wrapS = THREE.RepeatWrapping;
+  fenceMesh.wrapT = THREE.RepeatWrapping;
+  fenceMesh.anisotropy = 4;
+  fenceMesh.colorSpace = THREE.SRGBColorSpace;
+  fenceMesh.needsUpdate = true;
+
+  cachedTex = { shingle, shingleBump, metalSeam, metalSeamBump, gravel, gravelBump, ironBars, fenceMesh };
   return cachedTex;
 }
 
@@ -317,7 +362,8 @@ export function buildExteriorRoofGroup(
   grid: CellData[][][],
   defaultStyle: RoofStyle,
   defaultColor: string,
-  maxFloor = NUM_FLOORS - 1
+  maxFloor = NUM_FLOORS - 1,
+  wallTextures?: PrisonTextures
 ): THREE.Group {
   const root = new THREE.Group();
   const { w, h, exposed } = computeExposedRoofMasks(grid);
@@ -350,14 +396,24 @@ export function buildExteriorRoofGroup(
   const floorLimit = Math.min(NUM_FLOORS - 1, Math.max(0, maxFloor));
   const styleBuckets = new Map<
     string,
-    { style: RoofStyle; color: string; mainGB: GeoBuilder; deckGB: GeoBuilder }
+    {
+      style: RoofStyle;
+      material: WallMaterial | 'default';
+      color: string;
+      mainGB: GeoBuilder;
+      deckGB: GeoBuilder;
+    }
   >();
-  const getBucket = (style: RoofStyle, color: string) => {
+  const getBucket = (
+    style: RoofStyle,
+    material: WallMaterial | 'default',
+    color: string
+  ) => {
     const cKey = color.toLowerCase();
-    const key = `${style}|${cKey}`;
+    const key = `${style}|${material}|${cKey}`;
     let b = styleBuckets.get(key);
     if (!b) {
-      b = { style, color: cKey, mainGB: new GeoBuilder(), deckGB: new GeoBuilder() };
+      b = { style, material, color: cKey, mainGB: new GeoBuilder(), deckGB: new GeoBuilder() };
       styleBuckets.set(key, b);
     }
     return b;
@@ -369,26 +425,32 @@ export function buildExteriorRoofGroup(
     const expMask = exposed[f];
     const baseY = (f + 1) * FLOOR_HEIGHT + 0.02;
 
-    // Partition tiles on this floor by (roofStyle, roofColor)
-    const floorPartitions = new Map<string, { style: RoofStyle; color: string; mask: Uint8Array }>();
+    // Partition tiles on this floor by (roofStyle, roofMaterial, roofColor)
+    const floorPartitions = new Map<
+      string,
+      { style: RoofStyle; material: WallMaterial | 'default'; color: string; mask: Uint8Array }
+    >();
     for (let z = 0; z < h; z++) {
       for (let x = 0; x < w; x++) {
         const idx = z * w + x;
         const cell = fGrid[z]?.[x];
         let rStyle: RoofStyle | null = null;
+        let rMat: WallMaterial | 'default' = 'default';
         let rColor = defaultColor;
         if (cell?.roofStyle) {
           rStyle = cell.roofStyle;
+          rMat = cell.roofMaterial ?? 'default';
           rColor = cell.roofColor || defaultColor;
         } else if (expMask[idx] === 1 && !cell?.roofRemoved) {
           rStyle = defaultStyle;
+          rMat = 'default';
           rColor = defaultColor;
         }
         if (!rStyle) continue;
-        const key = `${rStyle}|${rColor.toLowerCase()}`;
+        const key = `${rStyle}|${rMat}|${rColor.toLowerCase()}`;
         let part = floorPartitions.get(key);
         if (!part) {
-          part = { style: rStyle, color: rColor, mask: new Uint8Array(w * h) };
+          part = { style: rStyle, material: rMat, color: rColor, mask: new Uint8Array(w * h) };
           floorPartitions.set(key, part);
         }
         part.mask[idx] = 1;
@@ -396,8 +458,8 @@ export function buildExteriorRoofGroup(
     }
 
     for (const part of floorPartitions.values()) {
-      const { style, color, mask } = part;
-      const { mainGB, deckGB } = getBucket(style, color);
+      const { style, material, color, mask } = part;
+      const { mainGB, deckGB } = getBucket(style, material, color);
       const hasTile = (x: number, z: number) =>
         x >= 0 && x < w && z >= 0 && z < h && mask[z * w + x] === 1;
 
@@ -628,17 +690,104 @@ export function buildExteriorRoofGroup(
   };
 
   for (const b of styleBuckets.values()) {
-    const isMetal = b.style === 'sawtooth';
-    const isFlat = b.style === 'flat' || b.style === 'parapet';
-    const mainMat = new THREE.MeshStandardMaterial({
-      color: b.color,
-      map: isMetal ? tex.metalSeam : isFlat ? tex.gravel : tex.shingle,
-      bumpMap: isMetal ? tex.metalSeamBump : isFlat ? tex.gravelBump : tex.shingleBump,
-      bumpScale: isFlat ? 0.015 : 0.035,
-      roughness: isMetal ? 0.38 : 0.78,
-      metalness: isMetal ? 0.55 : 0.06,
-      side: THREE.DoubleSide,
-    });
+    const isMetalStyle = b.style === 'sawtooth';
+    const isFlatStyle = b.style === 'flat' || b.style === 'parapet';
+    const wm = b.material;
+    let mainMat: THREE.MeshStandardMaterial;
+    let cast = true;
+
+    if (wm === 'glass') {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.08,
+        metalness: 0.15,
+        side: THREE.DoubleSide,
+      });
+      cast = false;
+    } else if (wm === 'iron_bars') {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: tex.ironBars,
+        transparent: true,
+        alphaTest: 0.2,
+        roughness: 0.34,
+        metalness: 0.78,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'fence') {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: tex.fenceMesh,
+        transparent: true,
+        alphaTest: 0.2,
+        roughness: 0.4,
+        metalness: 0.65,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'brick' && wallTextures) {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: wallTextures.brick,
+        bumpMap: wallTextures.brickBump,
+        bumpScale: 0.055,
+        roughness: 0.84,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'stone_brick' && wallTextures) {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: wallTextures.stoneBrick,
+        bumpMap: wallTextures.stoneBrickBump,
+        bumpScale: 0.06,
+        roughness: 0.85,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'concrete' && wallTextures) {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: wallTextures.concreteWall,
+        bumpMap: wallTextures.concreteWallBump,
+        bumpScale: 0.022,
+        roughness: 0.86,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'wood' && wallTextures) {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: wallTextures.wood,
+        bumpMap: wallTextures.woodBump,
+        bumpScale: 0.038,
+        roughness: 0.78,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+      });
+    } else if (wm === 'metal') {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: tex.metalSeam,
+        bumpMap: tex.metalSeamBump,
+        bumpScale: 0.035,
+        roughness: 0.34,
+        metalness: 0.65,
+        side: THREE.DoubleSide,
+      });
+    } else {
+      mainMat = new THREE.MeshStandardMaterial({
+        color: b.color,
+        map: isMetalStyle ? tex.metalSeam : isFlatStyle ? tex.gravel : tex.shingle,
+        bumpMap: isMetalStyle ? tex.metalSeamBump : isFlatStyle ? tex.gravelBump : tex.shingleBump,
+        bumpScale: isFlatStyle ? 0.015 : 0.035,
+        roughness: isMetalStyle ? 0.38 : 0.78,
+        metalness: isMetalStyle ? 0.55 : 0.06,
+        side: THREE.DoubleSide,
+      });
+    }
+
     const deckMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(b.color).multiplyScalar(0.76),
       map: tex.gravel,
@@ -646,8 +795,8 @@ export function buildExteriorRoofGroup(
       bumpScale: 0.012,
       roughness: 0.88,
     });
-    addLayer(b.mainGB, mainMat, true);
-    addLayer(b.deckGB, deckMat, true);
+    addLayer(b.mainGB, mainMat, cast);
+    addLayer(b.deckGB, deckMat, cast);
   }
 
   addLayer(trimGB, trimMat, true);

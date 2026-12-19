@@ -1341,7 +1341,8 @@ export class PrisonScene {
         this.gridRef,
         this.roofStyle,
         this.roofColor,
-        maxFloor
+        maxFloor,
+        this.textures
       );
       this.exteriorRoofGroup.add(built);
       this.roofsDirty = false;

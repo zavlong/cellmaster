@@ -1850,6 +1850,30 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             <div className={DIVIDER} />
 
+            <div className="flex items-center gap-1 flex-wrap">
+              <span title="Roof Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
+              {WALL_MATERIALS.map((m) => (
+                <MaterialSwatchButton
+                  key={m.id}
+                  kind="wall"
+                  id={m.id}
+                  label={m.label}
+                  active={tool.roofMaterial === m.id}
+                  onClick={() =>
+                    onSelectTool({
+                      ...tool,
+                      roofMaterial: m.id,
+                      roofColor: m.defaultColor,
+                    })
+                  }
+                />
+              ))}
+            </div>
+
+            <div className={DIVIDER} />
+
             <div className="relative flex items-center gap-1.5">
               <span title="Roof Color" className="shrink-0">
                 <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />

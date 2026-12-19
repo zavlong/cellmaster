@@ -105,6 +105,7 @@ function clearCellStructure(cell: CellData) {
   cell.doorOpen = undefined;
   cell.doorPanelMaterial = undefined;
   cell.roofStyle = undefined;
+  cell.roofMaterial = undefined;
   cell.roofColor = undefined;
 }
 
@@ -114,6 +115,7 @@ function clearCellFloor(cell: CellData, floor: number) {
   cell.autoFloor = undefined;
   cell.floorColor = undefined;
   cell.roofStyle = undefined;
+  cell.roofMaterial = undefined;
   cell.roofColor = undefined;
   if (
     !isWallTile(cell.tile) &&
@@ -276,6 +278,7 @@ export function App() {
     stairLength: 1.0,
     stairHeight: 3.2,
     roofStyle: 'hip',
+    roofMaterial: 'metal',
     roofColor: '#475569',
   });
   const toolRef = useRef(tool);
@@ -764,6 +767,7 @@ export function App() {
           }
         } else if (target === 'roofs') {
           cell.roofStyle = undefined;
+          cell.roofMaterial = undefined;
           cell.roofColor = undefined;
           if (hasAutoRoof) cell.roofRemoved = true;
         } else if (target === 'zones') {
@@ -793,6 +797,7 @@ export function App() {
             clearCellStructure(cell);
           } else if (cell.roofStyle) {
             cell.roofStyle = undefined;
+            cell.roofMaterial = undefined;
             cell.roofColor = undefined;
           } else {
             cell.zone = 'none';
@@ -928,6 +933,7 @@ export function App() {
       if (activeTool.id === 'roof') {
         if (
           cell.roofStyle === activeTool.roofStyle &&
+          cell.roofMaterial === activeTool.roofMaterial &&
           (cell.roofColor ?? '#475569').toLowerCase() === activeTool.roofColor.toLowerCase() &&
           !cell.roofRemoved
         ) {
@@ -935,6 +941,7 @@ export function App() {
           return;
         }
         cell.roofStyle = activeTool.roofStyle;
+        cell.roofMaterial = activeTool.roofMaterial;
         cell.roofColor = activeTool.roofColor;
         cell.roofRemoved = undefined;
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, true);
@@ -1602,6 +1609,7 @@ export function App() {
             }
           } else if (demolishTarget === 'roofs') {
             cell.roofStyle = undefined;
+            cell.roofMaterial = undefined;
             cell.roofColor = undefined;
             if (hasAutoRoof) cell.roofRemoved = true;
           } else if (demolishTarget === 'zones') {
@@ -1638,10 +1646,12 @@ export function App() {
         if (activeTool.id === 'roof') {
           if (
             cell.roofStyle !== activeTool.roofStyle ||
+            cell.roofMaterial !== activeTool.roofMaterial ||
             (cell.roofColor ?? '#475569').toLowerCase() !== activeTool.roofColor.toLowerCase() ||
             cell.roofRemoved
           ) {
             cell.roofStyle = activeTool.roofStyle;
+            cell.roofMaterial = activeTool.roofMaterial;
             cell.roofColor = activeTool.roofColor;
             cell.roofRemoved = undefined;
             changedCoords.push({ x, z });
