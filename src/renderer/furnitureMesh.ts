@@ -1,18 +1,115 @@
 import * as THREE from 'three';
 import { BedBase, BedMaterial, BedMount, BedStyle, FurnitureType, LightStyle, SinkMount } from '../types/prison';
+import { getModelTextures } from './modelTextures';
 
-const matMetal = new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.28, metalness: 0.8 });
-const matChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 });
-const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.68 });
-const matBlack = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.2 });
-const matWood = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.72 });
-const matWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
-const matWater = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.15, metalness: 0.1 });
-const matDryBasin = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78, metalness: 0.25 });
-const matOff = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+const MT = getModelTextures();
+
+const matMetal = new THREE.MeshStandardMaterial({
+  color: 0xb8c4d0,
+  map: MT.brushedMetal,
+  bumpMap: MT.brushedMetalBump,
+  bumpScale: 0.025,
+  roughness: 0.28,
+  metalness: 0.8,
+});
+const matChrome = new THREE.MeshStandardMaterial({
+  color: 0xe2e8f0,
+  map: MT.brushedMetal,
+  bumpMap: MT.brushedMetalBump,
+  bumpScale: 0.014,
+  roughness: 0.18,
+  metalness: 0.9,
+});
+const matDarkMetal = new THREE.MeshStandardMaterial({
+  color: 0x334155,
+  map: MT.paintedMetal,
+  bumpMap: MT.paintedMetalBump,
+  bumpScale: 0.028,
+  roughness: 0.42,
+  metalness: 0.68,
+});
+const matBlack = new THREE.MeshStandardMaterial({
+  color: 0x0f172a,
+  map: MT.polymer,
+  bumpMap: MT.polymerBump,
+  bumpScale: 0.02,
+  roughness: 0.6,
+  metalness: 0.2,
+});
+const matWood = new THREE.MeshStandardMaterial({
+  color: 0x8b5a3c,
+  map: MT.woodGrain,
+  bumpMap: MT.woodGrainBump,
+  bumpScale: 0.04,
+  roughness: 0.72,
+});
+const matWhite = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  map: MT.ceramic,
+  bumpMap: MT.ceramicBump,
+  bumpScale: 0.016,
+  roughness: 0.45,
+});
+const matMattress = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  map: MT.mattressTicking,
+  bumpMap: MT.mattressTickingBump,
+  bumpScale: 0.036,
+  roughness: 0.86,
+});
+const matPillow = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  map: MT.fabricWeave,
+  bumpMap: MT.fabricWeaveBump,
+  bumpScale: 0.034,
+  roughness: 0.88,
+});
+const matConcreteSlab = new THREE.MeshStandardMaterial({
+  color: 0x94a3b8,
+  map: MT.concreteSlab,
+  bumpMap: MT.concreteSlabBump,
+  bumpScale: 0.045,
+  roughness: 0.88,
+});
+const matPlasticFrame = new THREE.MeshStandardMaterial({
+  color: 0xe2e8f0,
+  map: MT.polymer,
+  bumpMap: MT.polymerBump,
+  bumpScale: 0.02,
+  roughness: 0.45,
+});
+const matWater = new THREE.MeshStandardMaterial({
+  color: 0x1e3a5f,
+  map: MT.waterRipple,
+  bumpMap: MT.waterRippleBump,
+  bumpScale: 0.022,
+  roughness: 0.15,
+  metalness: 0.1,
+});
+const matDryBasin = new THREE.MeshStandardMaterial({
+  color: 0x334155,
+  map: MT.brushedMetal,
+  bumpMap: MT.brushedMetalBump,
+  bumpScale: 0.025,
+  roughness: 0.78,
+  metalness: 0.25,
+});
+const matOff = new THREE.MeshStandardMaterial({
+  color: 0x1e293b,
+  map: MT.paintedMetal,
+  bumpMap: MT.paintedMetalBump,
+  bumpScale: 0.02,
+  roughness: 0.7,
+});
 const matScreen = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1d4ed8, emissiveIntensity: 0.45 });
 const matGlass = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.38, roughness: 0.1 });
-const matLeather = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+const matLeather = new THREE.MeshStandardMaterial({
+  color: 0x1e293b,
+  map: MT.leather,
+  bumpMap: MT.leatherBump,
+  bumpScale: 0.032,
+  roughness: 0.7,
+});
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -65,8 +162,24 @@ function defaultSurfaceColor(matKind: BedMaterial): string {
 
 function makeSeatingSurfaceMat(matKind: BedMaterial, colorHex?: string): THREE.MeshStandardMaterial {
   const hex = colorHex && colorHex.trim().length > 0 ? colorHex : defaultSurfaceColor(matKind);
+  const map =
+    matKind === 'metal'
+      ? MT.brushedMetal
+      : matKind === 'plastic'
+      ? MT.polymer
+      : MT.woodGrain;
+  const bumpMap =
+    matKind === 'metal'
+      ? MT.brushedMetalBump
+      : matKind === 'plastic'
+      ? MT.polymerBump
+      : MT.woodGrainBump;
+  const bumpScale = matKind === 'metal' ? 0.025 : matKind === 'plastic' ? 0.02 : 0.04;
   return new THREE.MeshStandardMaterial({
     color: hex,
+    map,
+    bumpMap,
+    bumpScale,
     roughness: matKind === 'metal' ? 0.28 : matKind === 'plastic' ? 0.36 : 0.74,
     metalness: matKind === 'metal' ? 0.78 : matKind === 'plastic' ? 0.06 : 0.04,
   });
@@ -90,11 +203,14 @@ export function createFurnitureMesh(
         matKind === 'wood'
           ? matWood
           : matKind === 'plastic'
-          ? new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 })
+          ? matPlasticFrame
           : matDarkMetal;
-      const slabMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
+      const slabMat = matConcreteSlab;
       const blanketMat = new THREE.MeshStandardMaterial({
         color: blanketColor,
+        map: MT.fabricWeave,
+        bumpMap: MT.fabricWeaveBump,
+        bumpScale: 0.04,
         roughness: 0.85,
       });
 
@@ -127,16 +243,16 @@ export function createFurnitureMesh(
 
       // Lower bunk
       g.add(box(len, 0.12, wid, baseKind === 'slab' ? slabMat : frameMat, cx, 0.36, 0));
-      g.add(box(len - 0.16, 0.16, wid - 0.16, matWhite, cx, 0.5, 0));
+      g.add(box(len - 0.16, 0.16, wid - 0.16, matMattress, cx, 0.5, 0));
       g.add(box(len - 0.75, 0.18, wid - 0.14, blanketMat, cx + 0.3, 0.52, 0));
-      g.add(box(0.45, 0.14, wid - 0.35, matWhite, cx - len / 2 + 0.42, 0.62, 0));
+      g.add(box(0.45, 0.14, wid - 0.35, matPillow, cx - len / 2 + 0.42, 0.62, 0));
 
       if (style === 'bunk') {
         const topY = 1.55;
         g.add(box(len, 0.12, wid, baseKind === 'slab' ? slabMat : frameMat, cx, topY, 0));
-        g.add(box(len - 0.16, 0.16, wid - 0.16, matWhite, cx, topY + 0.14, 0));
+        g.add(box(len - 0.16, 0.16, wid - 0.16, matMattress, cx, topY + 0.14, 0));
         g.add(box(len - 0.75, 0.18, wid - 0.14, blanketMat, cx + 0.3, topY + 0.16, 0));
-        g.add(box(0.45, 0.14, wid - 0.35, matWhite, cx - len / 2 + 0.42, topY + 0.26, 0));
+        g.add(box(0.45, 0.14, wid - 0.35, matPillow, cx - len / 2 + 0.42, topY + 0.26, 0));
         g.add(box(len - 0.9, 0.08, 0.06, frameMat, cx + 0.1, topY + 0.38, wid / 2 - 0.05));
         const ladX = cx + len / 2 - 0.45;
         const ladZ = wid / 2 + 0.05;
@@ -151,13 +267,13 @@ export function createFurnitureMesh(
 
     case 'toilet': {
       // ~0.75m x 0.75m (1.4 x 1.5 world units) stainless steel prison toilet
-      g.add(cyl(0.32, 0.42, 0.42, matMetal, 0, 0.21, 0.16, 18));
-      const bowl = cyl(0.48, 0.34, 0.24, matMetal, 0, 0.5, 0.2, 20);
+      g.add(cyl(0.32, 0.42, 0.42, matMetal, 0, 0.21, 0.16, 28));
+      const bowl = cyl(0.48, 0.34, 0.24, matMetal, 0, 0.5, 0.2, 28);
       bowl.scale.set(0.95, 1, 1.15);
       g.add(bowl);
 
       const basinMat = opts?.isWatered === false ? matDryBasin : matWater;
-      const basin = cyl(0.35, 0.26, 0.04, basinMat, 0, 0.61, 0.2, 18);
+      const basin = cyl(0.35, 0.26, 0.04, basinMat, 0, 0.61, 0.2, 24);
       basin.scale.set(0.92, 1, 1.12);
       g.add(basin);
 
@@ -174,7 +290,7 @@ export function createFurnitureMesh(
       // Rear tank / shroud + flush button
       g.add(box(0.86, 0.92, 0.4, matMetal, 0, 0.46, -0.45));
       g.add(box(0.92, 0.08, 0.44, matChrome, 0, 0.95, -0.45));
-      g.add(cyl(0.06, 0.06, 0.06, matChrome, 0, 1.01, -0.45, 12));
+      g.add(cyl(0.06, 0.06, 0.06, matChrome, 0, 1.01, -0.45, 20));
       break;
     }
 
@@ -183,11 +299,11 @@ export function createFurnitureMesh(
       const basinMat = opts?.isWatered === false ? matDryBasin : matWater;
       if (mode === 'toilet_combo') {
         // Prison Toilet + Integrated Sink Combo (~0.75m x 0.75m)
-        g.add(cyl(0.32, 0.4, 0.4, matMetal, 0, 0.2, 0.22, 18));
-        const bowl = cyl(0.45, 0.32, 0.22, matMetal, 0, 0.48, 0.26, 20);
+        g.add(cyl(0.32, 0.4, 0.4, matMetal, 0, 0.2, 0.22, 28));
+        const bowl = cyl(0.45, 0.32, 0.22, matMetal, 0, 0.48, 0.26, 28);
         bowl.scale.set(0.95, 1, 1.12);
         g.add(bowl);
-        const basin = cyl(0.32, 0.24, 0.04, basinMat, 0, 0.58, 0.26, 18);
+        const basin = cyl(0.32, 0.24, 0.04, basinMat, 0, 0.58, 0.26, 24);
         basin.scale.set(0.92, 1, 1.1);
         g.add(basin);
         const seat = new THREE.Mesh(
@@ -206,8 +322,8 @@ export function createFurnitureMesh(
         // Faucet & backsplash
         g.add(box(0.95, 0.55, 0.08, matMetal, 0, 1.44, -0.62));
         g.add(box(0.62, 0.38, 0.02, matChrome, 0, 1.46, -0.57));
-        g.add(cyl(0.035, 0.035, 0.22, matChrome, 0, 1.28, -0.54, 10));
-        const spout = cyl(0.025, 0.025, 0.2, matChrome, 0, 1.38, -0.46, 10);
+        g.add(cyl(0.035, 0.035, 0.22, matChrome, 0, 1.28, -0.54, 18));
+        const spout = cyl(0.025, 0.025, 0.2, matChrome, 0, 1.38, -0.46, 18);
         spout.rotation.x = Math.PI / 2.2;
         g.add(spout);
       } else {
@@ -216,18 +332,18 @@ export function createFurnitureMesh(
         g.add(box(1.44, 0.06, 1.16, matChrome, 0, 1.06, 0));
         g.add(box(1.05, 0.06, 0.75, basinMat, 0, 1.07, 0.06));
         // Pedestal / legs
-        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, -0.42, 10));
-        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, -0.42, 10));
-        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, 0.42, 10));
-        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, 0.42, 10));
-        g.add(cyl(0.14, 0.14, 0.88, matDarkMetal, 0, 0.44, -0.1, 12)); // drain pipe
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, -0.42, 18));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, -0.42, 18));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, -0.56, 0.45, 0.42, 18));
+        g.add(cyl(0.05, 0.05, 0.9, matDarkMetal, 0.56, 0.45, 0.42, 18));
+        g.add(cyl(0.14, 0.14, 0.88, matDarkMetal, 0, 0.44, -0.1, 20)); // drain pipe
         // Backsplash + faucet + knobs
         g.add(box(1.44, 0.34, 0.1, matMetal, 0, 1.24, -0.53));
-        g.add(cyl(0.04, 0.04, 0.28, matChrome, 0, 1.22, -0.44, 10));
-        const spout = cyl(0.03, 0.03, 0.24, matChrome, 0, 1.35, -0.34, 10);
+        g.add(cyl(0.04, 0.04, 0.28, matChrome, 0, 1.22, -0.44, 18));
+        const spout = cyl(0.03, 0.03, 0.24, matChrome, 0, 1.35, -0.34, 18);
         spout.rotation.x = Math.PI / 2.2;
         g.add(spout);
-        g.add(cyl(0.04, 0.04, 0.08, matChrome, -0.22, 1.12, -0.44, 10));
+        g.add(cyl(0.04, 0.04, 0.08, matChrome, -0.22, 1.12, -0.44, 18));
         g.add(cyl(0.04, 0.04, 0.08, matChrome, 0.22, 1.12, -0.44, 10));
       }
       break;
@@ -487,7 +603,14 @@ export function createFurnitureMesh(
         ? makeSeatingSurfaceMat(matKind ?? 'plastic', customCol)
         : matKind === 'metal' || matKind === 'wood'
         ? makeSeatingSurfaceMat(matKind)
-        : new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.08 });
+        : new THREE.MeshStandardMaterial({
+            color: 0xe2e8f0,
+            map: MT.polymer,
+            bumpMap: MT.polymerBump,
+            bumpScale: 0.02,
+            roughness: 0.32,
+            metalness: 0.08,
+          });
 
       // Molded shower tray base + raised perimeter curb lip + recessed drain grate
       g.add(box(1.64, 0.12, 1.64, matWhite, 0, 0.06, 0));
@@ -512,6 +635,9 @@ export function createFurnitureMesh(
       // Partial frosted vinyl privacy curtain pulled to the left side + rings
       const partialCurtainMat = new THREE.MeshStandardMaterial({
         color: 0xf1f5f9,
+        map: MT.fabricWeave,
+        bumpMap: MT.fabricWeaveBump,
+        bumpScale: 0.035,
         roughness: 0.55,
         transparent: true,
         opacity: 0.72,
@@ -552,6 +678,9 @@ export function createFurnitureMesh(
       const matKind = opts?.seatingMaterial ?? opts?.bedMaterial;
       const curtainMat = new THREE.MeshStandardMaterial({
         color: customCol && customCol.trim().length > 0 ? customCol : '#e2e8f0',
+        map: matKind === 'metal' ? MT.brushedMetal : MT.fabricWeave,
+        bumpMap: matKind === 'metal' ? MT.brushedMetalBump : MT.fabricWeaveBump,
+        bumpScale: matKind === 'metal' ? 0.02 : 0.04,
         roughness: matKind === 'metal' ? 0.32 : 0.65,
         metalness: matKind === 'metal' ? 0.25 : 0.02,
         transparent: true,
@@ -622,6 +751,9 @@ export function createFurnitureMesh(
       const backCol = shelfMat.color.clone().multiplyScalar(0.76);
       const backPanelMat = new THREE.MeshStandardMaterial({
         color: backCol,
+        map: shelfMat.map,
+        bumpMap: shelfMat.bumpMap,
+        bumpScale: shelfMat.bumpScale,
         roughness: shelfMat.roughness,
         metalness: shelfMat.metalness,
       });
@@ -639,6 +771,9 @@ export function createFurnitureMesh(
           const bh = 0.27 + ((b * 3 + Math.round(sy * 10)) % 3) * 0.055;
           const bMat = new THREE.MeshStandardMaterial({
             color: bookColors[(b + Math.round(sy * 7)) % bookColors.length],
+            map: MT.fabricWeave,
+            bumpMap: MT.fabricWeaveBump,
+            bumpScale: 0.02,
             roughness: 0.72,
           });
           const book = box(0.14, bh, 0.44, bMat, -0.54 + b * 0.18, sy + 0.025 + bh / 2, 0.08);
@@ -716,7 +851,13 @@ export function createFurnitureMesh(
 
     case 'vending_machine': {
       // Illuminated snack & drink vending machine
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45 });
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a,
+        map: MT.paintedMetal,
+        bumpMap: MT.paintedMetalBump,
+        bumpScale: 0.028,
+        roughness: 0.45,
+      });
       g.add(box(1.26, 2.18, 0.96, bodyMat, 0, 1.09, 0));
       g.add(box(0.92, 1.28, 0.06, matGlass, -0.08, 1.36, 0.48));
       const snackCols = [0xef4444, 0xeab308, 0x22c55e, 0x38bdf8];
@@ -764,7 +905,13 @@ export function createFurnitureMesh(
       g.add(topBar);
       const suitCols = [0xf59e0b, 0xea580c, 0xdc2626, 0xf59e0b];
       for (let i = 0; i < 4; i++) {
-        const sMat = new THREE.MeshStandardMaterial({ color: suitCols[i], roughness: 0.75 });
+        const sMat = new THREE.MeshStandardMaterial({
+          color: suitCols[i],
+          map: MT.fabricWeave,
+          bumpMap: MT.fabricWeaveBump,
+          bumpScale: 0.03,
+          roughness: 0.75,
+        });
         g.add(box(0.16, 0.95, 0.44, sMat, -0.45 + i * 0.3, 1.18, 0));
       }
       break;
@@ -910,7 +1057,13 @@ export function createFurnitureMesh(
       leg1.rotation.z = 0.38;
       const leg2 = box(0.06, 1.05, 0.06, matMetal, 0.22, 0.45, 0);
       leg2.rotation.z = -0.38;
-      const padMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.85 });
+      const padMat = new THREE.MeshStandardMaterial({
+        color: 0x93c5fd,
+        map: MT.fabricWeave,
+        bumpMap: MT.fabricWeaveBump,
+        bumpScale: 0.035,
+        roughness: 0.85,
+      });
       g.add(leg1, leg2, box(1.38, 0.07, 0.52, padMat, 0, 0.88, 0));
       g.add(box(0.24, 0.1, 0.14, matChrome, 0.42, 0.96, 0));
       break;
@@ -918,7 +1071,14 @@ export function createFurnitureMesh(
 
     case 'workshop_press': {
       // Heavy hydraulic press frame (orange/slate) with ram & die table
-      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4, metalness: 0.6 });
+      const orangeMat = new THREE.MeshStandardMaterial({
+        color: 0xea580c,
+        map: MT.paintedMetal,
+        bumpMap: MT.paintedMetalBump,
+        bumpScale: 0.03,
+        roughness: 0.4,
+        metalness: 0.6,
+      });
       g.add(box(1.4, 0.2, 1.15, matDarkMetal, 0, 0.1, 0));
       g.add(box(0.18, 1.85, 0.22, orangeMat, -0.58, 1.02, 0));
       g.add(box(0.18, 1.85, 0.22, orangeMat, 0.58, 1.02, 0));
@@ -942,7 +1102,13 @@ export function createFurnitureMesh(
         g.add(wheel);
       }
       g.add(box(0.96, 0.58, 1.25, matDarkMetal, 0, 0.62, 0));
-      const oreMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+      const oreMat = new THREE.MeshStandardMaterial({
+        color: 0x78716c,
+        map: MT.concreteSlab,
+        bumpMap: MT.concreteSlabBump,
+        bumpScale: 0.06,
+        roughness: 0.92,
+      });
       const goldOreMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.5 });
       g.add(box(0.45, 0.26, 0.48, oreMat, -0.15, 0.96, -0.2));
       g.add(box(0.42, 0.3, 0.46, oreMat, 0.18, 0.98, 0.22));
@@ -952,9 +1118,27 @@ export function createFurnitureMesh(
 
     case 'crop_plot': {
       // Tilled soil bed with timber border & 3 rows of leafy green crops
-      const soilMat = new THREE.MeshStandardMaterial({ color: 0x452719, roughness: 0.95 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.8 });
-      const sproutMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.75 });
+      const soilMat = new THREE.MeshStandardMaterial({
+        color: 0x452719,
+        map: MT.soil,
+        bumpMap: MT.soilBump,
+        bumpScale: 0.055,
+        roughness: 0.95,
+      });
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0x4d7c0f,
+        map: MT.foliage,
+        bumpMap: MT.foliageBump,
+        bumpScale: 0.04,
+        roughness: 0.8,
+      });
+      const sproutMat = new THREE.MeshStandardMaterial({
+        color: 0x84cc16,
+        map: MT.foliage,
+        bumpMap: MT.foliageBump,
+        bumpScale: 0.035,
+        roughness: 0.75,
+      });
       g.add(box(1.75, 0.16, 1.75, matWood, 0, 0.08, 0));
       g.add(box(1.56, 0.18, 1.56, soilMat, 0, 0.1, 0));
       for (const rz of [-0.46, 0, 0.46]) {
@@ -969,8 +1153,20 @@ export function createFurnitureMesh(
     case 'planter_box': {
       // Wood/stone planter box with lush greenery and colorful flowers
       const boxMat = makeSeatingSurfaceMat(opts?.seatingMaterial ?? 'wood', opts?.seatingColor);
-      const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.95 });
-      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.78 });
+      const soilMat = new THREE.MeshStandardMaterial({
+        color: 0x3f2314,
+        map: MT.soil,
+        bumpMap: MT.soilBump,
+        bumpScale: 0.05,
+        roughness: 0.95,
+      });
+      const foliageMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        map: MT.foliage,
+        bumpMap: MT.foliageBump,
+        bumpScale: 0.04,
+        roughness: 0.78,
+      });
       const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc];
       g.add(box(1.5, 0.42, 0.85, boxMat, 0, 0.21, 0));
       g.add(box(1.36, 0.44, 0.72, soilMat, 0, 0.22, 0));
@@ -1023,7 +1219,14 @@ export function createFurnitureMesh(
 
     case 'power_generator': {
       // Industrial diesel-electric power station with exhaust stacks & glowing power beacon
-      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.45 });
+      const yellowMat = new THREE.MeshStandardMaterial({
+        color: 0xeab308,
+        map: MT.paintedMetal,
+        bumpMap: MT.paintedMetalBump,
+        bumpScale: 0.03,
+        roughness: 0.45,
+        metalness: 0.45,
+      });
       const activeLed = new THREE.MeshStandardMaterial({
         color: 0x4ade80,
         emissive: 0x22c55e,
@@ -1041,7 +1244,14 @@ export function createFurnitureMesh(
 
     case 'water_pump': {
       // Pressurized water pump tank with pressure gauge & manifold pipes
-      const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.55 });
+      const blueMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        map: MT.brushedMetal,
+        bumpMap: MT.brushedMetalBump,
+        bumpScale: 0.028,
+        roughness: 0.35,
+        metalness: 0.55,
+      });
       const pumpLed = new THREE.MeshStandardMaterial({
         color: 0x38bdf8,
         emissive: 0x0ea5e9,
@@ -1057,8 +1267,20 @@ export function createFurnitureMesh(
 
     case 'quarry_pit': {
       // Jagged natural rock outcrop with mineral veins & leaning pickaxe
-      const rockDark = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
-      const rockMid = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.88 });
+      const rockDark = new THREE.MeshStandardMaterial({
+        color: 0x57534e,
+        map: MT.concreteSlab,
+        bumpMap: MT.concreteSlabBump,
+        bumpScale: 0.07,
+        roughness: 0.92,
+      });
+      const rockMid = new THREE.MeshStandardMaterial({
+        color: 0x78716c,
+        map: MT.concreteSlab,
+        bumpMap: MT.concreteSlabBump,
+        bumpScale: 0.065,
+        roughness: 0.88,
+      });
       const veinMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5, metalness: 0.45 });
       g.add(box(1.65, 0.22, 1.55, rockDark, 0, 0.11, 0));
       g.add(box(1.18, 0.65, 1.08, rockMid, -0.18, 0.44, -0.15));
@@ -1078,8 +1300,20 @@ export function createFurnitureMesh(
 
     case 'supply_box': {
       // Stacked wooden supply crates with dark steel corner trim
-      const crateMat = new THREE.MeshStandardMaterial({ color: 0xa1623b, roughness: 0.78 });
-      const crateLight = new THREE.MeshStandardMaterial({ color: 0xb87a4e, roughness: 0.75 });
+      const crateMat = new THREE.MeshStandardMaterial({
+        color: 0xa1623b,
+        map: MT.woodGrain,
+        bumpMap: MT.woodGrainBump,
+        bumpScale: 0.045,
+        roughness: 0.78,
+      });
+      const crateLight = new THREE.MeshStandardMaterial({
+        color: 0xb87a4e,
+        map: MT.woodGrain,
+        bumpMap: MT.woodGrainBump,
+        bumpScale: 0.04,
+        roughness: 0.75,
+      });
       // Bottom larger crate
       g.add(box(1.05, 0.72, 1.02, crateMat, -0.18, 0.36, 0.06));
       g.add(box(1.1, 0.09, 1.06, matDarkMetal, -0.18, 0.68, 0.06));
@@ -1095,10 +1329,34 @@ export function createFurnitureMesh(
 
     case 'tree_plot': {
       // Bare soil border + wooden trunk + layered green foliage canopy
-      const soilMat = new THREE.MeshStandardMaterial({ color: 0x452719, roughness: 0.95 });
-      const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
-      const leafDark = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
-      const leafBright = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 });
+      const soilMat = new THREE.MeshStandardMaterial({
+        color: 0x452719,
+        map: MT.soil,
+        bumpMap: MT.soilBump,
+        bumpScale: 0.055,
+        roughness: 0.95,
+      });
+      const barkMat = new THREE.MeshStandardMaterial({
+        color: 0x6b4423,
+        map: MT.woodGrain,
+        bumpMap: MT.woodGrainBump,
+        bumpScale: 0.06,
+        roughness: 0.9,
+      });
+      const leafDark = new THREE.MeshStandardMaterial({
+        color: 0x15803d,
+        map: MT.foliage,
+        bumpMap: MT.foliageBump,
+        bumpScale: 0.045,
+        roughness: 0.82,
+      });
+      const leafBright = new THREE.MeshStandardMaterial({
+        color: 0x22c55e,
+        map: MT.foliage,
+        bumpMap: MT.foliageBump,
+        bumpScale: 0.04,
+        roughness: 0.78,
+      });
       g.add(box(1.68, 0.14, 1.68, matWood, 0, 0.07, 0));
       g.add(box(1.48, 0.16, 1.48, soilMat, 0, 0.08, 0));
       g.add(cyl(0.14, 0.22, 1.35, barkMat, 0, 0.75, 0, 10));
@@ -1118,7 +1376,14 @@ export function createFurnitureMesh(
     case 'dryer': {
       // Industrial tumble dryer: slate-silver cabinet, warm illuminated drum hatch & vent duct
       const dryerReady = opts?.isGhost || opts?.isPowered !== false;
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.35 });
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        map: MT.brushedMetal,
+        bumpMap: MT.brushedMetalBump,
+        bumpScale: 0.025,
+        roughness: 0.35,
+        metalness: 0.35,
+      });
       g.add(box(1.15, 1.38, 1.05, bodyMat, 0, 0.69, 0));
       g.add(box(1.18, 0.22, 0.12, matDarkMetal, 0, 1.26, 0.5));
       const bezel = cyl(0.39, 0.39, 0.08, matChrome, 0, 0.64, 0.53, 18);
@@ -1145,7 +1410,13 @@ export function createFurnitureMesh(
     case 'furnace': {
       // Industrial smelting furnace: refractory brick & iron casing, glowing ember firebox, tall chimney
       const on = opts?.isGhost || opts?.isPowered !== false;
-      const brickShell = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.85 });
+      const brickShell = new THREE.MeshStandardMaterial({
+        color: 0x7c2d12,
+        map: MT.concreteSlab,
+        bumpMap: MT.concreteSlabBump,
+        bumpScale: 0.065,
+        roughness: 0.85,
+      });
       const glowMat = on
         ? new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 1.5, roughness: 0.2 })
         : new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 });
@@ -1228,7 +1499,14 @@ export function createFurnitureMesh(
     case 'table_saw': {
       // Cabinet table saw: red/slate cabinet, steel deck, circular blade slot, blade guard & timber board
       const on = opts?.isGhost || opts?.isPowered !== false;
-      const redBody = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5, metalness: 0.35 });
+      const redBody = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        map: MT.paintedMetal,
+        bumpMap: MT.paintedMetalBump,
+        bumpScale: 0.03,
+        roughness: 0.5,
+        metalness: 0.35,
+      });
       g.add(box(0.92, 0.78, 0.88, redBody, 0, 0.39, 0));
       g.add(box(1.38, 0.07, 1.08, matMetal, 0, 0.82, 0));
       // Circular saw blade peeking above table + rip fence
@@ -1309,8 +1587,20 @@ export function createFurnitureMesh(
     case 'medical_bed': {
       // Hospital bed: wheeled steel frame, raised side rails, blue clinical mattress, pillow & tilted backrest
       const powered = opts?.isGhost || opts?.isPowered !== false;
-      const bedSheetMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.78 });
-      const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.8 });
+      const bedSheetMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        map: MT.mattressTicking,
+        bumpMap: MT.mattressTickingBump,
+        bumpScale: 0.035,
+        roughness: 0.78,
+      });
+      const blanketMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        map: MT.fabricWeave,
+        bumpMap: MT.fabricWeaveBump,
+        bumpScale: 0.04,
+        roughness: 0.8,
+      });
       for (const [wx, wz] of [[-0.45, -0.74], [0.45, -0.74], [-0.45, 0.74], [0.45, 0.74]]) {
         const wheel = cyl(0.07, 0.07, 0.05, matBlack, wx, 0.07, wz, 10);
         wheel.rotation.z = Math.PI / 2;
@@ -1354,7 +1644,13 @@ export function createFurnitureMesh(
 
     case 'exam_table': {
       // Clinical cabinet base, teal examination pad with tilted headrest, paper roll & step stool
-      const padMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.55 });
+      const padMat = new THREE.MeshStandardMaterial({
+        color: 0x0d9488,
+        map: MT.leather,
+        bumpMap: MT.leatherBump,
+        bumpScale: 0.035,
+        roughness: 0.55,
+      });
       g.add(box(0.84, 0.66, 1.32, matWhite, 0, 0.33, 0.04));
       g.add(box(0.76, 0.24, 0.04, matChrome, 0, 0.48, 0.71));
       g.add(box(0.76, 0.24, 0.04, matChrome, 0, 0.18, 0.71));
@@ -1459,7 +1755,14 @@ export function createFurnitureMesh(
     case 'defibrillator': {
       // Red emergency crash cart + top defibrillator monitor & charging paddles
       const powered = opts?.isGhost || opts?.isPowered !== false;
-      const redCart = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.25 });
+      const redCart = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        map: MT.paintedMetal,
+        bumpMap: MT.paintedMetalBump,
+        bumpScale: 0.028,
+        roughness: 0.45,
+        metalness: 0.25,
+      });
       for (const [wx, wz] of [[-0.36, -0.28], [0.36, -0.28], [-0.36, 0.28], [0.36, 0.28]]) {
         g.add(cyl(0.06, 0.06, 0.05, matBlack, wx, 0.06, wz, 10));
       }

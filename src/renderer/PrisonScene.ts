@@ -42,6 +42,7 @@ import {
   UtilityNetworkState,
 } from '../engine/utilities';
 import { createPrisonTextures, PrisonTextures } from './textures';
+import { getModelTextures } from './modelTextures';
 import {
   CharacterRig,
   createCharacterRig,
@@ -2337,8 +2338,12 @@ export class PrisonScene {
       colorHex,
       isGhost
     );
+    const mt = getModelTextures();
     const frameMat = new THREE.MeshStandardMaterial({
       color: 0x334155,
+      map: mt.paintedMetal,
+      bumpMap: mt.paintedMetalBump,
+      bumpScale: 0.025,
       roughness: 0.4,
       metalness: 0.6,
       transparent: isGhost,
@@ -2513,8 +2518,12 @@ export class PrisonScene {
       wallColorHex,
       isGhost
     );
+    const mt = getModelTextures();
     const frameMat = new THREE.MeshStandardMaterial({
       color: 0x334155,
+      map: mt.paintedMetal,
+      bumpMap: mt.paintedMetalBump,
+      bumpScale: 0.025,
       roughness: 0.4,
       metalness: 0.65,
       transparent: isGhost,
@@ -2603,6 +2612,19 @@ export class PrisonScene {
 
     const leafMat = new THREE.MeshStandardMaterial({
       color: dColor,
+      map:
+        dMatType === 'wood'
+          ? mt.woodGrain
+          : dMatType === 'polymer'
+          ? mt.polymer
+          : mt.brushedMetal,
+      bumpMap:
+        dMatType === 'wood'
+          ? mt.woodGrainBump
+          : dMatType === 'polymer'
+          ? mt.polymerBump
+          : mt.brushedMetalBump,
+      bumpScale: dMatType === 'wood' ? 0.04 : dMatType === 'polymer' ? 0.02 : 0.025,
       roughness: dMatType === 'wood' ? 0.72 : dMatType === 'polymer' ? 0.45 : 0.38,
       metalness: dMatType === 'wood' || dMatType === 'polymer' ? 0.05 : 0.72,
       transparent: isGhost,
@@ -2612,6 +2634,9 @@ export class PrisonScene {
     if (isFenceGate) {
       const gateMat = new THREE.MeshStandardMaterial({
         color: cell.doorColor ?? '#cbd5e1',
+        map: mt.brushedMetal,
+        bumpMap: mt.brushedMetalBump,
+        bumpScale: 0.02,
         roughness: 0.4,
         metalness: 0.72,
         transparent: isGhost,
