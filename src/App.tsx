@@ -33,6 +33,10 @@ import {
 } from './engine/catalog';
 import { computeUtilityNetworks } from './engine/utilities';
 import { cuffInmateForPunishment } from './engine/ai/securitySystem';
+import {
+  ChecklistQuickAction,
+  evaluatePrisonEssentials,
+} from './engine/essentialsChecklist';
 import { getEffectiveCellAccess } from './engine/securityAccess';
 import { evaluateCellRoomAt, evaluateRoomAt, isRoomBarrier } from './engine/cellRooms';
 import {
@@ -62,6 +66,7 @@ import { CreatePrisonModal } from './components/CreatePrisonModal';
 import { InmateProfileModal } from './components/InmateProfileModal';
 import { InmateDirectoryModal } from './components/InmateDirectoryModal';
 import { StaffDirectoryModal } from './components/StaffDirectoryModal';
+import { EssentialsChecklist } from './components/EssentialsChecklist';
 import { PrisonConfig } from './types/prison';
 
 function clearCellFurniture(cell: CellData) {
@@ -224,6 +229,7 @@ export function App() {
   unlockedFloorsRef.current = unlockedFloors;
   const [showGhostFloors, setShowGhostFloors] = useState<boolean>(true);
   const [showZones, setShowZones] = useState<boolean>(true);
+  const [checklistOpen, setChecklistOpen] = useState<boolean>(true);
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const [tool, setTool] = useState<BuildToolSelection>({
     category: 'inspect',
@@ -2656,6 +2662,26 @@ export function App() {
       )
     : null;
 
+  const essentialsReport = useMemo(
+    () => evaluatePrisonEssentials(ctx.grid, ctx.staff, ctx.inmates),
+    [hudTick, hasLaunched]
+  );
+
+  const handleChecklistQuickAction = useCallback((action: ChecklistQuickAction) => {
+    setTool((prev) => ({
+      ...prev,
+      category: action.category,
+      id: action.id,
+    }));
+    if (action.utilityView) {
+      setUtilityView(action.utilityView);
+      sceneRef.current?.setUtilityView(
+        action.utilityView,
+        computeUtilityNetworks(simRef.current!.grid)
+      );
+    }
+  }, []);
+
   const handleSetFloor = (f: number) => {
     setCurrentFloor(f);
     sceneRef.current?.setFloor(f);
@@ -2813,6 +2839,12 @@ export function App() {
             spawnInmateIntake(ctx);
             setHudTick((t) => t + 1);
           }}
+          checklistOpen={checklistOpen}
+          onToggleChecklist={() => setChecklistOpen((o) => !o)}
+          checklistSummary={{
+            done: essentialsReport.essentialsDone,
+            total: essentialsReport.essentialsTotal,
+          }}
           onOpenCreateMenu={() => setCreateOpen(true)}
           onSavePrison={() => {
             const json = serializePrisonFile(ctx, unlockedFloors);
@@ -2872,9 +2904,17 @@ export function App() {
           prisonName={ctx.config.name}
         />
 
-        {/* Middle Row: Notifications & Inspector */}
+        {/* Middle Row: Notifications & Checklist (Left) + Inspector (Right) */}
         <div className="flex items-start justify-between px-3 py-3 flex-1 min-h-0">
-          <NotificationFeed notifications={ctx.notifications} />
+          <div className="flex flex-col items-start gap-2 min-h-0">
+            <NotificationFeed notifications={ctx.notifications} />
+            <EssentialsChecklist
+              report={essentialsReport}
+              open={checklistOpen}
+              onClose={() => setChecklistOpen(false)}
+              onQuickAction={handleChecklistQuickAction}
+            />
+          </div>
 
           <InspectorPanel
             inmate={selectedInmate}
@@ -3127,6 +3167,7 @@ export function App() {
           sceneRef.current?.refreshWireOverlay([], null);
           setHasLaunched(true);
           setCreateOpen(false);
+          setChecklistOpen(!cfg.generateRandom);
           setHudTick((t) => t + 1);
         }}
       />

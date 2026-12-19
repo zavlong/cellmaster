@@ -27,6 +27,7 @@ import {
   Box,
   Footprints,
   Building2,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   CameraMode,
@@ -69,6 +70,9 @@ interface TopBarProps {
   onToggleZones?: () => void;
   rendererBackend?: 'webgpu' | 'webgl2' | null;
   fps?: number | null;
+  checklistOpen?: boolean;
+  onToggleChecklist?: () => void;
+  checklistSummary?: { done: number; total: number };
 }
 
 export const TopBar: React.FC<TopBarProps> = React.memo(({
@@ -102,6 +106,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onToggleZones,
   rendererBackend = null,
   fps = null,
+  checklistOpen = false,
+  onToggleChecklist,
+  checklistSummary,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const regimeInfo = REGIME_META[currentRegime];
@@ -426,6 +433,26 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <Grid className={`w-3.5 h-3.5 ${showZones !== false ? 'text-[#efe7d4]' : 'text-[#4c4335]'}`} />
           </button>
         </div>
+
+        {onToggleChecklist && checklistSummary && (
+          <button
+            onClick={onToggleChecklist}
+            title={`Prison Essentials Checklist (${checklistSummary.done}/${checklistSummary.total} ready)`}
+            aria-label={`Prison Essentials Checklist (${checklistSummary.done}/${checklistSummary.total} ready)`}
+            className={`px-1.5 h-6 flex items-center gap-1 rounded-xs border prison-mono text-[10px] font-bold transition cursor-pointer ${
+              checklistSummary.done === checklistSummary.total
+                ? 'bg-[#166534] border-[#0f4524] text-[#faf6ec]'
+                : checklistOpen
+                ? 'bg-[#2c4360] border-[#1f334a] text-[#efe7d4]'
+                : 'bg-[#eae1cb]/75 border-[#8e7f64]/45 text-[#1c1813] hover:bg-[#d8ccb1]'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>
+              {checklistSummary.done}/{checklistSummary.total}
+            </span>
+          </button>
+        )}
 
         <button
           onClick={onIntakeInmate}
