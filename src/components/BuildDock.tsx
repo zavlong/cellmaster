@@ -45,6 +45,7 @@ import {
 import { HsvColorPicker } from './HsvColorPicker';
 import { IsoIcon } from './IsoIcon';
 import { MaterialSwatchButton } from './MaterialSwatch';
+import { ROOF_COLOR_PRESETS, ROOF_STYLES } from '../renderer/roofBuilder';
 import { getAllSectorOptions, getSectorMeta } from '../engine/securityAccess';
 import { RoomInfo, ZONE_LABELS } from '../engine/cellRooms';
 
@@ -184,6 +185,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
     (tool.id === 'door_jail' || tool.id === 'door_wooden' || tool.id === 'door_fence');
   const isStairTool = tool.id === 'stairs_up';
   const isElevatorTool = tool.id === 'elevator';
+  const isRoofTool = tool.id === 'roof';
   const isBedTool = tool.category === 'furniture' && tool.id === 'bed';
   const isSinkTool = tool.category === 'furniture' && tool.id === 'sink';
   const isCabinetTool = tool.category === 'furniture' && tool.id === 'cabinet';
@@ -1497,6 +1499,237 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     color={tool.stairColor}
                     onChange={(hex) =>
                       onSelectTool({ ...tool, stairColor: hex })
+                    }
+                    eyedropperActive={eyedropperActive}
+                    onToggleEyedropper={onToggleEyedropper}
+                    onClose={() => setHsvOpen(false)}
+                  />
+                </div>
+              )}
+            </div>
+
+            {isStairTool && (
+              <>
+                <div className={DIVIDER} />
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className={FIELD_LABEL}>Width</span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={3.0}
+                      step={0.25}
+                      value={tool.stairWidth}
+                      onChange={(e) =>
+                        onSelectTool({
+                          ...tool,
+                          stairWidth: Number(e.target.value),
+                        })
+                      }
+                      className={`w-16 ${SLIDER_CLS}`}
+                    />
+                    <button
+                      onClick={() => onSelectTool({ ...tool, stairWidth: 1.0 })}
+                      title="Click to reset width to 2.0m"
+                      className={`${VALUE_RESET_BTN} w-9 text-left`}
+                    >
+                      {(tool.stairWidth * 2).toFixed(1)}m
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className={FIELD_LABEL}>Run</span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={4.0}
+                      step={0.25}
+                      value={tool.stairLength}
+                      onChange={(e) =>
+                        onSelectTool({
+                          ...tool,
+                          stairLength: Number(e.target.value),
+                        })
+                      }
+                      className={`w-16 ${SLIDER_CLS}`}
+                    />
+                    <button
+                      onClick={() => onSelectTool({ ...tool, stairLength: 1.0 })}
+                      title="Click to reset run to 2.0m"
+                      className={`${VALUE_RESET_BTN} w-9 text-left`}
+                    >
+                      {(tool.stairLength * 2).toFixed(1)}m
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className={FIELD_LABEL}>Rise</span>
+                    <input
+                      type="range"
+                      min={1.6}
+                      max={6.4}
+                      step={0.2}
+                      value={tool.stairHeight}
+                      onChange={(e) =>
+                        onSelectTool({
+                          ...tool,
+                          stairHeight: Number(e.target.value),
+                        })
+                      }
+                      className={`w-16 ${SLIDER_CLS}`}
+                    />
+                    <button
+                      onClick={() => onSelectTool({ ...tool, stairHeight: 3.2 })}
+                      title="Click to reset rise to 3.2m"
+                      className={`${VALUE_RESET_BTN} w-9 text-left`}
+                    >
+                      {tool.stairHeight.toFixed(1)}m
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className={FIELD_LABEL}>Slope</span>
+                    <span
+                      className="font-mono text-[11px] font-bold text-[#2c4360] bg-[#cfc3a8]/65 px-1.5 py-0.5 rounded-xs"
+                      title="Calculated Staircase Slope"
+                    >
+                      {Math.round((Math.atan2(tool.stairHeight, tool.stairLength * 2) * 180) / Math.PI)}°
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Roof Profile & Color Customizer */}
+        {isRoofTool && (
+          <div className={BAND_CLS}>
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className={`${FIELD_LABEL} mr-1`}>Roof</span>
+              {ROOF_STYLES.map((rs) => {
+                const active = tool.roofStyle === rs.id;
+                return (
+                  <button
+                    key={rs.id}
+                    type="button"
+                    onClick={() => onSelectTool({ ...tool, roofStyle: rs.id })}
+                    title={rs.label}
+                    className={`w-7 h-6 rounded-xs border transition cursor-pointer flex items-center justify-center ${
+                      active
+                        ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a]'
+                        : 'bg-[#eae1cb]/80 text-[#332d25] border-[#8e7f64]/45 hover:bg-[#d8ccb1]'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 18"
+                      className="w-5 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {rs.id === 'flat' && (
+                        <>
+                          <path d="M2.5 10h19" />
+                          <path d="M4.5 10v5h15v-5" strokeWidth="1.3" />
+                        </>
+                      )}
+                      {rs.id === 'parapet' && (
+                        <>
+                          <path d="M3 6v9h18V6" />
+                          <path d="M3 8.5h18" strokeWidth="1.3" />
+                        </>
+                      )}
+                      {rs.id === 'gable' && (
+                        <>
+                          <path d="M2 10.5L12 3l10 7.5" />
+                          <path d="M4.5 10.5V15h15v-4.5" strokeWidth="1.3" />
+                        </>
+                      )}
+                      {rs.id === 'hip' && (
+                        <>
+                          <path d="M2 10.5L7 4.5h10l5 6Z" />
+                          <path d="M4.5 10.5V15h15v-4.5" strokeWidth="1.3" />
+                        </>
+                      )}
+                      {rs.id === 'mansard' && (
+                        <>
+                          <path d="M2 10.5L5.5 4h13L22 10.5" />
+                          <path d="M5.5 4L7.5 7.5h9L18.5 4" strokeWidth="1.2" />
+                          <path d="M4.5 10.5V15h15v-4.5" strokeWidth="1.3" />
+                        </>
+                      )}
+                      {rs.id === 'sawtooth' && (
+                        <>
+                          <path d="M2.5 10.5L8.5 4v6.5L14.5 4v6.5L20.5 4v6.5" />
+                          <path d="M3.5 10.5V15h16.5v-4.5" strokeWidth="1.3" />
+                        </>
+                      )}
+                    </svg>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={DIVIDER} />
+
+            <div className="relative flex items-center gap-1.5">
+              <span className={FIELD_LABEL}>Color</span>
+              <div className="flex items-center gap-1">
+                {ROOF_COLOR_PRESETS.map((rc) => {
+                  const active =
+                    (tool.roofColor || '#475569').toLowerCase() === rc.hex.toLowerCase();
+                  return (
+                    <button
+                      key={rc.hex}
+                      type="button"
+                      onClick={() => onSelectTool({ ...tool, roofColor: rc.hex })}
+                      title={rc.label}
+                      className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
+                        active
+                          ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                          : 'border-[#8e7f64]/50'
+                      }`}
+                      style={{ backgroundColor: rc.hex }}
+                    />
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHsvOpen((o) => !o)}
+                title="Custom HSV Color Picker"
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
+                  hsvOpen
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
+                }`}
+              >
+                *
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleEyedropper}
+                title="Eyedropper: Click any element in 3D to copy its color"
+                className={`p-1 rounded-xs transition cursor-pointer ${
+                  eyedropperActive
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
+                }`}
+              >
+                <Pipette className="w-3.5 h-3.5" />
+              </button>
+
+              {hsvOpen && (
+                <div className="absolute bottom-8 left-0 z-50">
+                  <HsvColorPicker
+                    color={tool.roofColor || '#475569'}
+                    onChange={(hex) =>
+                      onSelectTool({ ...tool, roofColor: hex })
                     }
                     eyedropperActive={eyedropperActive}
                     onToggleEyedropper={onToggleEyedropper}

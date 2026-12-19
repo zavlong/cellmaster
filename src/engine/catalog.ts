@@ -193,6 +193,7 @@ export const STAIR_STYLES: Array<{ id: StairStyle; label: string }> = [
 
 export const STRUCTURE_TOOLS: ToolItemMeta[] = [
   { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard tarmac, water, or bare grass/dirt/stone/sand/gravel)', category: 'structure' },
+  { id: 'roof', label: 'Roof', cost: 20, description: 'Roof surface', category: 'structure' },
   { id: 'wall_inner', label: 'Inner / Building Wall', cost: 50, description: 'Enclosed building wall — automatically forms indoor rooms & ceilings', category: 'structure' },
   { id: 'wall_outer', label: 'Outer Wall / Fence', cost: 40, description: 'Ground-floor perimeter wall or fence (custom height & width, barbed wire & electric upgrades; no ceiling)', category: 'structure' },
   { id: 'window', label: 'Window', cost: 65, description: 'Wall with recessed glass pane (drag to span multiple blocks)', category: 'structure' },

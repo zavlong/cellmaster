@@ -11,7 +11,6 @@ import {
   NUM_FLOORS,
   PrisonRules,
   RemoteWireLink,
-  RoofStyle,
   SectorAccess,
   StaffRole,
   TileType,
@@ -105,6 +104,8 @@ function clearCellStructure(cell: CellData) {
   cell.doorAction = undefined;
   cell.doorOpen = undefined;
   cell.doorPanelMaterial = undefined;
+  cell.roofStyle = undefined;
+  cell.roofColor = undefined;
 }
 
 function clearCellFloor(cell: CellData, floor: number) {
@@ -112,6 +113,8 @@ function clearCellFloor(cell: CellData, floor: number) {
   cell.floorTile = resetFloor;
   cell.autoFloor = undefined;
   cell.floorColor = undefined;
+  cell.roofStyle = undefined;
+  cell.roofColor = undefined;
   if (
     !isWallTile(cell.tile) &&
     !isDoorTile(cell.tile) &&
@@ -154,7 +157,8 @@ function inferDemolishTargetFromTool(t: BuildToolSelection): DemolishTarget | nu
       t.id === 'door_wooden' ||
       t.id === 'door_fence' ||
       t.id === 'stairs_up' ||
-      t.id === 'elevator'
+      t.id === 'elevator' ||
+      t.id === 'roof'
     ) {
       return 'walls';
     }
@@ -213,8 +217,6 @@ export function App() {
   unlockedFloorsRef.current = unlockedFloors;
   const [showGhostFloors, setShowGhostFloors] = useState<boolean>(true);
   const [showZones, setShowZones] = useState<boolean>(true);
-  const [roofStyle, setRoofStyle] = useState<RoofStyle>('flat');
-  const [roofColor, setRoofColor] = useState<string>('#475569');
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const [tool, setTool] = useState<BuildToolSelection>({
     category: 'inspect',
@@ -268,6 +270,11 @@ export function App() {
     stairStyle: 'diagonal',
     stairMaterial: 'concrete',
     stairColor: '#9ca3af',
+    stairWidth: 1.0,
+    stairLength: 1.0,
+    stairHeight: 3.2,
+    roofStyle: 'hip',
+    roofColor: '#475569',
   });
   const toolRef = useRef(tool);
   toolRef.current = tool;
@@ -896,6 +903,21 @@ export function App() {
 
       ctx.budget -= cost;
       pushUndo([cell]);
+      if (activeTool.id === 'roof') {
+        if (
+          cell.roofStyle === activeTool.roofStyle &&
+          (cell.roofColor ?? '#475569').toLowerCase() === activeTool.roofColor.toLowerCase()
+        ) {
+          ctx.budget += cost;
+          return;
+        }
+        cell.roofStyle = activeTool.roofStyle;
+        cell.roofColor = activeTool.roofColor;
+        sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, true);
+        lastBuildTargetRef.current = 'walls';
+        setHudTick((t) => t + 1);
+        return;
+      }
       const isFloorTool =
         activeTool.id === 'floor' ||
         activeTool.id === 'concrete' ||
@@ -962,6 +984,11 @@ export function App() {
         cell.stairStyle = activeTool.stairStyle;
         cell.stairMaterial = activeTool.stairMaterial;
         cell.stairColor = activeTool.stairColor;
+        if (activeTool.id === 'stairs_up') {
+          cell.stairWidth = activeTool.stairWidth;
+          cell.stairLength = activeTool.stairLength;
+          cell.stairHeight = activeTool.stairHeight;
+        }
       } else {
         cell.tile = activeTool.id as TileType;
       }
@@ -1565,6 +1592,19 @@ export function App() {
           continue;
         }
 
+        if (activeTool.id === 'roof') {
+          if (
+            cell.roofStyle !== activeTool.roofStyle ||
+            (cell.roofColor ?? '#475569').toLowerCase() !== activeTool.roofColor.toLowerCase()
+          ) {
+            cell.roofStyle = activeTool.roofStyle;
+            cell.roofColor = activeTool.roofColor;
+            changedCoords.push({ x, z });
+            placed++;
+          }
+          continue;
+        }
+
         if (
           activeTool.id === 'wall' ||
           activeTool.id === 'wall_inner' ||
@@ -1710,6 +1750,11 @@ export function App() {
           cell.stairStyle = activeTool.stairStyle;
           cell.stairMaterial = activeTool.stairMaterial;
           cell.stairColor = activeTool.stairColor;
+          if (activeTool.id === 'stairs_up') {
+            cell.stairWidth = activeTool.stairWidth;
+            cell.stairLength = activeTool.stairLength;
+            cell.stairHeight = activeTool.stairHeight;
+          }
         } else {
           cell.tile = activeTool.id as TileType;
         }
@@ -2220,6 +2265,21 @@ export function App() {
         return;
       }
 
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        (e.key === 'z' || e.key === 'Z')
+      ) {
+        e.preventDefault();
+        setShowZones((prev) => {
+          const next = !prev;
+          sceneRef.current?.setShowZones(next);
+          return next;
+        });
+        return;
+      }
+
       if (e.code >= 'F1' && e.code <= 'F6' && e.code.length === 2) {
         const idx = Number(e.code.slice(1)) - 1;
         const maxViewFloor = Math.min(NUM_FLOORS - 1, unlockedFloorsRef.current);
@@ -2639,20 +2699,6 @@ export function App() {
               return next;
             });
           }}
-          roofStyle={roofStyle}
-          roofColor={roofColor}
-          onSetRoofStyle={(s) => {
-            setRoofStyle(s);
-            ctx.rules = { ...ctx.rules, roofStyle: s };
-            sceneRef.current?.setRoofOptions(s, roofColor);
-            setHudTick((t) => t + 1);
-          }}
-          onSetRoofColor={(c) => {
-            setRoofColor(c);
-            ctx.rules = { ...ctx.rules, roofColor: c };
-            sceneRef.current?.setRoofOptions(roofStyle, c);
-            setHudTick((t) => t + 1);
-          }}
           cameraMode={cameraMode}
           onSetCameraMode={handleSetCameraMode}
           utilityView={utilityView}
@@ -2711,11 +2757,10 @@ export function App() {
               lastBuildTargetRef.current = 'all';
               sceneRef.current?.setClipboardCoords(null);
               sceneRef.current?.setRules(loaded.sim.rules);
-              const rs = loaded.sim.rules.roofStyle ?? 'flat';
-              const rc = loaded.sim.rules.roofColor ?? '#475569';
-              setRoofStyle(rs);
-              setRoofColor(rc);
-              sceneRef.current?.setRoofOptions(rs, rc);
+              sceneRef.current?.setRoofOptions(
+                loaded.sim.rules.roofStyle ?? 'hip',
+                loaded.sim.rules.roofColor ?? '#475569'
+              );
               sceneRef.current?.setShowZones(showZones);
               sceneRef.current?.rebuildAll(loaded.sim.grid);
               sceneRef.current?.refreshFloorLines(loaded.sim.floorLines);
@@ -2980,9 +3025,10 @@ export function App() {
           lastBuildTargetRef.current = 'all';
           sceneRef.current?.setClipboardCoords(null);
           sceneRef.current?.setRules(fresh.rules);
-          setRoofStyle(fresh.rules.roofStyle ?? 'flat');
-          setRoofColor(fresh.rules.roofColor ?? '#475569');
-          sceneRef.current?.setRoofOptions(fresh.rules.roofStyle ?? 'flat', fresh.rules.roofColor ?? '#475569');
+          sceneRef.current?.setRoofOptions(
+            fresh.rules.roofStyle ?? 'hip',
+            fresh.rules.roofColor ?? '#475569'
+          );
           sceneRef.current?.setShowZones(showZones);
           sceneRef.current?.rebuildAll(fresh.grid);
           sceneRef.current?.refreshFloorLines([]);

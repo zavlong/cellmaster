@@ -453,9 +453,9 @@ export function buildSculptedHead(opts: HeadOptions): THREE.Group {
   const headGroup = new THREE.Group();
 
   // Smooth slender cylindrical neck bridging torso into head base
-  const neckGeo = cachedGeo('neck_v2', () => new THREE.CylinderGeometry(0.052, 0.062, 0.17, 24));
+  const neckGeo = cachedGeo('neck_v2', () => new THREE.CylinderGeometry(0.052, 0.062, 0.145, 24));
   const neck = new THREE.Mesh(neckGeo, skinMat);
-  neck.position.set(0, 1.295, 0);
+  neck.position.set(0, 1.285, 0);
   neck.castShadow = true;
   headGroup.add(neck);
 
@@ -469,7 +469,7 @@ export function buildSculptedHead(opts: HeadOptions): THREE.Group {
     : skinMat;
 
   const head = new THREE.Mesh(getStylizedHeadGeo(gender), headMat);
-  head.position.set(0, 1.47, 0);
+  head.position.set(0, 1.455, 0);
   head.castShadow = true;
   head.receiveShadow = true;
   headGroup.add(head);
@@ -479,7 +479,7 @@ export function buildSculptedHead(opts: HeadOptions): THREE.Group {
     const noseGeo = cachedGeo('nose_v2', () => new THREE.SphereGeometry(0.013, 14, 10));
     const nose = new THREE.Mesh(noseGeo, skinMat);
     nose.scale.set(0.88, 1.12, 0.72);
-    nose.position.set(0, 1.448, 0.129);
+    nose.position.set(0, 1.433, 0.129);
     headGroup.add(nose);
   }
 
@@ -488,7 +488,7 @@ export function buildSculptedHead(opts: HeadOptions): THREE.Group {
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(earGeo, skinMat);
     ear.scale.set(0.45, 1.15, 0.78);
-    ear.position.set(side * (isFemale ? 0.118 : 0.122), 1.462, -0.008);
+    ear.position.set(side * (isFemale ? 0.118 : 0.122), 1.447, -0.008);
     headGroup.add(ear);
   }
 
@@ -751,51 +751,52 @@ export function buildArticulatedLeg(opts: LegOptions): THREE.Group {
   const rScale = isFemale ? 0.92 : 1.0;
 
   const legGrp = new THREE.Group();
-  legGrp.position.set(side * (isFemale ? 0.088 : 0.098), 0.635, 0);
+  // Tucked cleanly inside pelvis bottom (y=0.63) so there is zero hip gap
+  legGrp.position.set(side * (isFemale ? 0.088 : 0.098), 0.665, 0);
 
   if (showBody) {
-    const thighGeo = cachedGeo('leg_t_v2', () => new THREE.CylinderGeometry(0.068, 0.053, 0.29, 18));
+    const thighGeo = cachedGeo('leg_t_v2', () => new THREE.CylinderGeometry(0.068, 0.053, 0.32, 18));
     const thigh = new THREE.Mesh(thighGeo, skinMat);
     thigh.scale.set(rScale, 1, rScale);
-    thigh.position.set(0, -0.145, 0);
+    thigh.position.set(0, -0.16, 0);
     thigh.castShadow = true;
     legGrp.add(thigh);
 
     const kneeGeo = cachedGeo('leg_k_v2', () => new THREE.SphereGeometry(0.052, 14, 12));
     const knee = new THREE.Mesh(kneeGeo, skinMat);
     knee.scale.set(rScale, 1, rScale);
-    knee.position.set(0, -0.29, 0.004);
+    knee.position.set(0, -0.32, 0.004);
     legGrp.add(knee);
 
     const calfGeo = cachedGeo('leg_c_v2', () => new THREE.CylinderGeometry(0.053, 0.04, 0.27, 18));
     const calf = new THREE.Mesh(calfGeo, skinMat);
     calf.scale.set(rScale, 1, rScale);
-    calf.position.set(0, -0.43, -0.002);
+    calf.position.set(0, -0.46, -0.002);
     calf.castShadow = true;
     legGrp.add(calf);
   }
 
   if (leggingsMat) {
     const lt = new THREE.Mesh(
-      cachedGeo('lg_t_v2', () => new THREE.CylinderGeometry(0.072, 0.056, 0.3, 18)),
+      cachedGeo('lg_t_v2', () => new THREE.CylinderGeometry(0.072, 0.056, 0.33, 18)),
       leggingsMat
     );
     lt.scale.set(rScale, 1, rScale);
-    lt.position.set(0, -0.145, 0);
+    lt.position.set(0, -0.16, 0);
     const lc = new THREE.Mesh(
       cachedGeo('lg_c_v2', () => new THREE.CylinderGeometry(0.056, 0.043, 0.27, 18)),
       leggingsMat
     );
     lc.scale.set(rScale, 1, rScale);
-    lc.position.set(0, -0.425, -0.002);
+    lc.position.set(0, -0.455, -0.002);
     legGrp.add(lt, lc);
   }
 
   if (pantsMat && pantsLength > 0.05) {
     const bLen = Math.max(0.25, Math.min(1, pantsLength));
-    const totalH = 0.56 * bLen;
-    const thighCov = Math.min(totalH, 0.29);
-    const tEndR = THREE.MathUtils.lerp(0.079, 0.064, thighCov / 0.29);
+    const totalH = 0.59 * bLen;
+    const thighCov = Math.min(totalH, 0.32);
+    const tEndR = THREE.MathUtils.lerp(0.079, 0.064, thighCov / 0.32);
     const pThigh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.079, tEndR, thighCov, 20),
       pantsMat
@@ -805,18 +806,18 @@ export function buildArticulatedLeg(opts: LegOptions): THREE.Group {
     pThigh.castShadow = true;
     legGrp.add(pThigh);
 
-    if (totalH > 0.29) {
-      const cCov = totalH - 0.29;
+    if (totalH > 0.32) {
+      const cCov = totalH - 0.32;
       const cEndR = THREE.MathUtils.lerp(0.064, 0.055, cCov / 0.27);
       const pKnee = new THREE.Mesh(
         cachedGeo('pn_k_v2', () => new THREE.SphereGeometry(0.063, 14, 10)),
         pantsMat
       );
       pKnee.scale.set(rScale, 1, rScale);
-      pKnee.position.set(0, -0.29, 0.002);
+      pKnee.position.set(0, -0.32, 0.002);
       const pCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.064, cEndR, cCov, 20), pantsMat);
       pCalf.scale.set(rScale, 1, rScale);
-      pCalf.position.set(0, -0.29 - cCov * 0.5, -0.002);
+      pCalf.position.set(0, -0.32 - cCov * 0.5, -0.002);
       pCalf.castShadow = true;
       legGrp.add(pKnee, pCalf);
     }

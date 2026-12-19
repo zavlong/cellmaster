@@ -62,6 +62,7 @@ export interface ModelTextures {
   concreteSlabBump: THREE.CanvasTexture;
   waterRipple: THREE.CanvasTexture;
   waterRippleBump: THREE.CanvasTexture;
+  waterCaustics: THREE.CanvasTexture;
   soil: THREE.CanvasTexture;
   soilBump: THREE.CanvasTexture;
   foliage: THREE.CanvasTexture;
@@ -280,42 +281,90 @@ export function getModelTextures(): ModelTextures {
   const ceramic = finalizeTex(ceC, true);
   const ceramicBump = makeBumpFromCanvas(ceC, 1.8);
 
-  // 9. Precast Concrete Slab (smooth low-contrast architectural wash)
+  // 9. Precast Concrete Slab (balanced architectural wash & fine mineral grain)
   const [csC, csX] = makeCanvas(HD);
-  csX.fillStyle = '#efefef';
+  csX.fillStyle = '#eceef0';
   csX.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 32; i++) {
     const px = rand() * HD;
     const py = rand() * HD;
-    const r = 40 + rand() * 70;
+    const r = 34 + rand() * 58;
     const gr = csX.createRadialGradient(px, py, 2, px, py, r);
-    gr.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(155,160,168,0.035)');
-    gr.addColorStop(1, 'rgba(239,239,239,0)');
+    gr.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.095)' : 'rgba(130,136,146,0.095)');
+    gr.addColorStop(1, 'rgba(236,238,240,0)');
     csX.fillStyle = gr;
     csX.beginPath();
     csX.arc(px, py, r, 0, Math.PI * 2);
     csX.fill();
   }
-  for (let i = 0; i < 1600; i++) {
-    csX.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(128,132,140,0.038)';
-    csX.fillRect(rand() * HD, rand() * HD, 1.6, 1.6);
+  for (let i = 0; i < 2800; i++) {
+    csX.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.095)' : 'rgba(115,122,132,0.095)';
+    const sz = 1.8 + (i % 3) * 0.2;
+    csX.fillRect(rand() * HD, rand() * HD, sz, sz);
   }
   const concreteSlab = finalizeTex(csC, true);
-  const concreteSlabBump = makeBumpFromCanvas(csC, 0.9);
+  const concreteSlabBump = makeBumpFromCanvas(csC, 1.45);
 
-  // 10. Water Ripple & Caustics (256x256)
+  // 10. Crystal-Clear Water Surface Ripples + Underwater Caustics (256x256)
   const [waC, waX] = makeCanvas(MD);
-  waX.fillStyle = '#d4e6f7';
+  waX.fillStyle = '#e0f4ff';
   waX.fillRect(0, 0, MD, MD);
-  for (let i = 0; i < 42; i++) {
-    waX.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.45)' : 'rgba(130,170,210,0.35)';
-    waX.lineWidth = 2 + rand() * 3;
-    waX.beginPath();
-    waX.arc(rand() * MD, rand() * MD, 10 + rand() * 34, 0, Math.PI * 2);
-    waX.stroke();
+  // Soft seamless undulating sheen bands
+  for (let y = 0; y < MD; y += 2) {
+    const wave = Math.sin((y / MD) * Math.PI * 6) * 0.5 + 0.5;
+    waX.fillStyle = `rgba(255,255,255,${(wave * 0.14).toFixed(3)})`;
+    waX.fillRect(0, y, MD, 2);
+  }
+  for (let i = 0; i < 36; i++) {
+    const wx = rand() * MD;
+    const wy = rand() * MD;
+    const r = 12 + rand() * 34;
+    waX.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.52)' : 'rgba(120,195,235,0.28)';
+    waX.lineWidth = 1.6 + rand() * 2.2;
+    for (const ox of [-MD, 0, MD]) {
+      for (const oy of [-MD, 0, MD]) {
+        if (wx + ox < -r || wx + ox > MD + r || wy + oy < -r || wy + oy > MD + r) continue;
+        waX.beginPath();
+        waX.ellipse(wx + ox, wy + oy, r, r * 0.42, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+        waX.stroke();
+      }
+    }
   }
   const waterRipple = finalizeTex(waC, true, 4);
-  const waterRippleBump = makeBumpFromCanvas(waC, 2.8);
+  const waterRippleBump = makeBumpFromCanvas(waC, 2.2);
+
+  // Sunlit underwater caustic web on deep turquoise bed
+  const [caC, caX] = makeCanvas(MD);
+  caX.fillStyle = '#0e5a78';
+  caX.fillRect(0, 0, MD, MD);
+  for (let i = 0; i < 40; i++) {
+    const cx0 = rand() * MD;
+    const cy0 = rand() * MD;
+    const r = 16 + rand() * 28;
+    const gr = caX.createRadialGradient(cx0, cy0, 2, cx0, cy0, r);
+    gr.addColorStop(0, 'rgba(34,211,238,0.16)');
+    gr.addColorStop(1, 'rgba(14,90,120,0)');
+    caX.fillStyle = gr;
+    caX.beginPath();
+    caX.arc(cx0, cy0, r, 0, Math.PI * 2);
+    caX.fill();
+  }
+  for (let i = 0; i < 54; i++) {
+    const vx = rand() * MD;
+    const vy = rand() * MD;
+    const r = 12 + rand() * 24;
+    caX.strokeStyle = i % 3 === 0 ? 'rgba(207,250,254,0.48)' : 'rgba(103,232,249,0.34)';
+    caX.lineWidth = 1.8 + rand() * 1.6;
+    for (const ox of [-MD, 0, MD]) {
+      for (const oy of [-MD, 0, MD]) {
+        if (vx + ox < -r || vx + ox > MD + r || vy + oy < -r || vy + oy > MD + r) continue;
+        caX.beginPath();
+        caX.arc(vx + ox, vy + oy, r, 0, Math.PI * 2);
+        caX.stroke();
+      }
+    }
+  }
+  const waterCaustics = finalizeTex(caC, true, 4);
 
   // 11. Tilled Soil (256x256)
   const [soC, soX] = makeCanvas(MD);
@@ -433,6 +482,7 @@ export function getModelTextures(): ModelTextures {
     concreteSlabBump,
     waterRipple,
     waterRippleBump,
+    waterCaustics,
     soil,
     soilBump,
     foliage,

@@ -152,9 +152,10 @@ export class PrisonScene {
   private showGhostFloors = true;
   private showZones = true;
   private exteriorRoofGroup = new THREE.Group();
-  private roofStyle: RoofStyle = 'flat';
+  private roofStyle: RoofStyle = 'hip';
   private roofColor = '#475569';
   private roofsDirty = true;
+  private lastRoofMaxFloor = -1;
   private followId: string | null = null;
 
   // Orbit / Pan target for topdown & isometric
@@ -260,7 +261,7 @@ export class PrisonScene {
     this.matConcrete = new THREE.MeshStandardMaterial({
       map: this.textures.concrete,
       bumpMap: this.textures.concreteBump,
-      bumpScale: 0.01,
+      bumpScale: 0.02,
       color: 0x9ca3af,
       roughness: 0.86,
     });
@@ -748,9 +749,13 @@ export class PrisonScene {
   }
 
   public setPreviewTool(tool: BuildToolSelection | null) {
+    const prevRoof = this.previewTool?.id === 'roof';
     this.previewTool = tool;
     this.lastPreviewKey = null;
     this.refreshPreview();
+    if (prevRoof !== (tool?.id === 'roof')) {
+      this.syncExteriorRoofs();
+    }
   }
 
   private getWallNeighborMask(floor: number, x: number, z: number): number {
@@ -912,6 +917,9 @@ export class PrisonScene {
         stairStyle: t.stairStyle,
         stairMaterial: t.stairMaterial,
         stairColor: t.stairColor,
+        stairWidth: t.stairWidth,
+        stairLength: t.stairLength,
+        stairHeight: t.stairHeight,
       };
       built =
         t.id === 'elevator'
@@ -1305,16 +1313,26 @@ export class PrisonScene {
   }
 
   private syncExteriorRoofs() {
-    if (this.cameraMode !== 'exterior') {
+    const showRoofs =
+      this.cameraMode === 'exterior' || this.previewTool?.id === 'roof';
+    if (!showRoofs) {
       this.exteriorRoofGroup.visible = false;
       return;
     }
-    if (this.roofsDirty && this.gridRef) {
+    const maxFloor =
+      this.cameraMode === 'exterior' ? NUM_FLOORS - 1 : this.currentFloor;
+    if ((this.roofsDirty || maxFloor !== this.lastRoofMaxFloor) && this.gridRef) {
       disposeRoofGroup(this.exteriorRoofGroup);
       this.exteriorRoofGroup.clear();
-      const built = buildExteriorRoofGroup(this.gridRef, this.roofStyle, this.roofColor);
+      const built = buildExteriorRoofGroup(
+        this.gridRef,
+        this.roofStyle,
+        this.roofColor,
+        maxFloor
+      );
       this.exteriorRoofGroup.add(built);
       this.roofsDirty = false;
+      this.lastRoofMaxFloor = maxFloor;
     }
     this.exteriorRoofGroup.visible = true;
   }
@@ -2012,19 +2030,69 @@ export class PrisonScene {
       !(cell.floor === 0 && isBareGroundTile(cell.floorTile))
     ) {
       if (cell.floorTile === 'water') {
-        const bedMat = new THREE.MeshStandardMaterial({ color: 0x0f2a3d, roughness: 0.96 });
-        const bed = new THREE.Mesh(this.floorGeo, bedMat);
-        bed.position.y = -0.13;
+        const mt = getModelTextures();
+        const baseCol = new THREE.Color(cell.floorColor || '#38bdf8');
+        const deepCol = baseCol.clone().multiplyScalar(0.55);
+        const causticsKey = `water_bed_${deepCol.getHexString()}`;
+        let bedMat = this.coloredFloorMats.get(causticsKey);
+        if (!bedMat) {
+          bedMat = new THREE.MeshStandardMaterial({
+            map: mt.waterCaustics,
+            color: deepCol,
+            roughness: 0.9,
+            metalness: 0.05,
+          });
+          bedMat.userData.shared = true;
+          this.coloredFloorMats.set(causticsKey, bedMat);
+        }
+        const bed = new THREE.Mesh(this.zoneGeo, bedMat);
+        bed.rotation.x = -Math.PI / 2;
+        bed.position.y = 0.004; // cleanly above Floor 0 baseSlab (-0.01)
         bed.receiveShadow = true;
         bed.userData.isFloorSlab = true;
         grp.add(bed);
+
         const waterMat = this.getFloorMat('water', cell.floorColor);
         if (waterMat) {
-          const surface = new THREE.Mesh(this.floorGeo, waterMat);
-          surface.position.y = -0.07;
+          const surface = new THREE.Mesh(this.zoneGeo, waterMat);
+          surface.rotation.x = -Math.PI / 2;
+          surface.position.y = 0.05;
           surface.receiveShadow = true;
           surface.userData.isFloorSlab = true;
           grp.add(surface);
+        }
+
+        // Subtle recessed pool/moat curb lips along edges bordering non-water tiles
+        const fGrid = this.gridRef?.[cell.floor];
+        if (fGrid) {
+          const curbMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+          const isWaterNb = (nx: number, nz: number) =>
+            nx >= 0 && nx < this.gridW && nz >= 0 && nz < this.gridH && fGrid[nz][nx].floorTile === 'water';
+          const curbH = 0.058;
+          if (!isWaterNb(cell.x, cell.z - 1)) {
+            const c = new THREE.Mesh(new THREE.BoxGeometry(2, curbH, 0.1), curbMat);
+            c.position.set(0, curbH * 0.5, -0.95);
+            c.userData.isFloorSlab = true;
+            grp.add(c);
+          }
+          if (!isWaterNb(cell.x, cell.z + 1)) {
+            const c = new THREE.Mesh(new THREE.BoxGeometry(2, curbH, 0.1), curbMat);
+            c.position.set(0, curbH * 0.5, 0.95);
+            c.userData.isFloorSlab = true;
+            grp.add(c);
+          }
+          if (!isWaterNb(cell.x - 1, cell.z)) {
+            const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, curbH, 2), curbMat);
+            c.position.set(-0.95, curbH * 0.5, 0);
+            c.userData.isFloorSlab = true;
+            grp.add(c);
+          }
+          if (!isWaterNb(cell.x + 1, cell.z)) {
+            const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, curbH, 2), curbMat);
+            c.position.set(0.95, curbH * 0.5, 0);
+            c.userData.isFloorSlab = true;
+            grp.add(c);
+          }
         }
       } else {
         const floorMat = this.getFloorMat(cell.floorTile, cell.floorColor);
@@ -2331,20 +2399,21 @@ export class PrisonScene {
         base = this.matConcrete;
         break;
       case 'water': {
-        const colHex = (floorColor || '#2b8cbe').toLowerCase();
-        const wKey = `water_${colHex}`;
+        const colHex = (floorColor || '#38bdf8').toLowerCase();
+        const wKey = `water_surf_${colHex}`;
         let wMat = this.coloredFloorMats.get(wKey);
         if (!wMat) {
           const mt = getModelTextures();
           wMat = new THREE.MeshStandardMaterial({
             map: mt.waterRipple,
             bumpMap: mt.waterRippleBump,
-            bumpScale: 0.032,
+            bumpScale: 0.026,
             color: new THREE.Color(colHex),
-            roughness: 0.14,
-            metalness: 0.18,
+            roughness: 0.06,
+            metalness: 0.14,
             transparent: true,
-            opacity: 0.86,
+            opacity: 0.48,
+            depthWrite: false,
           });
           wMat.userData.shared = true;
           this.coloredFloorMats.set(wKey, wMat);
@@ -2410,7 +2479,7 @@ export class PrisonScene {
       };
       const bumpMapLookup: Partial<Record<WallMaterial, { map: THREE.CanvasTexture; scale: number }>> = {
         brick: { map: this.textures.brickBump, scale: 0.08 },
-        concrete: { map: this.textures.concreteWallBump, scale: 0.012 },
+        concrete: { map: this.textures.concreteWallBump, scale: 0.022 },
         stone_brick: { map: this.textures.stoneBrickBump, scale: 0.085 },
         metal: { map: this.textures.metalBump, scale: 0.06 },
         wood: { map: this.textures.woodBump, scale: 0.045 },
@@ -3068,32 +3137,72 @@ export class PrisonScene {
 
     // Full 1.0m thickness block
     if (thickness >= 0.98) {
-      const geo =
-        Math.abs(wallH - (FLOOR_HEIGHT - 0.1)) < 0.02
-          ? this.wallGeo
-          : new THREE.BoxGeometry(2, wallH, 2);
-      const wall = new THREE.Mesh(geo, mat);
-      wall.position.y = wallH / 2;
-      wall.castShadow = !isGhost && matType !== 'glass';
-      wall.receiveShadow = !isGhost;
-      grp.add(wall);
-
       const hasN = isWallOrDoor(cell.x, cell.z - 1);
       const hasS = isWallOrDoor(cell.x, cell.z + 1);
       const hasW = isWallOrDoor(cell.x - 1, cell.z);
       const hasE = isWallOrDoor(cell.x + 1, cell.z);
+      const anyOrth = hasN || hasS || hasW || hasE;
       const diagList: Array<[number, number]> = [];
       if (!hasN && !hasE && isWallOrDoor(cell.x + 1, cell.z - 1)) diagList.push([1, -1]);
       if (!hasN && !hasW && isWallOrDoor(cell.x - 1, cell.z - 1)) diagList.push([-1, -1]);
       if (!hasS && !hasE && isWallOrDoor(cell.x + 1, cell.z + 1)) diagList.push([1, 1]);
       if (!hasS && !hasW && isWallOrDoor(cell.x - 1, cell.z + 1)) diagList.push([-1, 1]);
-      for (const [dx, dz] of diagList) {
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.42, wallH, 1.42), mat);
-        bridge.position.set(dx * 0.5, wallH / 2, dz * 0.5);
-        bridge.rotation.y = Math.PI / 4;
-        bridge.castShadow = !isGhost && matType !== 'glass';
-        bridge.receiveShadow = !isGhost;
-        grp.add(bridge);
+
+      if (diagList.length > 0 && !anyOrth) {
+        const isStraightDiag =
+          diagList.length === 2 &&
+          diagList[0][0] === -diagList[1][0] &&
+          diagList[0][1] === -diagList[1][1];
+        if (isStraightDiag) {
+          const beam = new THREE.Mesh(
+            new THREE.BoxGeometry(1.42, wallH, 2 * Math.SQRT2),
+            mat
+          );
+          beam.position.set(0, wallH / 2, 0);
+          beam.rotation.y = Math.atan2(diagList[0][0], diagList[0][1]);
+          beam.castShadow = !isGhost && matType !== 'glass';
+          beam.receiveShadow = !isGhost;
+          grp.add(beam);
+        } else {
+          const hub = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.71, 0.71, wallH, 24),
+            mat
+          );
+          hub.position.set(0, wallH / 2, 0);
+          hub.castShadow = !isGhost && matType !== 'glass';
+          hub.receiveShadow = !isGhost;
+          grp.add(hub);
+          for (const [dx, dz] of diagList) {
+            const armGrp = new THREE.Group();
+            armGrp.rotation.y = Math.atan2(dx, dz);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(1.42, wallH, Math.SQRT2), mat);
+            arm.position.set(0, wallH / 2, Math.SQRT2 * 0.5);
+            arm.castShadow = !isGhost && matType !== 'glass';
+            arm.receiveShadow = !isGhost;
+            armGrp.add(arm);
+            grp.add(armGrp);
+          }
+        }
+      } else {
+        const geo =
+          Math.abs(wallH - (FLOOR_HEIGHT - 0.1)) < 0.02
+            ? this.wallGeo
+            : new THREE.BoxGeometry(2, wallH, 2);
+        const wall = new THREE.Mesh(geo, mat);
+        wall.position.y = wallH / 2;
+        wall.castShadow = !isGhost && matType !== 'glass';
+        wall.receiveShadow = !isGhost;
+        grp.add(wall);
+        for (const [dx, dz] of diagList) {
+          const armGrp = new THREE.Group();
+          armGrp.rotation.y = Math.atan2(dx, dz);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(1.42, wallH, Math.SQRT2), mat);
+          arm.position.set(0, wallH / 2, Math.SQRT2 * 0.5);
+          arm.castShadow = !isGhost && matType !== 'glass';
+          arm.receiveShadow = !isGhost;
+          armGrp.add(arm);
+          grp.add(armGrp);
+        }
       }
 
       if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
@@ -3107,7 +3216,7 @@ export class PrisonScene {
           cell.rot % 2 === 1,
           isGhost,
           diagList,
-          hasN || hasS || hasW || hasE
+          anyOrth
         );
       }
       return grp;
@@ -3132,8 +3241,35 @@ export class PrisonScene {
     const postX = nsMode ? offsetWorld : 0;
     const postZ = ewMode ? offsetWorld : 0;
 
-    // Central junction post
-    const post = new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, tWorld), mat);
+    const isStraightDiagRun =
+      !anyOrth &&
+      diagList.length === 2 &&
+      diagList[0][0] === -diagList[1][0] &&
+      diagList[0][1] === -diagList[1][1];
+
+    if (isStraightDiagRun) {
+      // Single seamless rotated 45° beam — ZERO square stub, ZERO seam!
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(tWorld, wallH, 2 * Math.SQRT2),
+        mat
+      );
+      beam.position.set(0, wallH / 2, 0);
+      beam.rotation.y = Math.atan2(diagList[0][0], diagList[0][1]);
+      beam.castShadow = !isGhost && matType !== 'glass';
+      beam.receiveShadow = !isGhost;
+      grp.add(beam);
+      if (cell.wallKind === 'outer' && (cell.barbedWire || cell.electrified)) {
+        this.addOuterWallUpgrades(grp, cell, wallH, 0, 0, ewMode, nsMode, isGhost, diagList, false);
+      }
+      return grp;
+    }
+
+    // Central junction post: smooth cylindrical miter hub when any diagonal arm meets,
+    // crisp square corner post for pure orthogonal walls
+    const post =
+      diagList.length > 0
+        ? new THREE.Mesh(new THREE.CylinderGeometry(tWorld * 0.5, tWorld * 0.5, wallH, 20), mat)
+        : new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, tWorld), mat);
     post.position.set(postX, wallH / 2, postZ);
     post.castShadow = !isGhost && matType !== 'glass';
     post.receiveShadow = !isGhost;
@@ -3142,19 +3278,27 @@ export class PrisonScene {
     const addArm = (dx: number, dz: number, seg: 'n' | 's' | 'e' | 'w') => {
       if (removed?.[seg]) return;
       if (dx !== 0) {
-        const edgeDist = 1 - dx * postX - tWorld / 2;
+        const edgeDist = 1 - dx * postX - (diagList.length > 0 ? 0 : tWorld / 2);
         if (edgeDist <= 0.01) return;
         const arm = new THREE.Mesh(new THREE.BoxGeometry(edgeDist, wallH, tWorld), mat);
-        arm.position.set(postX + dx * (tWorld / 2 + edgeDist / 2), wallH / 2, postZ);
+        arm.position.set(
+          postX + dx * ((diagList.length > 0 ? 0 : tWorld / 2) + edgeDist / 2),
+          wallH / 2,
+          postZ
+        );
         arm.castShadow = !isGhost && matType !== 'glass';
         arm.receiveShadow = !isGhost;
         tagSegment(arm, seg);
         grp.add(arm);
       } else {
-        const edgeDist = 1 - dz * postZ - tWorld / 2;
+        const edgeDist = 1 - dz * postZ - (diagList.length > 0 ? 0 : tWorld / 2);
         if (edgeDist <= 0.01) return;
         const arm = new THREE.Mesh(new THREE.BoxGeometry(tWorld, wallH, edgeDist), mat);
-        arm.position.set(postX, wallH / 2, postZ + dz * (tWorld / 2 + edgeDist / 2));
+        arm.position.set(
+          postX,
+          wallH / 2,
+          postZ + dz * ((diagList.length > 0 ? 0 : tWorld / 2) + edgeDist / 2)
+        );
         arm.castShadow = !isGhost && matType !== 'glass';
         arm.receiveShadow = !isGhost;
         tagSegment(arm, seg);
@@ -3165,7 +3309,7 @@ export class PrisonScene {
     const addDiagArm = (dx: number, dz: number) => {
       const vx = dx - postX;
       const vz = dz - postZ;
-      const armLen = Math.hypot(vx, vz) + tWorld * 0.25;
+      const armLen = Math.hypot(vx, vz);
       const armGrp = new THREE.Group();
       armGrp.position.set(postX, 0, postZ);
       armGrp.rotation.y = Math.atan2(vx, vz);
@@ -3355,7 +3499,12 @@ export class PrisonScene {
     const style: StairStyle = cell.stairStyle ?? 'diagonal';
     const matType: WallMaterial = cell.stairMaterial ?? 'concrete';
     const colorHex = cell.stairColor ?? '#9ca3af';
+    const wWorld = Math.max(0.6, (cell.stairWidth ?? 1.0) * 2.0);
+    const lWorld = Math.max(1.0, (cell.stairLength ?? 1.0) * 2.0);
+    const hWorld = Math.max(1.2, cell.stairHeight ?? FLOOR_HEIGHT);
     const mat = this.createWallMaterial(matType, colorHex, isGhost);
+    const isSolidMasonry =
+      matType === 'brick' || matType === 'stone_brick' || matType === 'concrete';
     const mt = getModelTextures();
     const railMat = new THREE.MeshStandardMaterial({
       color: 0x334155,
@@ -3367,7 +3516,6 @@ export class PrisonScene {
     });
 
     if (cell.tile === 'stairs_down') {
-      // Landing deck opening with subtle 3-sided safety railing
       const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.0, 10);
       const railGeo = new THREE.BoxGeometry(1.88, 0.06, 0.06);
       const posts = [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]];
@@ -3387,95 +3535,142 @@ export class PrisonScene {
       right.position.set(0.9, 0.98, 0);
       grp.add(back, left, right);
     } else if (style === 'spiral') {
-      // Central pole + 12 radial wedge treads spiraling 360° up to 3.1m + handrail
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, FLOOR_HEIGHT, 20), railMat);
-      pole.position.y = FLOOR_HEIGHT * 0.5;
-      pole.castShadow = !isGhost;
-      grp.add(pole);
+      const outerR = Math.max(0.65, wWorld * 0.44);
+      const totalAngle = Math.max(0.5, cell.stairLength ?? 1.0) * Math.PI * 2;
+      const steps = Math.max(8, Math.min(32, Math.round(hWorld / 0.27)));
+      if (isSolidMasonry) {
+        const pillarR = Math.max(0.2, outerR * 0.28);
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(pillarR, pillarR * 1.08, hWorld, 20),
+          mat
+        );
+        pillar.position.y = hWorld * 0.5;
+        pillar.castShadow = !isGhost;
+        pillar.receiveShadow = !isGhost;
+        grp.add(pillar);
 
-      const steps = 12;
-      const treadGeo = new THREE.BoxGeometry(0.76, 0.08, 0.34);
-      const balGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.85, 8);
-      for (let i = 0; i < steps; i++) {
-        const ang = (i / steps) * Math.PI * 2;
-        const y = 0.24 + (i / steps) * (FLOOR_HEIGHT - 0.32);
-        const pivot = new THREE.Group();
-        pivot.rotation.y = ang;
-        const tread = new THREE.Mesh(treadGeo, mat);
-        tread.position.set(0.46, y, 0);
-        tread.castShadow = !isGhost;
-        tread.receiveShadow = !isGhost;
-        const bal = new THREE.Mesh(balGeo, railMat);
-        bal.position.set(0.8, y + 0.44, 0.12);
-        const railSeg = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), railMat);
-        railSeg.position.set(0.8, y + 0.88, 0.12);
-        pivot.add(tread, bal, railSeg);
-        grp.add(pivot);
-      }
-      // Helical handrail segments connecting consecutive baluster tops
-      for (let i = 0; i < steps - 1; i++) {
-        const a0 = (i / steps) * Math.PI * 2;
-        const a1 = ((i + 1) / steps) * Math.PI * 2;
-        const y0 = 0.24 + (i / steps) * (FLOOR_HEIGHT - 0.32) + 0.88;
-        const y1 = 0.24 + ((i + 1) / steps) * (FLOOR_HEIGHT - 0.32) + 0.88;
-        const p0 = new THREE.Vector3(Math.cos(-a0) * 0.8 - Math.sin(-a0) * 0.12, y0, Math.sin(-a0) * 0.8 + Math.cos(-a0) * 0.12);
-        const p1 = new THREE.Vector3(Math.cos(-a1) * 0.8 - Math.sin(-a1) * 0.12, y1, Math.sin(-a1) * 0.8 + Math.cos(-a1) * 0.12);
-        const len = p0.distanceTo(p1);
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 8), railMat);
-        seg.position.copy(p0).add(p1).multiplyScalar(0.5);
-        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
-        grp.add(seg);
-      }
-    } else if (style === 'ladder') {
-      // Twin vertical side rails hugging back edge + 11 horizontal rungs + wall brackets
-      const railLen = FLOOR_HEIGHT + 0.15;
-      for (const rx of [-0.42, 0.42]) {
-        const sideRail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, railLen, 12), mat);
-        sideRail.position.set(rx, railLen * 0.5, -0.78);
-        sideRail.castShadow = !isGhost;
-        grp.add(sideRail);
-        for (const by of [0.6, 1.8, 2.8]) {
-          const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.26), railMat);
-          br.position.set(rx, by, -0.89);
-          grp.add(br);
+        const stepH = hWorld / steps + 0.04;
+        const treadLen = outerR - pillarR * 0.4;
+        const blockGeo = new THREE.BoxGeometry(treadLen, stepH, Math.max(0.32, outerR * 0.5));
+        for (let i = 0; i < steps; i++) {
+          const ang = (i / steps) * totalAngle;
+          const y = (i / steps) * hWorld + stepH * 0.5;
+          const pivot = new THREE.Group();
+          pivot.rotation.y = ang;
+          const block = new THREE.Mesh(blockGeo, mat);
+          block.position.set(pillarR * 0.5 + treadLen * 0.5, y, 0);
+          block.castShadow = !isGhost;
+          block.receiveShadow = !isGhost;
+          pivot.add(block);
+          grp.add(pivot);
+        }
+      } else {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, hWorld, 20), railMat);
+        pole.position.y = hWorld * 0.5;
+        pole.castShadow = !isGhost;
+        grp.add(pole);
+
+        const treadGeo = new THREE.BoxGeometry(outerR * 0.88, 0.08, Math.max(0.28, outerR * 0.36));
+        const balGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.85, 8);
+        for (let i = 0; i < steps; i++) {
+          const ang = (i / steps) * totalAngle;
+          const y = 0.22 + (i / steps) * (hWorld - 0.3);
+          const pivot = new THREE.Group();
+          pivot.rotation.y = ang;
+          const tread = new THREE.Mesh(treadGeo, mat);
+          tread.position.set(outerR * 0.52, y, 0);
+          tread.castShadow = !isGhost;
+          tread.receiveShadow = !isGhost;
+          const bal = new THREE.Mesh(balGeo, railMat);
+          bal.position.set(outerR * 0.9, y + 0.44, 0.1);
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), railMat);
+          knob.position.set(outerR * 0.9, y + 0.88, 0.1);
+          pivot.add(tread, bal, knob);
+          grp.add(pivot);
+        }
+        for (let i = 0; i < steps - 1; i++) {
+          const a0 = (i / steps) * totalAngle;
+          const a1 = ((i + 1) / steps) * totalAngle;
+          const y0 = 0.22 + (i / steps) * (hWorld - 0.3) + 0.88;
+          const y1 = 0.22 + ((i + 1) / steps) * (hWorld - 0.3) + 0.88;
+          const rRail = outerR * 0.9;
+          const p0 = new THREE.Vector3(Math.cos(-a0) * rRail - Math.sin(-a0) * 0.1, y0, Math.sin(-a0) * rRail + Math.cos(-a0) * 0.1);
+          const p1 = new THREE.Vector3(Math.cos(-a1) * rRail - Math.sin(-a1) * 0.1, y1, Math.sin(-a1) * rRail + Math.cos(-a1) * 0.1);
+          const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, p0.distanceTo(p1), 8), railMat);
+          seg.position.copy(p0).add(p1).multiplyScalar(0.5);
+          seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+          grp.add(seg);
         }
       }
-      const rungGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.84, 10);
+    } else if (style === 'ladder') {
+      const ladW = Math.max(0.5, wWorld * 0.44);
+      const leanRun = Math.max(0, (cell.stairLength ?? 1.0) - 1.0) * 0.7;
+      const ladLen = Math.hypot(hWorld + 0.1, leanRun);
+      const tilt = Math.atan2(leanRun, hWorld);
+      const ladderGrp = new THREE.Group();
+      ladderGrp.position.set(0, hWorld * 0.5, -0.82 + leanRun * 0.5);
+      ladderGrp.rotation.x = -tilt;
+      for (const rx of [-ladW * 0.5, ladW * 0.5]) {
+        const sideRail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, ladLen, 12), mat);
+        sideRail.position.set(rx, 0, 0);
+        sideRail.castShadow = !isGhost;
+        ladderGrp.add(sideRail);
+      }
+      const rungCount = Math.max(5, Math.round(hWorld / 0.28));
+      const rungGeo = new THREE.CylinderGeometry(0.028, 0.028, ladW, 10);
       rungGeo.rotateZ(Math.PI / 2);
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < rungCount; i++) {
         const r = new THREE.Mesh(rungGeo, mat);
-        r.position.set(0, 0.24 + i * 0.275, -0.78);
+        r.position.set(0, -ladLen * 0.44 + (i / Math.max(1, rungCount - 1)) * (ladLen * 0.88), 0);
         r.castShadow = !isGhost;
-        grp.add(r);
+        ladderGrp.add(r);
+      }
+      grp.add(ladderGrp);
+    } else if (isSolidMasonry) {
+      const steps = Math.max(4, Math.min(28, Math.round(Math.max(hWorld / 0.34, lWorld / 0.32))));
+      const stepD = lWorld / steps;
+      for (let s = 0; s < steps; s++) {
+        const stepH = ((s + 1) / steps) * hWorld;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(wWorld, stepH, stepD), mat);
+        block.position.set(0, stepH * 0.5, -1.0 + (s + 0.5) * stepD);
+        block.castShadow = !isGhost;
+        block.receiveShadow = !isGhost;
+        grp.add(block);
       }
     } else {
-      // Diagonal: 8 ascending treads + twin sloped stringers + handrails
-      const steps = 8;
-      const treadGeo = new THREE.BoxGeometry(1.56, 0.14, 0.28);
+      const steps = Math.max(4, Math.min(28, Math.round(Math.max(hWorld / 0.34, lWorld / 0.32))));
+      const stepD = lWorld / steps;
+      const treadW = Math.max(0.5, wWorld - 0.24);
+      const treadGeo = new THREE.BoxGeometry(treadW, 0.14, Math.max(0.2, stepD * 1.1));
       for (let s = 0; s < steps; s++) {
         const t = new THREE.Mesh(treadGeo, mat);
-        t.position.set(0, 0.2 + s * 0.39, -0.78 + s * 0.22);
+        t.position.set(0, ((s + 0.5) / steps) * hWorld, -1.0 + (s + 0.5) * stepD);
         t.castShadow = !isGhost;
         t.receiveShadow = !isGhost;
         grp.add(t);
       }
-      const diagLen = Math.hypot(1.65, 2.95);
-      const slopeAng = Math.atan2(1.65, 2.95);
-      for (const sx of [-0.82, 0.82]) {
+      const diagLen = Math.hypot(lWorld, hWorld);
+      const slopeRad = Math.atan2(hWorld, lWorld);
+      const midZ = -1.0 + lWorld * 0.5;
+      for (const sx of [-(treadW * 0.5 + 0.06), treadW * 0.5 + 0.06]) {
         const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, diagLen), mat);
-        stringer.position.set(sx, 1.56, 0);
-        stringer.rotation.x = -(Math.PI / 2 - slopeAng);
+        stringer.position.set(sx, hWorld * 0.5, midZ);
+        stringer.rotation.x = -slopeRad;
         stringer.castShadow = !isGhost;
         grp.add(stringer);
 
         const handrail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, diagLen, 10), railMat);
-        handrail.position.set(sx, 2.38, 0);
-        handrail.rotation.x = -slopeAng;
+        handrail.position.set(sx, hWorld * 0.5 + 0.85, midZ);
+        handrail.rotation.x = Math.PI / 2 - slopeRad;
         grp.add(handrail);
 
-        for (const [py, pz] of [[0.5, -0.76], [1.45, 0], [2.45, 0.76]]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.88, 10), railMat);
-          post.position.set(sx, py + 0.42, pz);
+        const posts = Math.max(2, Math.round(lWorld / 1.0) + 1);
+        for (let p = 0; p < posts; p++) {
+          const frac = p / (posts - 1);
+          const py = frac * hWorld;
+          const pz = -1.0 + frac * lWorld;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.88, 10), railMat);
+          post.position.set(sx, py + 0.44, pz);
           grp.add(post);
         }
       }
@@ -3658,6 +3853,7 @@ export class PrisonScene {
       if (cell) this.rebuildTile(cell, true);
     }
     this.flushDirtyChunks();
+    this.roofsDirty = true;
     this.updateFloorVisibility();
   }
 
@@ -3770,7 +3966,7 @@ export class PrisonScene {
     const baseMat = new THREE.MeshStandardMaterial({
       map: baseTex,
       bumpMap: baseBump,
-      bumpScale: 0.01,
+      bumpScale: 0.02,
       color: 0x9ca3af,
       roughness: 0.86,
     });
@@ -4146,6 +4342,13 @@ export class PrisonScene {
     this.lastFrame = now;
 
     this.updateCamera(dt);
+    const mt = getModelTextures();
+    mt.waterRipple.offset.x += dt * 0.032;
+    mt.waterRipple.offset.y += dt * 0.018;
+    mt.waterRippleBump.offset.x -= dt * 0.022;
+    mt.waterRippleBump.offset.y += dt * 0.026;
+    mt.waterCaustics.offset.x += dt * 0.014;
+    mt.waterCaustics.offset.y -= dt * 0.012;
     this.renderer.render(this.scene, this.camera);
 
     this.fpsFrames++;

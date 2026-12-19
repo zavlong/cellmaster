@@ -254,6 +254,12 @@ export interface CellData {
   stairStyle?: StairStyle;
   stairMaterial?: WallMaterial;
   stairColor?: string;
+  stairWidth?: number;
+  stairLength?: number;
+  stairHeight?: number;
+  /** Painted exterior roof override on this tile */
+  roofStyle?: RoofStyle;
+  roofColor?: string;
   /** 'inner' = building wall (forms rooms & ceilings); 'outer' = perimeter wall/fence (ground floor only, no ceiling) */
   wallKind?: 'inner' | 'outer';
   /** Wall thickness in meters (0.25 to 1.0, where 1.0 = 1 full block) */
@@ -587,6 +593,11 @@ export interface BuildToolSelection {
   stairStyle: StairStyle;
   stairMaterial: WallMaterial;
   stairColor: string;
+  stairWidth: number;
+  stairLength: number;
+  stairHeight: number;
+  roofStyle: RoofStyle;
+  roofColor: string;
 }
 
 export interface GameNotification {

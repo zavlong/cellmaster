@@ -137,6 +137,21 @@ export const IsoIcon: React.FC<IsoIconProps> = React.memo(({ id, color }) => {
           <line x1="14.4" y1="10.3" x2="17.6" y2="8.7" stroke="#38bdf8" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       );
+    case 'roof':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          {/* Upper/back roof slope */}
+          <polygon points="8,5.2 12,8.5 20,13 16,9.7" fill="#9c4a36" stroke="#0f172a" strokeWidth="0.85" strokeLinejoin="round" />
+          {/* Dark underside gable triangle */}
+          <polygon points="12,17.5 16,9.7 20,13" fill="#1e293b" stroke="#0f172a" strokeWidth="0.85" strokeLinejoin="round" />
+          {/* Bright front roof slope */}
+          <polygon points="8,5.2 16,9.7 12,17.5 4,13" fill="#c9654c" stroke="#0f172a" strokeWidth="0.85" strokeLinejoin="round" />
+          {/* Subtle roof seam */}
+          <line x1="12" y1="7.45" x2="8" y2="15.25" stroke="#7c3423" strokeOpacity="0.55" strokeWidth="0.75" />
+          {/* Crisp ridge line */}
+          <line x1="8" y1="5.2" x2="16" y2="9.7" stroke="#f1f5f9" strokeWidth="1.25" strokeLinecap="round" />
+        </svg>
+      );
     case 'demolish':
       return (
         <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">

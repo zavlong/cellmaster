@@ -38,12 +38,13 @@ function makeFabricTexture(
 
   if (pattern === 'stripes') {
     ctx.fillStyle = stripeColor;
-    for (let y = 16; y < 256; y += 44) {
-      ctx.fillRect(0, y, 256, 16);
-    }
+    // Exact 1-cycle periodic tile so RepeatWrapping gives uniform stripe width everywhere
+    ctx.fillRect(0, 128, 256, 128);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -449,6 +450,32 @@ export function buildUniformRig(
     legChain.rotation.z = Math.PI / 2;
     legChain.position.set(0, 0.125, 0);
     group.add(legChain);
+  }
+
+  // World-space vertical UV mapping on all garment meshes so stripes have identical width
+  // and align seamlessly across torso, dress, skirt, shoulders, sleeves, thighs & calves
+  if (uniform.pattern === 'stripes') {
+    group.updateMatrixWorld(true);
+    const tmpV = new THREE.Vector3();
+    const stripeFreq = 8.5; // cycles per meter (~11.8cm per stripe pair)
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.material !== topMat && mesh.material !== bottomMat) return;
+      const geo = mesh.geometry.clone();
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
+      if (!pos || !uv) {
+        geo.dispose();
+        return;
+      }
+      for (let i = 0; i < pos.count; i++) {
+        tmpV.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(mesh.matrixWorld);
+        uv.setY(i, tmpV.y * stripeFreq);
+      }
+      uv.needsUpdate = true;
+      mesh.geometry = geo;
+    });
   }
 
   return {

@@ -254,32 +254,46 @@ export function createPrisonTextures(): PrisonTextures {
   // Neutral high-luminance grayscale 512x512 detail maps for tintable floors & walls + matching bump maps
   const HD = 512;
 
-  // Concrete (smooth architectural low-contrast trowel wash, delicate joint)
+  // Concrete (balanced architectural trowel wash, fine aggregate, crisp expansion joint)
   const [cc, cx] = makeCanvas(HD);
-  cx.fillStyle = '#f0f1f3';
+  cx.fillStyle = '#eceef1';
   cx.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 36; i++) {
     const px = Math.random() * HD;
     const py = Math.random() * HD;
-    const r = 45 + Math.random() * 75;
+    const r = 32 + Math.random() * 58;
     const gr = cx.createRadialGradient(px, py, 2, px, py, r);
-    const col = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(165,172,180,0.035)';
+    const col = i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(130,138,148,0.095)';
     gr.addColorStop(0, col);
-    gr.addColorStop(1, 'rgba(240,241,243,0)');
+    gr.addColorStop(1, 'rgba(236,238,241,0)');
     cx.fillStyle = gr;
     cx.beginPath();
     cx.arc(px, py, r, 0, Math.PI * 2);
     cx.fill();
   }
-  for (let i = 0; i < 1600; i++) {
-    cx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(138,144,152,0.035)';
-    cx.fillRect(Math.random() * HD, Math.random() * HD, 1.6, 1.6);
+  // Delicate hairline trowel scuffs
+  cx.strokeStyle = 'rgba(90,96,108,0.06)';
+  cx.lineWidth = 1.4;
+  for (let i = 0; i < 6; i++) {
+    const sx = Math.random() * HD;
+    const sy = Math.random() * HD;
+    cx.beginPath();
+    cx.arc(sx, sy, 28 + Math.random() * 44, Math.random() * Math.PI, Math.random() * Math.PI + 1.1);
+    cx.stroke();
   }
-  cx.strokeStyle = 'rgba(0,0,0,0.08)';
-  cx.lineWidth = 2;
-  cx.strokeRect(1, 1, HD - 2, HD - 2);
+  for (let i = 0; i < 3200; i++) {
+    cx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(115,122,132,0.10)';
+    const sz = 1.8 + (i % 3) * 0.2;
+    cx.fillRect(Math.random() * HD, Math.random() * HD, sz, sz);
+  }
+  cx.strokeStyle = 'rgba(0,0,0,0.14)';
+  cx.lineWidth = 3;
+  cx.strokeRect(1.5, 1.5, HD - 3, HD - 3);
+  cx.strokeStyle = 'rgba(255,255,255,0.14)';
+  cx.lineWidth = 1;
+  cx.strokeRect(3.5, 3.5, HD - 7, HD - 7);
   const concrete = finalizeTexture(cc);
-  const concreteBump = makeBumpTexture(cc, 0.85);
+  const concreteBump = makeBumpTexture(cc, 1.45);
 
   // Floor Tile (crisp ceramic tiles with recessed grout bevels & subtle sheen variation)
   const [tc, tx] = makeCanvas(HD);
@@ -429,39 +443,56 @@ export function createPrisonTextures(): PrisonTextures {
   const metal = finalizeTexture(mc);
   const metalBump = makeBumpTexture(mc, 2.0);
 
-  // Concrete Wall (clean low-contrast poured panel wash, subtle seam & dimples)
+  // Concrete Wall (balanced poured architectural lifts, formwork seam & tie-rod cones)
   const [cwc, cwx] = makeCanvas(HD);
-  cwx.fillStyle = '#eceef1';
+  cwx.fillStyle = '#e8eaee';
   cwx.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 22; i++) {
+  // Subtle horizontal poured-concrete lift bands
+  for (let b = 0; b < 4; b++) {
+    const y0 = b * (HD / 4);
+    const bandGrad = cwx.createLinearGradient(0, y0, 0, y0 + HD / 4);
+    bandGrad.addColorStop(0, b % 2 === 0 ? 'rgba(110,118,130,0.065)' : 'rgba(255,255,255,0.055)');
+    bandGrad.addColorStop(0.5, 'rgba(232,234,238,0)');
+    bandGrad.addColorStop(1, b % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(110,118,130,0.06)');
+    cwx.fillStyle = bandGrad;
+    cwx.fillRect(0, y0, HD, HD / 4);
+  }
+  for (let i = 0; i < 32; i++) {
     const px = Math.random() * HD;
     const py = Math.random() * HD;
-    const r = 50 + Math.random() * 80;
-    const gr = cwx.createRadialGradient(px, py, 4, px, py, r);
-    const col = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(150,156,166,0.036)';
+    const r = 36 + Math.random() * 56;
+    const gr = cwx.createRadialGradient(px, py, 3, px, py, r);
+    const col = i % 2 === 0 ? 'rgba(255,255,255,0.095)' : 'rgba(118,125,136,0.09)';
     gr.addColorStop(0, col);
-    gr.addColorStop(1, 'rgba(236,238,241,0)');
+    gr.addColorStop(1, 'rgba(232,234,238,0)');
     cwx.fillStyle = gr;
     cwx.beginPath();
     cwx.arc(px, py, r, 0, Math.PI * 2);
     cwx.fill();
   }
-  for (let i = 0; i < 1600; i++) {
-    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.036)' : 'rgba(120,126,135,0.034)';
-    cwx.fillRect(Math.random() * HD, Math.random() * HD, 1.6, 1.6);
+  for (let i = 0; i < 3200; i++) {
+    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.095)' : 'rgba(105,112,124,0.095)';
+    const sz = 1.8 + (i % 3) * 0.2;
+    cwx.fillRect(Math.random() * HD, Math.random() * HD, sz, sz);
   }
-  cwx.fillStyle = 'rgba(0,0,0,0.06)';
-  cwx.fillRect(0, HD / 2 - 1.5, HD, 3);
+  cwx.fillStyle = 'rgba(0,0,0,0.13)';
+  cwx.fillRect(0, HD / 2 - 2, HD, 4);
+  cwx.fillStyle = 'rgba(255,255,255,0.15)';
+  cwx.fillRect(0, HD / 2 + 2, HD, 1.5);
   for (const txPos of [96, HD - 96]) {
     for (const tyPos of [128, HD - 128]) {
-      cwx.fillStyle = 'rgba(71,85,105,0.14)';
+      cwx.fillStyle = 'rgba(255,255,255,0.18)';
       cwx.beginPath();
-      cwx.arc(txPos, tyPos, 4.5, 0, Math.PI * 2);
+      cwx.arc(txPos, tyPos + 1.2, 6.2, 0, Math.PI * 2);
+      cwx.fill();
+      cwx.fillStyle = 'rgba(55,65,81,0.26)';
+      cwx.beginPath();
+      cwx.arc(txPos, tyPos, 5.5, 0, Math.PI * 2);
       cwx.fill();
     }
   }
   const concreteWall = finalizeTexture(cwc);
-  const concreteWallBump = makeBumpTexture(cwc, 0.85);
+  const concreteWallBump = makeBumpTexture(cwc, 1.45);
 
   return {
     grass,

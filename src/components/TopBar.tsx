@@ -29,11 +29,9 @@ import {
   PrisonRules,
   PrisonStats,
   RegimeActivity,
-  RoofStyle,
   UtilityViewMode,
 } from '../types/prison';
 import { REGIME_META } from '../engine/catalog';
-import { ROOF_COLOR_PRESETS, ROOF_STYLES } from '../renderer/roofBuilder';
 
 interface TopBarProps {
   timeStr: string;
@@ -64,10 +62,6 @@ interface TopBarProps {
   onSetUtilityView?: (v: UtilityViewMode) => void;
   showZones?: boolean;
   onToggleZones?: () => void;
-  roofStyle?: RoofStyle;
-  roofColor?: string;
-  onSetRoofStyle?: (s: RoofStyle) => void;
-  onSetRoofColor?: (c: string) => void;
   rendererBackend?: 'webgpu' | 'webgl2' | null;
   fps?: number | null;
 }
@@ -101,10 +95,6 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onSetUtilityView,
   showZones = true,
   onToggleZones,
-  roofStyle = 'flat',
-  roofColor = '#475569',
-  onSetRoofStyle,
-  onSetRoofColor,
   rendererBackend = null,
   fps = null,
 }) => {
@@ -360,97 +350,6 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           </button>
         </div>
 
-        {/* Exterior Roof Style & Color Selector */}
-        {cameraMode === 'exterior' && (
-          <div className="flex items-center gap-1 prison-inset rounded-xs px-1.5 py-0.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-[#5a4f3f] mr-0.5">
-              Roof
-            </span>
-            {ROOF_STYLES.map((rs) => {
-              const active = roofStyle === rs.id;
-              return (
-                <button
-                  key={rs.id}
-                  type="button"
-                  onClick={() => onSetRoofStyle?.(rs.id)}
-                  title={rs.label}
-                  className={`w-6 h-5 rounded-xs border transition cursor-pointer flex items-center justify-center ${
-                    active
-                      ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a]'
-                      : 'bg-[#eae1cb]/80 text-[#332d25] border-[#8e7f64]/45 hover:bg-[#d8ccb1]'
-                  }`}
-                >
-                  <svg
-                    viewBox="0 0 18 14"
-                    className="w-4 h-3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    {rs.id === 'flat' && (
-                      <>
-                        <path d="M2 8h14" />
-                        <path d="M3.5 8v4h11V8" strokeWidth="1.2" />
-                      </>
-                    )}
-                    {rs.id === 'parapet' && (
-                      <>
-                        <path d="M2 5v7h14V5" />
-                        <path d="M2 7h14" strokeWidth="1.2" />
-                      </>
-                    )}
-                    {rs.id === 'gable' && (
-                      <>
-                        <path d="M1.5 8.5L9 2.5l7.5 6" />
-                        <path d="M3.5 8.5v3.5h11V8.5" strokeWidth="1.2" />
-                      </>
-                    )}
-                    {rs.id === 'hip' && (
-                      <>
-                        <path d="M2 8.5L5.5 4h7L16 8.5Z" />
-                        <path d="M3.5 8.5v3.5h11V8.5" strokeWidth="1.2" />
-                      </>
-                    )}
-                    {rs.id === 'mansard' && (
-                      <>
-                        <path d="M2 8.5L4.5 3.5h9L16 8.5" />
-                        <path d="M4.5 3.5L6 6h6l1.5-2.5" strokeWidth="1.1" />
-                        <path d="M3.5 8.5v3.5h11V8.5" strokeWidth="1.2" />
-                      </>
-                    )}
-                    {rs.id === 'sawtooth' && (
-                      <>
-                        <path d="M2 8.5L6.5 3.5v5L11 3.5v5L15.5 3.5v5" />
-                        <path d="M3 8.5v3.5h12V8.5" strokeWidth="1.2" />
-                      </>
-                    )}
-                  </svg>
-                </button>
-              );
-            })}
-            <div className="h-3.5 w-px bg-[#8e7f64]/35 mx-0.5" />
-            {ROOF_COLOR_PRESETS.map((rc) => {
-              const active = roofColor.toLowerCase() === rc.hex.toLowerCase();
-              return (
-                <button
-                  key={rc.hex}
-                  type="button"
-                  onClick={() => onSetRoofColor?.(rc.hex)}
-                  title={rc.label}
-                  className={`w-3.5 h-3.5 rounded-xs border transition cursor-pointer ${
-                    active
-                      ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
-                      : 'border-[#8e7f64]/50 hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: rc.hex }}
-                />
-              );
-            })}
-          </div>
-        )}
-
         {/* Utility Overlay Toggles */}
         <div className="flex items-center gap-0.5 prison-inset rounded-sm p-0.5">
           <button
@@ -503,7 +402,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           </button>
           <button
             onClick={onToggleZones}
-            title="Toggle Zone Overlay"
+            title="Toggle Zone Overlay (Z)"
             className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
               showZones !== false
                 ? 'bg-[#2c4360] text-[#efe7d4] shadow-sm'
