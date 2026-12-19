@@ -50,6 +50,7 @@ import {
   Flower2,
   GraduationCap,
   HeartPulse,
+  Home,
 } from 'lucide-react';
 import {
   BuildToolSelection,
@@ -323,6 +324,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       ? 'Walls & Doors'
                       : tool.demolishTarget === 'floors'
                       ? 'Floors & Lines'
+                      : tool.demolishTarget === 'roofs'
+                      ? 'Roofs'
                       : tool.demolishTarget === 'zones'
                       ? 'Zones'
                       : 'All'
@@ -732,6 +735,12 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     label: 'Floors & Lines',
                     title: 'Demolish Floors — reset only custom floors & floor lines (keeps walls & furniture)',
                     icon: <Square className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    id: 'roofs',
+                    label: 'Roofs',
+                    title: 'Demolish Roofs only (keeps walls, floors & furniture)',
+                    icon: <Home className="w-3.5 h-3.5" />,
                   },
                   {
                     id: 'zones',

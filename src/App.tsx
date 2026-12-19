@@ -41,7 +41,7 @@ import {
   PlacedFurniture,
 } from './types/prison';
 import { createStarterPrison } from './engine/initialPrison';
-import { syncAutoFloorsFromFloor } from './engine/autoFloor';
+import { computeEnclosedIndoorMask, syncAutoFloorsFromFloor } from './engine/autoFloor';
 import { deserializePrisonFile, serializePrisonFile } from './engine/prisonFile';
 import {
   computeStats,
@@ -138,6 +138,9 @@ function inferDemolishTargetFromTool(t: BuildToolSelection): DemolishTarget | nu
     return 'furniture';
   }
   if (t.category === 'structure') {
+    if (t.id === 'roof') {
+      return 'roofs';
+    }
     if (
       t.id === 'floor' ||
       t.id === 'concrete' ||
@@ -157,8 +160,7 @@ function inferDemolishTargetFromTool(t: BuildToolSelection): DemolishTarget | nu
       t.id === 'door_wooden' ||
       t.id === 'door_fence' ||
       t.id === 'stairs_up' ||
-      t.id === 'elevator' ||
-      t.id === 'roof'
+      t.id === 'elevator'
     ) {
       return 'walls';
     }
@@ -685,16 +687,28 @@ export function App() {
         const hasFloorOrLine =
           cell.floorTile !== resetFloor || Boolean(cell.floorColor) || hadLines;
         const hasZone = cell.zone !== 'none' || Boolean(cell.securityZone);
+        const enclosedMask =
+          target === 'roofs' || target === 'all'
+            ? computeEnclosedIndoorMask(ctx.grid[floor])
+            : null;
+        const hasAutoRoof = Boolean(
+          enclosedMask &&
+            enclosedMask[z * ctx.grid[floor][0].length + x] === 1 &&
+            !cell.roofRemoved
+        );
+        const hasRoof = Boolean(cell.roofStyle) || hasAutoRoof;
 
         if (target === 'furniture' && !hasFurn) return;
         if (target === 'walls' && !hasStruct) return;
         if (target === 'floors' && !hasFloorOrLine) return;
+        if (target === 'roofs' && !hasRoof) return;
         if (target === 'zones' && !hasZone) return;
         if (
           target === 'all' &&
           !hasFurn &&
           !hasStruct &&
           !hasFloorOrLine &&
+          !hasRoof &&
           !hasZone &&
           !hadWires
         ) {
@@ -748,6 +762,10 @@ export function App() {
             );
             sc.refreshFloorLines(ctx.floorLines);
           }
+        } else if (target === 'roofs') {
+          cell.roofStyle = undefined;
+          cell.roofColor = undefined;
+          if (hasAutoRoof) cell.roofRemoved = true;
         } else if (target === 'zones') {
           cell.zone = 'none';
           cell.securityZone = undefined;
@@ -773,10 +791,14 @@ export function App() {
             clearCellFurniture(cell);
           } else if (hasStruct) {
             clearCellStructure(cell);
+          } else if (cell.roofStyle) {
+            cell.roofStyle = undefined;
+            cell.roofColor = undefined;
           } else {
             cell.zone = 'none';
             cell.securityZone = undefined;
             clearCellFloor(cell, floor);
+            if (hasAutoRoof) cell.roofRemoved = true;
             if (utilityViewRef.current === 'security') {
               sc.refreshUtilityOverlay(ctx.grid);
             }
@@ -906,15 +928,17 @@ export function App() {
       if (activeTool.id === 'roof') {
         if (
           cell.roofStyle === activeTool.roofStyle &&
-          (cell.roofColor ?? '#475569').toLowerCase() === activeTool.roofColor.toLowerCase()
+          (cell.roofColor ?? '#475569').toLowerCase() === activeTool.roofColor.toLowerCase() &&
+          !cell.roofRemoved
         ) {
           ctx.budget += cost;
           return;
         }
         cell.roofStyle = activeTool.roofStyle;
         cell.roofColor = activeTool.roofColor;
+        cell.roofRemoved = undefined;
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, true);
-        lastBuildTargetRef.current = 'walls';
+        lastBuildTargetRef.current = 'roofs';
         setHudTick((t) => t + 1);
         return;
       }
@@ -1400,6 +1424,12 @@ export function App() {
       const changedCoords: Array<{ x: number; z: number }> = [];
       let linesModified = false;
       let wiresModified = false;
+      const dragRoofMask =
+        activeTool.id === 'demolish' &&
+        (demolishTarget === 'roofs' || demolishTarget === 'all') &&
+        ctx.grid[floor]
+          ? computeEnclosedIndoorMask(ctx.grid[floor])
+          : null;
 
       for (const { x, z } of coords) {
         const cell = ctx.grid[floor][z][x];
@@ -1494,6 +1524,12 @@ export function App() {
           const hasFloorOrLine =
             cell.floorTile !== resetFloor || Boolean(cell.floorColor) || hadLines;
           const hasZone = cell.zone !== 'none' || Boolean(cell.securityZone);
+          const hasAutoRoof = Boolean(
+            dragRoofMask &&
+              dragRoofMask[z * ctx.grid[floor][0].length + x] === 1 &&
+              !cell.roofRemoved
+          );
+          const hasRoof = Boolean(cell.roofStyle) || hasAutoRoof;
           const hadWires =
             demolishTarget === 'all' &&
             ctx.wireLinks.some(
@@ -1505,12 +1541,14 @@ export function App() {
           if (demolishTarget === 'furniture' && !hasFurn) continue;
           if (demolishTarget === 'walls' && !hasStruct) continue;
           if (demolishTarget === 'floors' && !hasFloorOrLine) continue;
+          if (demolishTarget === 'roofs' && !hasRoof) continue;
           if (demolishTarget === 'zones' && !hasZone) continue;
           if (
             demolishTarget === 'all' &&
             !hasFurn &&
             !hasStruct &&
             !hasFloorOrLine &&
+            !hasRoof &&
             !hasZone &&
             !hadWires
           ) {
@@ -1562,6 +1600,10 @@ export function App() {
               );
               linesModified = true;
             }
+          } else if (demolishTarget === 'roofs') {
+            cell.roofStyle = undefined;
+            cell.roofColor = undefined;
+            if (hasAutoRoof) cell.roofRemoved = true;
           } else if (demolishTarget === 'zones') {
             cell.zone = 'none';
             cell.securityZone = undefined;
@@ -1584,6 +1626,7 @@ export function App() {
             clearCellFurniture(cell);
             clearCellStructure(cell);
             clearCellFloor(cell, floor);
+            if (hasAutoRoof) cell.roofRemoved = true;
             cell.zone = 'none';
             cell.securityZone = undefined;
           }
@@ -1595,10 +1638,12 @@ export function App() {
         if (activeTool.id === 'roof') {
           if (
             cell.roofStyle !== activeTool.roofStyle ||
-            (cell.roofColor ?? '#475569').toLowerCase() !== activeTool.roofColor.toLowerCase()
+            (cell.roofColor ?? '#475569').toLowerCase() !== activeTool.roofColor.toLowerCase() ||
+            cell.roofRemoved
           ) {
             cell.roofStyle = activeTool.roofStyle;
             cell.roofColor = activeTool.roofColor;
+            cell.roofRemoved = undefined;
             changedCoords.push({ x, z });
             placed++;
           }

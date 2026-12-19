@@ -698,8 +698,16 @@ export class PrisonScene {
     }
   }
 
+  private isRoofEditTool(tool: BuildToolSelection | null = this.previewTool): boolean {
+    return Boolean(
+      tool &&
+        (tool.id === 'roof' ||
+          (tool.id === 'demolish' && tool.demolishTarget === 'roofs'))
+    );
+  }
+
   private getEditPlaneY(): number {
-    return (this.currentFloor + (this.previewTool?.id === 'roof' ? 1 : 0)) * FLOOR_HEIGHT;
+    return (this.currentFloor + (this.isRoofEditTool() ? 1 : 0)) * FLOOR_HEIGHT;
   }
 
   private raycastFloorPlane(e: PointerEvent): { x: number; z: number } | null {
@@ -751,11 +759,11 @@ export class PrisonScene {
   }
 
   public setPreviewTool(tool: BuildToolSelection | null) {
-    const prevRoof = this.previewTool?.id === 'roof';
+    const prevRoof = this.isRoofEditTool(this.previewTool);
     this.previewTool = tool;
     this.lastPreviewKey = null;
     this.refreshPreview();
-    if (prevRoof !== (tool?.id === 'roof')) {
+    if (prevRoof !== this.isRoofEditTool(tool)) {
       if (this.hoverMesh.visible) {
         this.hoverMesh.position.y = this.getEditPlaneY() + 0.14;
       }
@@ -1319,7 +1327,7 @@ export class PrisonScene {
 
   private syncExteriorRoofs() {
     const showRoofs =
-      this.cameraMode === 'exterior' || this.previewTool?.id === 'roof';
+      this.cameraMode === 'exterior' || this.isRoofEditTool();
     if (!showRoofs) {
       this.exteriorRoofGroup.visible = false;
       return;

@@ -260,6 +260,8 @@ export interface CellData {
   /** Painted exterior roof override on this tile */
   roofStyle?: RoofStyle;
   roofColor?: string;
+  /** True when the user explicitly demolished the auto-fallback roof on an enclosed tile */
+  roofRemoved?: boolean;
   /** 'inner' = building wall (forms rooms & ceilings); 'outer' = perimeter wall/fence (ground floor only, no ceiling) */
   wallKind?: 'inner' | 'outer';
   /** Wall thickness in meters (0.25 to 1.0, where 1.0 = 1 full block) */
@@ -538,7 +540,7 @@ export type FurnitureGroup =
   | 'medical';
 
 export type WallDragMode = 'room' | 'line';
-export type DemolishTarget = 'all' | 'furniture' | 'walls' | 'floors' | 'zones';
+export type DemolishTarget = 'all' | 'furniture' | 'walls' | 'floors' | 'roofs' | 'zones';
 
 export interface BuildToolSelection {
   category: ToolCategory;

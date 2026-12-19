@@ -380,7 +380,7 @@ export function buildExteriorRoofGroup(
         if (cell?.roofStyle) {
           rStyle = cell.roofStyle;
           rColor = cell.roofColor || defaultColor;
-        } else if (expMask[idx] === 1) {
+        } else if (expMask[idx] === 1 && !cell?.roofRemoved) {
           rStyle = defaultStyle;
           rColor = defaultColor;
         }
