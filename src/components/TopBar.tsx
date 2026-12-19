@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   UserPlus,
   Layers,
-  Eye,
   RotateCcw,
   RotateCw,
   DollarSign,
@@ -22,6 +21,12 @@ import {
   Shield,
   FileText,
   Grid,
+  Plus,
+  Ghost,
+  Map,
+  Box,
+  Footprints,
+  Building2,
 } from 'lucide-react';
 import {
   CameraMode,
@@ -128,19 +133,19 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <div className="flex items-center gap-1 pr-2 border-r border-[#8e7f64]/35">
           <button
             onClick={onSavePrison}
-            title="Save prison as .cellmaster file"
-            className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
+            title="Save Prison (.cellmaster)"
+            aria-label="Save Prison (.cellmaster)"
+            className="w-7 h-6 flex items-center justify-center bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 rounded-xs transition cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Save</span>
+            <Download className="w-3.5 h-3.5 text-emerald-500" />
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
-            title="Import .cellmaster prison file"
-            className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 font-semibold px-2 py-1 rounded-xs transition cursor-pointer"
+            title="Import Prison (.cellmaster)"
+            aria-label="Import Prison (.cellmaster)"
+            className="w-7 h-6 flex items-center justify-center bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] border border-[#8e7f64]/45 rounded-xs transition cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-sky-400" />
-            <span>Import</span>
+            <Upload className="w-3.5 h-3.5 text-sky-500" />
           </button>
           <input
             ref={fileInputRef}
@@ -163,6 +168,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               onClick={() => onSetSpeed(0)}
               title="Pause (Space)"
+              aria-label="Pause (Space)"
               className={`p-1 rounded ${
                 speed === 0 ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'
               }`}
@@ -172,6 +178,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               onClick={() => onSetSpeed(1)}
               title="Normal Speed"
+              aria-label="Normal Speed"
               className={`px-1.5 py-0.5 rounded font-semibold ${
                 speed === 1 ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'
               }`}
@@ -181,6 +188,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               onClick={() => onSetSpeed(2)}
               title="Fast (2x)"
+              aria-label="Fast (2x)"
               className={`px-1.5 py-0.5 rounded font-semibold ${
                 speed === 2 ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'
               }`}
@@ -190,6 +198,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               onClick={() => onSetSpeed(4)}
               title="Ultra (4x)"
+              aria-label="Ultra (4x)"
               className={`px-1.5 py-0.5 rounded font-semibold flex items-center ${
                 speed === 4 ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'
               }`}
@@ -292,59 +301,63 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               onClick={onAddFloor}
               title="Add Upper Floor"
-              className="px-1.5 py-0.5 rounded-xs font-bold text-[11px] bg-[#166534] hover:bg-[#14532d] text-[#faf6ec] transition"
+              aria-label="Add Upper Floor"
+              className="w-6 h-6 flex items-center justify-center rounded-xs bg-[#166534] hover:bg-[#14532d] text-[#faf6ec] transition cursor-pointer"
             >
-              + Tier
+              <Plus className="w-3.5 h-3.5" />
             </button>
           )}
           <button
             onClick={onToggleGhostFloors}
-            title="Toggle Transparent Ghost Floors Above/Below (G)"
-            className={`ml-1 px-1.5 py-0.5 rounded-xs text-[10px] font-semibold border transition ${
+            title="Toggle Ghost Floors (G)"
+            aria-label="Toggle Ghost Floors (G)"
+            className={`ml-0.5 w-7 h-6 flex items-center justify-center rounded-xs border transition cursor-pointer ${
               showGhostFloors
                 ? 'bg-[#2c4360] border-[#1f334a] text-[#faf6ec]'
                 : 'bg-[#eae1cb]/75 border-[#8e7f64]/45 text-[#4c4335] hover:bg-[#d8ccb1]'
             }`}
           >
-            Ghost
+            <Ghost className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Camera Mode Switcher */}
         <div className="flex items-center gap-0.5 prison-inset rounded-xs p-0.5">
-          <Eye className="w-3.5 h-3.5 text-[#1e3a8a] mx-1" />
           {(
             [
-              ['topdown', '2D Top'],
-              ['isometric', '2.5D Iso'],
-              ['firstperson', '3D 1st-Person'],
-              ['exterior', 'Exterior', 'Exterior view (all floors opaque, Key 4)'],
-            ] as [CameraMode, string, string?][]
-          ).map(([mode, label, tooltip]) => (
+              ['topdown', '2D Top-Down (1)', <Map className="w-3.5 h-3.5" />],
+              ['isometric', '2.5D Isometric (2)', <Box className="w-3.5 h-3.5" />],
+              ['firstperson', '3D First-Person (3)', <Footprints className="w-3.5 h-3.5" />],
+              ['exterior', 'Exterior View — All Floors Opaque (4)', <Building2 className="w-3.5 h-3.5" />],
+            ] as [CameraMode, string, React.ReactNode][]
+          ).map(([mode, tooltip, icon]) => (
             <button
               key={mode}
               onClick={() => onSetCameraMode(mode)}
               title={tooltip}
-              className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition ${
+              aria-label={tooltip}
+              className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
                 cameraMode === mode
-                  ? 'bg-[#231f1a] text-[#faf6ec] font-bold'
+                  ? 'bg-[#231f1a] text-[#faf6ec]'
                   : 'text-[#2e281f] hover:bg-[#ddd1b7]'
               }`}
             >
-              {label}
+              {icon}
             </button>
           ))}
           <button
             onClick={() => onRotateCamera(Math.PI / 4)}
             title="Rotate Left (Q)"
-            className="p-1 text-slate-300 hover:bg-slate-700 rounded ml-0.5"
+            aria-label="Rotate Left (Q)"
+            className="w-7 h-6 flex items-center justify-center text-[#2e281f] hover:bg-[#ddd1b7] rounded-xs ml-0.5 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onRotateCamera(-Math.PI / 4)}
             title="Rotate Right (E)"
-            className="p-1 text-slate-300 hover:bg-slate-700 rounded"
+            aria-label="Rotate Right (E)"
+            className="w-7 h-6 flex items-center justify-center text-[#2e281f] hover:bg-[#ddd1b7] rounded-xs transition cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
@@ -354,112 +367,113 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <div className="flex items-center gap-0.5 prison-inset rounded-sm p-0.5">
           <button
             onClick={() => onSetUtilityView?.(utilityView === 'power' ? 'none' : 'power')}
-            title="Toggle Power Grid Overlay"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+            title="Power Grid Overlay"
+            aria-label="Power Grid Overlay"
+            className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
               utilityView === 'power'
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Zap className={`w-3.5 h-3.5 ${utilityView === 'power' ? 'text-slate-950' : 'text-amber-400'}`} />
-            <span>Power</span>
           </button>
           <button
             onClick={() => onSetUtilityView?.(utilityView === 'water' ? 'none' : 'water')}
-            title="Toggle Water Pipe Overlay"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+            title="Water Pipe Overlay"
+            aria-label="Water Pipe Overlay"
+            className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
               utilityView === 'water'
                 ? 'bg-cyan-500 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Droplets className={`w-3.5 h-3.5 ${utilityView === 'water' ? 'text-slate-950' : 'text-cyan-400'}`} />
-            <span>Water</span>
           </button>
           <button
             onClick={() => onSetUtilityView?.(utilityView === 'wiring' ? 'none' : 'wiring')}
-            title="Toggle Hidden Door/Light Control Wiring Overlay"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+            title="Control Wiring Overlay"
+            aria-label="Control Wiring Overlay"
+            className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
               utilityView === 'wiring'
                 ? 'bg-purple-500 text-white shadow-sm'
                 : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Cable className={`w-3.5 h-3.5 ${utilityView === 'wiring' ? 'text-white' : 'text-purple-400'}`} />
-            <span>Wiring</span>
           </button>
           <button
             onClick={() => onSetUtilityView?.(utilityView === 'security' ? 'none' : 'security')}
-            title="Toggle Security & Punishment Sector Overlay"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+            title="Security & Punishment Sectors"
+            aria-label="Security & Punishment Sectors"
+            className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
               utilityView === 'security'
                 ? 'bg-[#2c4360] text-[#efe7d4] shadow-sm'
                 : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Shield className={`w-3.5 h-3.5 ${utilityView === 'security' ? 'text-[#efe7d4]' : 'text-[#263c5e]'}`} />
-            <span>Security</span>
           </button>
           <button
             onClick={onToggleZones}
             title="Toggle Zone Overlay (Z)"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition ${
+            aria-label="Toggle Zone Overlay (Z)"
+            className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
               showZones !== false
                 ? 'bg-[#2c4360] text-[#efe7d4] shadow-sm'
                 : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Grid className={`w-3.5 h-3.5 ${showZones !== false ? 'text-[#efe7d4]' : 'text-[#4c4335]'}`} />
-            <span>Zones</span>
           </button>
         </div>
 
         <button
           onClick={onIntakeInmate}
           title="Accept 1 New Inmate"
-          className="flex items-center gap-1 bg-[#166534] hover:bg-[#14532d] text-[#faf6ec] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#0f4524] transition"
+          aria-label="Accept 1 New Inmate"
+          className="w-7 h-6 flex items-center justify-center bg-[#166534] hover:bg-[#14532d] text-[#faf6ec] rounded-xs border border-[#0f4524] transition cursor-pointer"
         >
           <UserPlus className="w-3.5 h-3.5" />
-          <span>Intake</span>
         </button>
 
         <button
           onClick={onOpenDirectory}
-          title="Open Inmate Roster"
-          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
+          title="Inmate Roster"
+          aria-label="Inmate Roster"
+          className="w-7 h-6 flex items-center justify-center bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] rounded-xs border border-[#8e7f64]/45 transition cursor-pointer"
         >
           <Users className="w-3.5 h-3.5 text-[#1e3a8a]" />
-          <span>Inmates</span>
         </button>
 
         <button
           onClick={onOpenStaffDirectory}
-          title="Open Staff Roster"
-          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
+          title="Staff Roster"
+          aria-label="Staff Roster"
+          className="w-7 h-6 flex items-center justify-center bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] rounded-xs border border-[#8e7f64]/45 transition cursor-pointer"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-[#1e3a8a]" />
-          <span>Staff</span>
         </button>
 
         <button
           onClick={onOpenRules}
-          className="flex items-center gap-1 bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs border border-[#8e7f64]/45 transition"
+          title="Rules, Regime & Uniforms"
+          aria-label="Rules, Regime & Uniforms"
+          className="w-7 h-6 flex items-center justify-center bg-[#eae1cb]/75 hover:bg-[#d8ccb1] text-[#1c1813] rounded-xs border border-[#8e7f64]/45 transition cursor-pointer"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[#92400e]" />
-          <span>Rules &amp; Regime</span>
         </button>
 
         <button
           onClick={onToggleEmergencyLockdown}
-          title="Toggle Emergency Lockdown"
-          className={`flex items-center gap-1 prison-heading font-bold tracking-wider px-2.5 py-1 rounded-xs transition ${
+          title="Emergency Lockdown"
+          aria-label="Emergency Lockdown"
+          className={`w-7 h-6 flex items-center justify-center rounded-xs transition cursor-pointer ${
             rules.emergencyLockdown
               ? 'bg-[#8c1d18] hover:bg-[#731612] text-[#faf6ec] border border-[#5e100d]'
               : 'bg-[#faf5e9] hover:bg-red-100 text-[#8c1d18] border-2 border-[#8c1d18]'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Lockdown</span>
         </button>
         </div>
       </div>

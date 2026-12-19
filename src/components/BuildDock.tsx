@@ -5,9 +5,51 @@ import {
   Grid,
   Users,
   RotateCw,
+  RotateCcw,
   FlipHorizontal2,
   FlipVertical2,
   Pipette,
+  BrickWall,
+  Armchair,
+  Zap,
+  MoveHorizontal,
+  ArrowUpDown,
+  ArrowUpFromLine,
+  Layers,
+  Palette,
+  Trash2,
+  Square,
+  SquareDashed,
+  Minus,
+  Link2,
+  ShieldAlert,
+  DoorOpen,
+  ArrowLeftFromLine,
+  ArrowRightFromLine,
+  Lock,
+  Unlock,
+  LampCeiling,
+  Sun,
+  LampFloor,
+  RectangleHorizontal,
+  Clock,
+  Power,
+  PowerOff,
+  BedDouble,
+  Bath,
+  Utensils,
+  Dumbbell,
+  Phone,
+  ClipboardList,
+  Briefcase,
+  Wrench,
+  Shirt,
+  BookOpen,
+  Pickaxe,
+  Wheat,
+  Flower2,
+  GraduationCap,
+  HeartPulse,
 } from 'lucide-react';
 import {
   BuildToolSelection,
@@ -76,11 +118,29 @@ const CATEGORIES: Array<{ id: DockTopTab; label: string; icon: React.ReactNode }
   { id: 'staff', label: 'Staff', icon: <Users className="w-3.5 h-3.5" /> },
 ];
 
-const BUILD_SUB_TABS: Array<{ id: BuildSubTab; label: string; defaultId: string }> = [
-  { id: 'structure', label: 'Structure', defaultId: STRUCTURE_TOOLS[0].id },
-  { id: 'furniture', label: 'Furniture', defaultId: FURNITURE_TOOLS[0].id },
-  { id: 'utilities', label: 'Utilities', defaultId: UTILITY_TOOLS[0].id },
+const BUILD_SUB_TABS: Array<{ id: BuildSubTab; label: string; defaultId: string; icon: React.ReactNode }> = [
+  { id: 'structure', label: 'Structure', defaultId: STRUCTURE_TOOLS[0].id, icon: <BrickWall className="w-3.5 h-3.5" /> },
+  { id: 'furniture', label: 'Furniture', defaultId: FURNITURE_TOOLS[0].id, icon: <Armchair className="w-3.5 h-3.5" /> },
+  { id: 'utilities', label: 'Utilities', defaultId: UTILITY_TOOLS[0].id, icon: <Zap className="w-3.5 h-3.5" /> },
 ];
+
+const FURNITURE_GROUP_ICONS: Record<FurnitureGroup, React.ReactNode> = {
+  cell: <BedDouble className="w-3.5 h-3.5" />,
+  bathroom: <Bath className="w-3.5 h-3.5" />,
+  kitchen: <Utensils className="w-3.5 h-3.5" />,
+  rec: <Dumbbell className="w-3.5 h-3.5" />,
+  visitation: <Phone className="w-3.5 h-3.5" />,
+  intake: <ClipboardList className="w-3.5 h-3.5" />,
+  office: <Briefcase className="w-3.5 h-3.5" />,
+  workshop: <Wrench className="w-3.5 h-3.5" />,
+  laundry: <Shirt className="w-3.5 h-3.5" />,
+  library: <BookOpen className="w-3.5 h-3.5" />,
+  mines: <Pickaxe className="w-3.5 h-3.5" />,
+  farm: <Wheat className="w-3.5 h-3.5" />,
+  garden: <Flower2 className="w-3.5 h-3.5" />,
+  classroom: <GraduationCap className="w-3.5 h-3.5" />,
+  medical: <HeartPulse className="w-3.5 h-3.5" />,
+};
 
 const WALL_COLOR_PRESETS = [
   '#b96a5d',
@@ -109,6 +169,11 @@ const optionBtn = (active: boolean) =>
   active
     ? 'px-2 py-0.5 rounded-xs text-[11px] font-bold bg-[#2c4360] text-[#efe7d4] transition cursor-pointer'
     : 'px-2 py-0.5 rounded-xs text-[11px] font-medium text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer';
+
+const iconBtn = (active: boolean) =>
+  active
+    ? 'w-7 h-6 flex items-center justify-center rounded-xs bg-[#2c4360] text-[#efe7d4] transition cursor-pointer shrink-0'
+    : 'w-7 h-6 flex items-center justify-center rounded-xs text-[#332d25] hover:bg-[#cfc3a8]/80 transition cursor-pointer shrink-0';
 
 const ghostBtn = (active: boolean) =>
   active
@@ -397,14 +462,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         : STAFF_TOOLS[0].id;
                     onSelectTool({ ...tool, category: cat.id, id: defaultId });
                   }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition cursor-pointer ${
+                  title={cat.label}
+                  aria-label={cat.label}
+                  className={`w-7 h-7 flex items-center justify-center rounded-xs border transition cursor-pointer ${
                     active
                       ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a] shadow-xs'
                       : 'border-transparent bg-transparent text-[#332d25] hover:bg-[#cfc3a8]/70'
                   }`}
                 >
                   {cat.icon}
-                  <span>{cat.label}</span>
                 </button>
               );
             })}
@@ -425,9 +491,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           });
                         }
                       }}
-                      className={optionBtn(tool.category === sub.id)}
+                      title={sub.label}
+                      aria-label={sub.label}
+                      className={iconBtn(tool.category === sub.id)}
                     >
-                      {sub.label}
+                      {sub.icon}
                     </button>
                   ))}
                 </div>
@@ -441,9 +509,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <>
                   <div
                     className="flex items-center gap-1.5"
-                    title="Side offset (← / → keys). Click value to reset."
+                    title="Side offset (← / →)"
                   >
-                    <span className={FIELD_LABEL}>Side</span>
+                    <MoveHorizontal className="w-3.5 h-3.5 text-[#5a4f3f]" />
                     <input
                       type="range"
                       min={-0.5}
@@ -456,6 +524,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           furnitureOffsetX: Number(e.target.value),
                         })
                       }
+                      aria-label="Side offset"
                       className={`w-14 ${SLIDER_CLS}`}
                     />
                     <button
@@ -472,9 +541,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
                   <div
                     className="flex items-center gap-1.5"
-                    title="Depth offset (↑ / ↓ keys). Click value to reset."
+                    title="Depth offset (↑ / ↓)"
                   >
-                    <span className={FIELD_LABEL}>Depth</span>
+                    <ArrowUpDown className="w-3.5 h-3.5 text-[#5a4f3f]" />
                     <input
                       type="range"
                       min={-0.5}
@@ -487,6 +556,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                           furnitureOffset: Number(e.target.value),
                         })
                       }
+                      aria-label="Depth offset"
                       className={`w-14 ${SLIDER_CLS}`}
                     />
                     <button
@@ -506,9 +576,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               {/* Vertical Offset (PgUp/PgDn in Build Mode) */}
               <div
                 className="flex items-center gap-1.5"
-                title="Height / elevation offset (PgUp / PgDn keys). Click value to reset."
+                title="Height offset (PgUp / PgDn)"
               >
-                <span className={FIELD_LABEL}>Height</span>
+                <ArrowUpFromLine className="w-3.5 h-3.5 text-[#5a4f3f]" />
                 <input
                   type="range"
                   min={0}
@@ -521,6 +591,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       offsetY: Number(e.target.value),
                     })
                   }
+                  aria-label="Height offset"
                   className={`w-16 ${SLIDER_CLS}`}
                 />
                 <button
@@ -538,19 +609,19 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   onClick={() => onSelectTool({ ...tool, flip: !tool.flip })}
                   title="Flip Horizontal (F)"
-                  className={ghostBtn(tool.flip)}
+                  aria-label="Flip Horizontal (F)"
+                  className={iconBtn(tool.flip)}
                 >
                   <FlipHorizontal2 className="w-3.5 h-3.5" />
-                  <span>Flip H</span>
                 </button>
 
                 <button
                   onClick={() => onSelectTool({ ...tool, flipZ: !tool.flipZ })}
                   title="Flip Vertical (V)"
-                  className={ghostBtn(tool.flipZ)}
+                  aria-label="Flip Vertical (V)"
+                  className={iconBtn(tool.flipZ)}
                 >
                   <FlipVertical2 className="w-3.5 h-3.5" />
-                  <span>Flip V</span>
                 </button>
               </div>
 
@@ -559,9 +630,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               {tool.category === 'furniture' ? (
                 <div
                   className="flex items-center gap-1.5"
-                  title="Rotation angle (R +15°, Shift+R -15°, Alt+R +90°)"
+                  title="Rotation angle (R)"
                 >
-                  <span className={FIELD_LABEL}>Angle</span>
+                  <RotateCw className="w-3.5 h-3.5 text-[#5a4f3f]" />
                   <button
                     onClick={() =>
                       onSelectTool({
@@ -586,6 +657,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         rot: Number(e.target.value) / 90,
                       })
                     }
+                    aria-label="Rotation angle"
                     className={`w-20 ${SLIDER_CLS}`}
                   />
                   <span className={`${VALUE_READOUT} w-9 text-right`}>
@@ -620,10 +692,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   onClick={() => onSelectTool({ ...tool, rot: (Math.round(tool.rot) + 1) % 4 })}
                   title="Rotate 90° (R)"
+                  aria-label="Rotate 90° (R)"
                   className={`${ghostBtn(false)} border border-[#8e7f64]/40`}
                 >
                   <RotateCw className="w-3.5 h-3.5 text-[#2c4360]" />
-                  <span>Rotate {Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°</span>
+                  <span>{Math.round(((tool.rot % 4) + 4) % 4 * 90) % 360}°</span>
                 </button>
               )}
             </div>
@@ -633,44 +706,49 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Demolish Target Filter */}
         {isDemolishTool && (
           <div className={BAND_CLS}>
-            <span className={SECTION_TAG}>Demolish</span>
             <div className="flex items-center gap-1 flex-wrap">
               {(
                 [
                   {
                     id: 'all',
                     label: 'All',
-                    title: 'Demolish everything on tiles (click peels layer-by-layer; drag clears all)',
+                    title: 'Demolish All — everything on tiles (click peels layer-by-layer; drag clears all)',
+                    icon: <Trash2 className="w-3.5 h-3.5" />,
                   },
                   {
                     id: 'furniture',
                     label: 'Furniture',
-                    title: 'Demolish only furniture & lights (keeps walls, floors & zones)',
+                    title: 'Demolish Furniture — only furniture & lights (keeps walls, floors & zones)',
+                    icon: <Armchair className="w-3.5 h-3.5" />,
                   },
                   {
                     id: 'walls',
                     label: 'Walls & Doors',
-                    title: 'Demolish only walls, windows, doors & stairs (keeps furniture, floors & zones)',
+                    title: 'Demolish Walls — only walls, windows, doors & stairs (keeps furniture, floors & zones)',
+                    icon: <BrickWall className="w-3.5 h-3.5" />,
                   },
                   {
                     id: 'floors',
                     label: 'Floors & Lines',
-                    title: 'Reset only custom floors & floor lines (keeps walls & furniture)',
+                    title: 'Demolish Floors — reset only custom floors & floor lines (keeps walls & furniture)',
+                    icon: <Square className="w-3.5 h-3.5" />,
                   },
                   {
                     id: 'zones',
                     label: 'Zones',
-                    title: 'Clear only room zones & security access (keeps walls, furniture & floors)',
+                    title: 'Demolish Zones — clear only room zones & security access (keeps walls, furniture & floors)',
+                    icon: <Grid className="w-3.5 h-3.5" />,
                   },
-                ] as Array<{ id: DemolishTarget; label: string; title: string }>
+                ] as Array<{ id: DemolishTarget; label: string; title: string; icon: React.ReactNode }>
               ).map((opt) => (
                 <button
                   key={opt.id}
                   onClick={() => onSelectTool({ ...tool, demolishTarget: opt.id })}
                   title={opt.title}
-                  className={optionBtn(tool.demolishTarget === opt.id)}
+                  aria-label={opt.label}
+                  className={iconBtn(tool.demolishTarget === opt.id)}
                 >
-                  {opt.label}
+                  {opt.icon}
                 </button>
               ))}
             </div>
@@ -722,7 +800,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
+              <span title="Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {['#facc15', '#ffffff', '#ef4444', '#22c55e', '#38bdf8', '#f97316', '#cbd5e1', '#1e293b'].map(
                   (c) => (
@@ -773,9 +853,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <div className={DIVIDER} />
                 <button
                   onClick={onClearFloorLines}
-                  className="px-2 py-0.5 rounded-xs bg-[#8f2424]/15 hover:bg-[#8f2424] text-[#8f2424] hover:text-[#efe7d4] text-[11px] font-semibold transition cursor-pointer"
+                  title="Clear Floor Lines"
+                  aria-label="Clear Floor Lines"
+                  className="w-7 h-6 flex items-center justify-center rounded-xs bg-[#8f2424]/15 hover:bg-[#8f2424] text-[#8f2424] hover:text-[#efe7d4] transition cursor-pointer"
                 >
-                  Clear Floor Lines
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
@@ -788,7 +870,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
           return (
           <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
-              <span className={`${FIELD_LABEL} mr-1`}>Texture</span>
+              <span title="Floor Texture" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {FLOOR_MATERIALS.map((fm) => (
                 <MaterialSwatchButton
                   key={fm.id}
@@ -815,13 +899,16 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
+              <span title="Floor Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <button
                 onClick={() => onSelectTool({ ...tool, floorColor: '' })}
-                title="Use Default / Material Color"
-                className={optionBtn(tool.floorColor === '')}
+                title="Default / Auto Color"
+                aria-label="Default / Auto Color"
+                className={iconBtn(tool.floorColor === '')}
               >
-                Auto
+                <RotateCcw className="w-3 h-3" />
               </button>
               <div className="flex items-center gap-1">
                 {['#ffffff', '#cbd5e1', '#9ca3af', '#64748b', '#a1623b', '#3b82f6', '#22c55e', '#eab308'].map(
@@ -891,7 +978,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             {/* Materials */}
             {tool.id === 'window' ? (
               <div className="flex items-center gap-1 flex-wrap">
-                <span className={`${FIELD_LABEL} mr-1`}>Window</span>
+                <span title="Window Material" className="mr-0.5 shrink-0">
+                  <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+                </span>
                 {WINDOW_MATERIALS.map((wm) => (
                   <MaterialSwatchButton
                     key={wm.id}
@@ -907,7 +996,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               </div>
             ) : (
               <div className="flex items-center gap-1 flex-wrap">
-                <span className={`${FIELD_LABEL} mr-1`}>Material</span>
+                <span title="Wall Material" className="mr-0.5 shrink-0">
+                  <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+                </span>
                 {WALL_MATERIALS.map((m) => (
                   <MaterialSwatchButton
                     key={m.id}
@@ -932,7 +1023,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             {/* Color Presets + Custom HSV [*] + Eyedropper */}
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Color</span>
+              <span title="Wall Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {WALL_COLOR_PRESETS.map((c) => (
                   <button
@@ -1055,29 +1148,40 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       wallAutoConnect: !tool.wallAutoConnect,
                     })
                   }
-                  title="Toggle automatic wall connection with adjacent walls"
-                  className={optionBtn(tool.wallAutoConnect)}
+                  title="Toggle Auto-Connect to adjacent walls"
+                  aria-label="Toggle Auto-Connect to adjacent walls"
+                  className={iconBtn(tool.wallAutoConnect)}
                 >
-                  Auto-Connect
+                  <Link2 className="w-3.5 h-3.5" />
                 </button>
 
                 <div className={DIVIDER} />
 
                 <div className="flex items-center gap-1">
-                  <span className={`${FIELD_LABEL} mr-0.5`}>Drag</span>
                   {(
                     [
-                      { id: 'room', label: 'Room', title: 'Drag a rectangular room perimeter' },
-                      { id: 'line', label: 'Line', title: 'Drag a straight or diagonal line' },
-                    ] as Array<{ id: WallDragMode; label: string; title: string }>
+                      {
+                        id: 'room',
+                        label: 'Room Mode',
+                        title: 'Room Mode — perimeter outline',
+                        icon: <SquareDashed className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'line',
+                        label: 'Line Mode',
+                        title: 'Line Mode — straight/diagonal wall',
+                        icon: <Minus className="w-3.5 h-3.5" />,
+                      },
+                    ] as Array<{ id: WallDragMode; label: string; title: string; icon: React.ReactNode }>
                   ).map((dm) => (
                     <button
                       key={dm.id}
                       onClick={() => onSelectTool({ ...tool, wallDragMode: dm.id })}
                       title={dm.title}
-                      className={optionBtn(tool.wallDragMode === dm.id)}
+                      aria-label={dm.label}
+                      className={iconBtn(tool.wallDragMode === dm.id)}
                     >
-                      {dm.label}
+                      {dm.icon}
                     </button>
                   ))}
                 </div>
@@ -1154,17 +1258,21 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     onClick={() =>
                       onSelectTool({ ...tool, barbedWire: !tool.barbedWire })
                     }
-                    className={optionBtn(!!tool.barbedWire)}
+                    title="Barbed Wire top upgrade (+$25)"
+                    aria-label="Barbed Wire top upgrade (+$25)"
+                    className={iconBtn(!!tool.barbedWire)}
                   >
-                    Barbed Wire (+$25)
+                    <ShieldAlert className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() =>
                       onSelectTool({ ...tool, electrified: !tool.electrified })
                     }
-                    className={optionBtn(!!tool.electrified)}
+                    title="Electrified perimeter upgrade (+$40)"
+                    aria-label="Electrified perimeter upgrade (+$40)"
+                    className={iconBtn(!!tool.electrified)}
                   >
-                    Electrified (+$40)
+                    <Zap className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </>
@@ -1245,7 +1353,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {isDoorTool && (
           <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
-              <span className={`${FIELD_LABEL} mr-1`}>Door</span>
+              <span title="Door Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {DOOR_MATERIALS.map((dm) => (
                 <MaterialSwatchButton
                   key={dm.id}
@@ -1267,7 +1377,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Color</span>
+              <span title="Door Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {['#64748b', '#475569', '#92400e', '#78350f', '#1e293b', '#e2e8f0'].map(
                   (c) => (
@@ -1366,21 +1478,30 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="flex items-center gap-1">
-              <span className={`${FIELD_LABEL} mr-1`}>Open</span>
               {DOOR_ACTIONS.map((da) => (
                 <button
                   key={da.id}
                   onClick={() => onSelectTool({ ...tool, doorAction: da.id })}
-                  className={optionBtn(tool.doorAction === da.id)}
+                  title={da.label}
+                  aria-label={da.label}
+                  className={iconBtn(tool.doorAction === da.id)}
                 >
-                  {da.label}
+                  {da.id === 'swing' ? (
+                    <DoorOpen className="w-3.5 h-3.5" />
+                  ) : da.id === 'slide_left' ? (
+                    <ArrowLeftFromLine className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowRightFromLine className="w-3.5 h-3.5" />
+                  )}
                 </button>
               ))}
               <button
                 onClick={() => onSelectTool({ ...tool, doorOpen: !tool.doorOpen })}
-                className={`ml-1 ${optionBtn(tool.doorOpen)}`}
+                title={tool.doorOpen ? 'Default: Open' : 'Default: Closed'}
+                aria-label={tool.doorOpen ? 'Default: Open' : 'Default: Closed'}
+                className={`ml-1 ${iconBtn(tool.doorOpen)}`}
               >
-                {tool.doorOpen ? 'Open' : 'Closed'}
+                {tool.doorOpen ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
               </button>
             </div>
 
@@ -1388,7 +1509,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
               <>
                 <div className={DIVIDER} />
                 <div className="flex items-center gap-1 flex-wrap">
-                  <span className={`${FIELD_LABEL} mr-1`}>Panel</span>
+                  <span title="Panel Material" className="mr-0.5 shrink-0">
+                    <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+                  </span>
                   {WINDOW_MATERIALS.map((pm) => (
                     <MaterialSwatchButton
                       key={pm.id}
@@ -1413,23 +1536,61 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             {isStairTool && (
               <>
                 <div className="flex items-center gap-1">
-                  <span className={`${FIELD_LABEL} mr-1`}>Style</span>
-                  {STAIR_STYLES.map((ss) => (
-                    <button
-                      key={ss.id}
-                      onClick={() => onSelectTool({ ...tool, stairStyle: ss.id })}
-                      className={optionBtn(tool.stairStyle === ss.id)}
-                    >
-                      {ss.label}
-                    </button>
-                  ))}
+                  {STAIR_STYLES.map((ss) => {
+                    const stairLabel =
+                      ss.id === 'diagonal'
+                        ? 'Diagonal Staircase'
+                        : ss.id === 'spiral'
+                        ? 'Spiral Staircase'
+                        : 'Ladder';
+                    return (
+                      <button
+                        key={ss.id}
+                        type="button"
+                        onClick={() => onSelectTool({ ...tool, stairStyle: ss.id })}
+                        title={stairLabel}
+                        aria-label={stairLabel}
+                        className={`w-7 h-6 rounded-xs border transition cursor-pointer flex items-center justify-center ${
+                          tool.stairStyle === ss.id
+                            ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a]'
+                            : 'bg-[#eae1cb]/80 text-[#332d25] border-[#8e7f64]/45 hover:bg-[#d8ccb1]'
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 20 14"
+                          className="w-5 h-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          {ss.id === 'diagonal' && (
+                            <path d="M2 12h4V9h4V6h4V3h4" />
+                          )}
+                          {ss.id === 'spiral' && (
+                            <>
+                              <path d="M10 1.5v11" />
+                              <ellipse cx="10" cy="4.5" rx="5.5" ry="2" />
+                              <ellipse cx="10" cy="9.5" rx="5.5" ry="2" />
+                            </>
+                          )}
+                          {ss.id === 'ladder' && (
+                            <path d="M6.5 1.5v11M13.5 1.5v11M6.5 4h7M6.5 7h7M6.5 10h7" />
+                          )}
+                        </svg>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className={DIVIDER} />
               </>
             )}
 
             <div className="flex items-center gap-1 flex-wrap">
-              <span className={`${FIELD_LABEL} mr-1`}>Material</span>
+              <span title="Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {WALL_MATERIALS.map((m) => (
                 <MaterialSwatchButton
                   key={m.id}
@@ -1452,7 +1613,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Color</span>
+              <span title="Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {WALL_COLOR_PRESETS.map((c) => (
                   <button
@@ -1606,7 +1769,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {isRoofTool && (
           <div className={BAND_CLS}>
             <div className="flex items-center gap-1 flex-wrap">
-              <span className={`${FIELD_LABEL} mr-1`}>Roof</span>
+              <span title="Roof Style" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {ROOF_STYLES.map((rs) => {
                 const active = tool.roofStyle === rs.id;
                 return (
@@ -1615,6 +1780,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                     type="button"
                     onClick={() => onSelectTool({ ...tool, roofStyle: rs.id })}
                     title={rs.label}
+                    aria-label={rs.label}
                     className={`w-7 h-6 rounded-xs border transition cursor-pointer flex items-center justify-center ${
                       active
                         ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a]'
@@ -1676,7 +1842,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Color</span>
+              <span title="Roof Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {ROOF_COLOR_PRESETS.map((rc) => {
                   const active =
@@ -1744,10 +1912,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Bed Appearance & Variants Customizer */}
         {isBedTool && (
           <div className={BAND_CLS}>
-            <span className={SECTION_TAG}>Appearance</span>
-
             <div className="flex items-center gap-1">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Frame</span>
+              <span title="Frame Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {BED_MATERIALS.map((bm) => (
                 <MaterialSwatchButton
                   key={bm.id}
@@ -1763,7 +1931,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="flex items-center gap-1">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Base</span>
+              <span title="Base Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {BED_BASES.map((bb) => (
                 <MaterialSwatchButton
                   key={bb.id}
@@ -1779,7 +1949,9 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Bedding</span>
+              <span title="Bedding Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#475569', '#f8fafc'].map(
                   (c) => (
@@ -1838,7 +2010,6 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             </div>
 
             <div className={VARIANTS_CLUSTER}>
-              <span className={SECTION_TAG}>Variants</span>
               <div className="flex items-center gap-1">
                 <span className={`${FIELD_LABEL} mr-0.5`}>Type</span>
                 {BED_STYLES.map((st) => (
@@ -1871,10 +2042,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Universal Appearance (Material + Color + Scale) & Item Variants */}
         {showUniversalFinishBar && (
           <div className={BAND_CLS}>
-            <span className={SECTION_TAG}>Appearance</span>
-
             <div className="flex items-center gap-1">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Material</span>
+              <span title="Material" className="mr-0.5 shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               {BED_MATERIALS.map((sm) => (
                 <MaterialSwatchButton
                   key={sm.id}
@@ -1892,13 +2063,16 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className={DIVIDER} />
 
             <div className="relative flex items-center gap-1.5">
-              <span className={FIELD_LABEL}>Color</span>
+              <span title="Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <button
                 onClick={() => onSelectTool({ ...tool, seatingColor: '' })}
-                title="Use Default / Material Color"
-                className={optionBtn(tool.seatingColor === '')}
+                title="Default / Auto Color"
+                aria-label="Default / Auto Color"
+                className={iconBtn(tool.seatingColor === '')}
               >
-                Auto
+                <RotateCcw className="w-3 h-3" />
               </button>
               <div className="flex items-center gap-1">
                 {['#8b5a3c', '#d4a373', '#f8fafc', '#94a3b8', '#475569', '#1e293b', '#dc2626', '#2563eb', '#eab308', '#16a34a'].map(
@@ -1988,7 +2162,6 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
             {(isCabinetTool || isSinkTool) && (
               <div className={VARIANTS_CLUSTER}>
-                <span className={SECTION_TAG}>Variants</span>
                 {isCabinetTool && (
                   <div className="flex items-center gap-1">
                     <span className={`${FIELD_LABEL} mr-0.5`}>Lockers</span>
@@ -2025,10 +2198,10 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Light Appearance & Variants Customizer */}
         {isLightTool && (
           <div className={BAND_CLS}>
-            <span className={SECTION_TAG}>Appearance</span>
-
             <div className="relative flex items-center gap-1.5">
-              <span className={`${FIELD_LABEL} mr-0.5`}>Color</span>
+              <span title="Color" className="shrink-0">
+                <Palette className="w-3.5 h-3.5 text-[#5a4f3f]" />
+              </span>
               <div className="flex items-center gap-1">
                 {['#fef3c7', '#f8fafc', '#fde047', '#f59e0b', '#38bdf8', '#22c55e', '#ef4444', '#a855f7'].map(
                   (c) => (
@@ -2110,42 +2283,43 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             </div>
 
             <div className={VARIANTS_CLUSTER}>
-              <span className={SECTION_TAG}>Variants</span>
               <div className="flex items-center gap-1">
-                <span className={`${FIELD_LABEL} mr-0.5`}>Style</span>
                 {(
                   [
-                    { id: 'pendant', label: 'Pendant' },
-                    { id: 'floodlight', label: 'Floodlight' },
-                    { id: 'standing_lamp', label: 'Standing Lamp' },
-                    { id: 'fluoro', label: 'Fluoro' },
-                  ] as Array<{ id: LightStyle; label: string }>
+                    { id: 'pendant', label: 'Pendant', icon: <LampCeiling className="w-3.5 h-3.5" /> },
+                    { id: 'floodlight', label: 'Floodlight', icon: <Sun className="w-3.5 h-3.5" /> },
+                    { id: 'standing_lamp', label: 'Standing Lamp', icon: <LampFloor className="w-3.5 h-3.5" /> },
+                    { id: 'fluoro', label: 'Fluoro', icon: <RectangleHorizontal className="w-3.5 h-3.5" /> },
+                  ] as Array<{ id: LightStyle; label: string; icon: React.ReactNode }>
                 ).map((st) => (
                   <button
                     key={st.id}
                     onClick={() => onSelectTool({ ...tool, lightStyle: st.id })}
-                    className={optionBtn(tool.lightStyle === st.id)}
+                    title={st.label}
+                    aria-label={st.label}
+                    className={iconBtn(tool.lightStyle === st.id)}
                   >
-                    {st.label}
+                    {st.icon}
                   </button>
                 ))}
               </div>
               <div className={DIVIDER} />
               <div className="flex items-center gap-1">
-                <span className={`${FIELD_LABEL} mr-0.5`}>Power</span>
                 {(
                   [
-                    { id: 'schedule', label: 'Schedule' },
-                    { id: 'on', label: 'Force On' },
-                    { id: 'off', label: 'Force Off' },
-                  ] as Array<{ id: LightMode; label: string }>
+                    { id: 'schedule', label: 'Schedule', icon: <Clock className="w-3.5 h-3.5" /> },
+                    { id: 'on', label: 'Force On', icon: <Power className="w-3.5 h-3.5" /> },
+                    { id: 'off', label: 'Force Off', icon: <PowerOff className="w-3.5 h-3.5" /> },
+                  ] as Array<{ id: LightMode; label: string; icon: React.ReactNode }>
                 ).map((lm) => (
                   <button
                     key={lm.id}
                     onClick={() => onSelectTool({ ...tool, lightMode: lm.id })}
-                    className={optionBtn(tool.lightMode === lm.id)}
+                    title={lm.label}
+                    aria-label={lm.label}
+                    className={iconBtn(tool.lightMode === lm.id)}
                   >
-                    {lm.label}
+                    {lm.icon}
                   </button>
                 ))}
               </div>
@@ -2202,14 +2376,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Furniture Role Sub-Tabs */}
         {tool.category === 'furniture' && (
           <div className="flex flex-wrap items-center gap-1 pb-1 border-b border-[#8e7f64]/30">
-            <span className={`${FIELD_LABEL} mr-1`}>Role</span>
             {FURNITURE_GROUPS.map((fg) => (
               <button
                 key={fg.id}
                 onClick={() => onSelectFurnitureGroup(fg.id)}
-                className={`${optionBtn(furnitureGroup === fg.id)} whitespace-nowrap`}
+                title={fg.label}
+                aria-label={fg.label}
+                className={iconBtn(furnitureGroup === fg.id)}
               >
-                {fg.label}
+                {FURNITURE_GROUP_ICONS[fg.id]}
               </button>
             ))}
           </div>
@@ -2223,19 +2398,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTool({ ...tool, id: item.id })}
-                  className={`flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xs text-xs font-medium border transition cursor-pointer ${
+                  title={`${item.label}${item.cost > 0 ? ` ($${item.cost})` : ''}`}
+                  aria-label={item.label}
+                  className={`w-9 h-9 flex items-center justify-center rounded-xs border transition cursor-pointer shrink-0 ${
                     selected
-                      ? 'bg-[#e6d6b3] border-[#2c4360] ring-1 ring-[#2c4360] text-[#14110d] font-bold shadow-xs'
+                      ? 'bg-[#e6d6b3] border-[#2c4360] ring-1 ring-[#2c4360] text-[#14110d] shadow-xs'
                       : 'bg-[#eae1cb]/80 border-[#8e7f64]/45 text-[#1c1813] hover:bg-[#d8ccb1]'
                   }`}
                 >
                   <IsoIcon id={item.id} color={item.color} />
-                  <span>{item.label}</span>
-                  {item.cost > 0 && (
-                    <span className="text-[10px] font-mono text-emerald-400">
-                      ${item.cost}
-                    </span>
-                  )}
                 </button>
               );
             })}
