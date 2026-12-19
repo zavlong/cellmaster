@@ -107,6 +107,7 @@ function clearCellStructure(cell: CellData) {
   cell.roofStyle = undefined;
   cell.roofMaterial = undefined;
   cell.roofColor = undefined;
+  cell.roofRot = undefined;
 }
 
 function clearCellFloor(cell: CellData, floor: number) {
@@ -117,6 +118,7 @@ function clearCellFloor(cell: CellData, floor: number) {
   cell.roofStyle = undefined;
   cell.roofMaterial = undefined;
   cell.roofColor = undefined;
+  cell.roofRot = undefined;
   if (
     !isWallTile(cell.tile) &&
     !isDoorTile(cell.tile) &&
@@ -280,6 +282,7 @@ export function App() {
     roofStyle: 'hip',
     roofMaterial: 'metal',
     roofColor: '#475569',
+    roofRot: 0,
   });
   const toolRef = useRef(tool);
   toolRef.current = tool;
@@ -769,6 +772,7 @@ export function App() {
           cell.roofStyle = undefined;
           cell.roofMaterial = undefined;
           cell.roofColor = undefined;
+          cell.roofRot = undefined;
           if (hasAutoRoof) cell.roofRemoved = true;
         } else if (target === 'zones') {
           cell.zone = 'none';
@@ -799,6 +803,7 @@ export function App() {
             cell.roofStyle = undefined;
             cell.roofMaterial = undefined;
             cell.roofColor = undefined;
+            cell.roofRot = undefined;
           } else {
             cell.zone = 'none';
             cell.securityZone = undefined;
@@ -931,10 +936,17 @@ export function App() {
       ctx.budget -= cost;
       pushUndo([cell]);
       if (activeTool.id === 'roof') {
+        const targetRoofRot =
+          activeTool.roofStyle === 'gable'
+            ? ((Math.round(activeTool.roofRot) % 2) + 2) % 2
+            : activeTool.roofStyle === 'sawtooth'
+            ? ((Math.round(activeTool.roofRot) % 4) + 4) % 4
+            : 0;
         if (
           cell.roofStyle === activeTool.roofStyle &&
           cell.roofMaterial === activeTool.roofMaterial &&
           (cell.roofColor ?? '#475569').toLowerCase() === activeTool.roofColor.toLowerCase() &&
+          cell.roofRot === targetRoofRot &&
           !cell.roofRemoved
         ) {
           ctx.budget += cost;
@@ -943,6 +955,7 @@ export function App() {
         cell.roofStyle = activeTool.roofStyle;
         cell.roofMaterial = activeTool.roofMaterial;
         cell.roofColor = activeTool.roofColor;
+        cell.roofRot = targetRoofRot;
         cell.roofRemoved = undefined;
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, true);
         lastBuildTargetRef.current = 'roofs';
@@ -1611,6 +1624,7 @@ export function App() {
             cell.roofStyle = undefined;
             cell.roofMaterial = undefined;
             cell.roofColor = undefined;
+            cell.roofRot = undefined;
             if (hasAutoRoof) cell.roofRemoved = true;
           } else if (demolishTarget === 'zones') {
             cell.zone = 'none';
@@ -1644,15 +1658,23 @@ export function App() {
         }
 
         if (activeTool.id === 'roof') {
+          const targetRoofRot =
+            activeTool.roofStyle === 'gable'
+              ? ((Math.round(activeTool.roofRot) % 2) + 2) % 2
+              : activeTool.roofStyle === 'sawtooth'
+              ? ((Math.round(activeTool.roofRot) % 4) + 4) % 4
+              : 0;
           if (
             cell.roofStyle !== activeTool.roofStyle ||
             cell.roofMaterial !== activeTool.roofMaterial ||
             (cell.roofColor ?? '#475569').toLowerCase() !== activeTool.roofColor.toLowerCase() ||
+            cell.roofRot !== targetRoofRot ||
             cell.roofRemoved
           ) {
             cell.roofStyle = activeTool.roofStyle;
             cell.roofMaterial = activeTool.roofMaterial;
             cell.roofColor = activeTool.roofColor;
+            cell.roofRot = targetRoofRot;
             cell.roofRemoved = undefined;
             changedCoords.push({ x, z });
             placed++;
@@ -2386,6 +2408,11 @@ export function App() {
         } else {
           manualRotRef.current = true;
           setTool((t) => {
+            if (t.id === 'roof' && (t.roofStyle === 'gable' || t.roofStyle === 'sawtooth')) {
+              const mod = t.roofStyle === 'gable' ? 2 : 4;
+              const step = e.shiftKey ? -1 : 1;
+              return { ...t, roofRot: ((Math.round(t.roofRot) + step) % mod + mod) % mod };
+            }
             if (t.category === 'furniture') {
               const nextRot = e.altKey
                 ? (Math.round(t.rot) + 1) % 4

@@ -261,6 +261,8 @@ export interface CellData {
   roofStyle?: RoofStyle;
   roofMaterial?: WallMaterial;
   roofColor?: string;
+  /** Roof orientation in 90-degree increments (0..1 for gable, 0..3 for sawtooth) */
+  roofRot?: number;
   /** True when the user explicitly demolished the auto-fallback roof on an enclosed tile */
   roofRemoved?: boolean;
   /** 'inner' = building wall (forms rooms & ceilings); 'outer' = perimeter wall/fence (ground floor only, no ceiling) */
@@ -602,6 +604,7 @@ export interface BuildToolSelection {
   roofStyle: RoofStyle;
   roofMaterial: WallMaterial;
   roofColor: string;
+  roofRot: number;
 }
 
 export interface GameNotification {

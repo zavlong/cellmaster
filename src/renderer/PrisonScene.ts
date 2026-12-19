@@ -52,7 +52,7 @@ import {
 } from './furnitureMesh';
 import { buildUniformRig } from './uniformBuilder';
 import { computeEnclosedIndoorMask } from '../engine/autoFloor';
-import { buildExteriorRoofGroup, disposeRoofGroup } from './roofBuilder';
+import { buildExteriorRoofGroup, buildRoofPreviewMesh, disposeRoofGroup } from './roofBuilder';
 
 export interface SceneCallbacks {
   onTileClick: (floor: number, x: number, z: number) => void;
@@ -819,7 +819,7 @@ export class PrisonScene {
     const nbMask = isConnectable ? this.getWallNeighborMask(f, x, z) : 0;
     const previewKey = `${JSON.stringify(t)}|${invalidFloor ? 1 : 0}|${nbMask}`;
 
-    this.previewGroup.position.set(x * 2, f * FLOOR_HEIGHT, z * 2);
+    this.previewGroup.position.set(x * 2, this.getEditPlaneY(), z * 2);
     if (previewKey === this.lastPreviewKey && this.previewGroup.children.length > 0) {
       this.previewGroup.visible = true;
       return;
@@ -966,10 +966,12 @@ export class PrisonScene {
         doorPanelMaterial: t.doorPanelMaterial,
       };
       built = this.buildDoorMesh(fakeCell, true);
+    } else if (t.category === 'structure' && t.id === 'roof') {
+      built = buildRoofPreviewMesh(t.roofStyle, t.roofColor || '#475569', t.roofRot ?? 0);
     }
 
     if (built) {
-      if (t.category === 'structure') {
+      if (t.category === 'structure' && t.id !== 'roof') {
         if (t.flip) built.scale.x = -1;
         if (t.flipZ) built.scale.z = -1;
         built.position.y += t.offsetY ?? 0;

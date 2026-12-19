@@ -1846,6 +1846,36 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                   </button>
                 );
               })}
+              {(tool.roofStyle === 'gable' || tool.roofStyle === 'sawtooth') && (() => {
+                const isGable = tool.roofStyle === 'gable';
+                const mod = isGable ? 2 : 4;
+                const r = ((Math.round(tool.roofRot ?? 0) % mod) + mod) % mod;
+                const label = isGable
+                  ? r === 0
+                    ? 'E–W'
+                    : 'N–S'
+                  : (['S', 'E', 'N', 'W'] as const)[r];
+                const fullDir = isGable
+                  ? r === 0
+                    ? 'East–West'
+                    : 'North–South'
+                  : (['South (0°)', 'East (90°)', 'North (180°)', 'West (270°)'] as const)[r];
+                const title = isGable
+                  ? `Rotate Gable Ridge (R) — ${fullDir}`
+                  : `Rotate Sawtooth Skylight (R) — facing ${fullDir}`;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool({ ...tool, roofRot: (r + 1) % mod })}
+                    title={title}
+                    aria-label={title}
+                    className="ml-0.5 px-1.5 h-6 rounded-xs border border-[#8e7f64]/55 bg-[#eae1cb]/85 text-[#26211b] hover:bg-[#d8ccb1] transition cursor-pointer flex items-center gap-1 text-[10px] font-bold"
+                  >
+                    <RotateCw className="w-3.5 h-3.5 text-[#2c4360]" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })()}
             </div>
 
             <div className={DIVIDER} />

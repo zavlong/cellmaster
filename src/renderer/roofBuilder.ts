@@ -425,10 +425,10 @@ export function buildExteriorRoofGroup(
     const expMask = exposed[f];
     const baseY = (f + 1) * FLOOR_HEIGHT + 0.02;
 
-    // Partition tiles on this floor by (roofStyle, roofMaterial, roofColor)
+    // Partition tiles on this floor by (roofStyle, roofMaterial, roofColor, roofRot)
     const floorPartitions = new Map<
       string,
-      { style: RoofStyle; material: WallMaterial | 'default'; color: string; mask: Uint8Array }
+      { style: RoofStyle; material: WallMaterial | 'default'; color: string; rot: number; mask: Uint8Array }
     >();
     for (let z = 0; z < h; z++) {
       for (let x = 0; x < w; x++) {
@@ -437,20 +437,27 @@ export function buildExteriorRoofGroup(
         let rStyle: RoofStyle | null = null;
         let rMat: WallMaterial | 'default' = 'default';
         let rColor = defaultColor;
+        let rRot = 0;
         if (cell?.roofStyle) {
           rStyle = cell.roofStyle;
           rMat = cell.roofMaterial ?? 'default';
           rColor = cell.roofColor || defaultColor;
+          if (rStyle === 'gable') {
+            rRot = cell.roofRot !== undefined ? ((Math.round(cell.roofRot) % 2) + 2) % 2 : -1;
+          } else if (rStyle === 'sawtooth') {
+            rRot = ((Math.round(cell.roofRot ?? 0) % 4) + 4) % 4;
+          }
         } else if (expMask[idx] === 1 && !cell?.roofRemoved) {
           rStyle = defaultStyle;
           rMat = 'default';
           rColor = defaultColor;
+          rRot = rStyle === 'gable' ? -1 : 0;
         }
         if (!rStyle) continue;
-        const key = `${rStyle}|${rMat}|${rColor.toLowerCase()}`;
+        const key = `${rStyle}|${rMat}|${rColor.toLowerCase()}|${rRot}`;
         let part = floorPartitions.get(key);
         if (!part) {
-          part = { style: rStyle, material: rMat, color: rColor, mask: new Uint8Array(w * h) };
+          part = { style: rStyle, material: rMat, color: rColor, rot: rRot, mask: new Uint8Array(w * h) };
           floorPartitions.set(key, part);
         }
         part.mask[idx] = 1;
@@ -603,7 +610,8 @@ export function buildExteriorRoofGroup(
                 }
               }
             }
-            const ridgeAlongX = maxX - minX >= maxZ - minZ;
+            const ridgeAlongX =
+              part.rot === 0 ? true : part.rot === 1 ? false : maxX - minX >= maxZ - minZ;
             const compSet = new Set(comp.map((c) => c.z * w + c.x));
             const inComp = (tx: number, tz: number) =>
               tx >= 0 && tx < w && tz >= 0 && tz < h && compSet.has(tz * w + tx);
@@ -627,6 +635,32 @@ export function buildExteriorRoofGroup(
               const x1 = x * TILE_SIZE + 1;
               const z0 = z * TILE_SIZE - 1;
               const z1 = z * TILE_SIZE + 1;
+              if (ridgeAlongX && !inComp(x, z - 1) && !inComp(x, z + 1)) {
+                const zm = (z0 + z1) * 0.5;
+                const yMid = baseY + pitch * 0.5;
+                pushTopQuad(mainGB, x0, baseY, z0, x1, baseY, zm, yMid, yMid, 0.42);
+                pushTopQuad(mainGB, x0, yMid, zm, x1, yMid, z1, baseY, baseY, 0.42);
+                if (!inComp(x - 1, z)) {
+                  deckGB.pushTri(x0, baseY, z0, x0, baseY, z1, x0, yMid, zm);
+                }
+                if (!inComp(x + 1, z)) {
+                  deckGB.pushTri(x1, baseY, z1, x1, baseY, z0, x1, yMid, zm);
+                }
+                continue;
+              }
+              if (!ridgeAlongX && !inComp(x - 1, z) && !inComp(x + 1, z)) {
+                const xm = (x0 + x1) * 0.5;
+                const yMid = baseY + pitch * 0.5;
+                pushTopQuad(mainGB, x0, baseY, z0, xm, yMid, z1, yMid, baseY, 0.42);
+                pushTopQuad(mainGB, xm, yMid, z0, x1, baseY, z1, baseY, yMid, 0.42);
+                if (!inComp(x, z - 1)) {
+                  deckGB.pushTri(x1, baseY, z0, x0, baseY, z0, xm, yMid, z0);
+                }
+                if (!inComp(x, z + 1)) {
+                  deckGB.pushTri(x0, baseY, z1, x1, baseY, z1, xm, yMid, z1);
+                }
+                continue;
+              }
               const y00 = vHeight(x, z);
               const y10 = vHeight(x + 1, z);
               const y01 = vHeight(x, z + 1);
@@ -652,6 +686,7 @@ export function buildExteriorRoofGroup(
         }
       } else if (style === 'sawtooth') {
         const bayRise = 1.4;
+        const rot = ((part.rot % 4) + 4) % 4;
         for (let z = 0; z < h; z++) {
           for (let x = 0; x < w; x++) {
             if (!hasTile(x, z)) continue;
@@ -659,20 +694,78 @@ export function buildExteriorRoofGroup(
             const x1 = x * TILE_SIZE + 1;
             const z0 = z * TILE_SIZE - 1;
             const z1 = z * TILE_SIZE + 1;
-            const bayPos = z % 2;
-            const yN = baseY + bayPos * bayRise * 0.5;
-            const yS = baseY + (bayPos + 1) * bayRise * 0.5;
-            pushTopQuad(mainGB, x0, yN, z0, x1, yN, z1, yS, yS, 0.5);
-            if (bayPos === 1 || !hasTile(x, z + 1)) {
-              const topY = bayPos === 1 ? baseY + bayRise : yS;
-              glassGB.pushQuad(x0, baseY, z1, x1, baseY, z1, x1, topY, z1, x0, topY, z1);
-              trimGB.pushBox(x * TILE_SIZE, topY, z1, TILE_SIZE, 0.08, 0.08);
-            }
-            if (!hasTile(x - 1, z)) {
-              deckGB.pushQuad(x0, baseY, z0, x0, baseY, z1, x0, yS, z1, x0, yN, z0);
-            }
-            if (!hasTile(x + 1, z)) {
-              deckGB.pushQuad(x1, baseY, z1, x1, baseY, z0, x1, yN, z0, x1, yS, z1);
+            if (rot === 0) {
+              const bayPos = ((z % 2) + 2) % 2;
+              const yLow = baseY + bayPos * bayRise * 0.5;
+              const yHigh = baseY + (bayPos + 1) * bayRise * 0.5;
+              pushTopQuad(mainGB, x0, yLow, z0, x1, yLow, z1, yHigh, yHigh, 0.5);
+              if (bayPos === 1 || !hasTile(x, z + 1)) {
+                glassGB.pushQuad(x0, baseY, z1, x1, baseY, z1, x1, yHigh, z1, x0, yHigh, z1);
+                trimGB.pushBox(x * TILE_SIZE, yHigh, z1, TILE_SIZE, 0.08, 0.08);
+              }
+              if (!hasTile(x - 1, z)) {
+                deckGB.pushQuad(x0, baseY, z0, x0, baseY, z1, x0, yHigh, z1, x0, yLow, z0);
+              }
+              if (!hasTile(x + 1, z)) {
+                deckGB.pushQuad(x1, baseY, z1, x1, baseY, z0, x1, yLow, z0, x1, yHigh, z1);
+              }
+              if (!hasTile(x, z - 1) && yLow > baseY) {
+                deckGB.pushQuad(x1, baseY, z0, x0, baseY, z0, x0, yLow, z0, x1, yLow, z0);
+              }
+            } else if (rot === 1) {
+              const bayPos = ((x % 2) + 2) % 2;
+              const yLow = baseY + bayPos * bayRise * 0.5;
+              const yHigh = baseY + (bayPos + 1) * bayRise * 0.5;
+              pushTopQuad(mainGB, x0, yLow, z0, x1, yHigh, z1, yHigh, yLow, 0.5);
+              if (bayPos === 1 || !hasTile(x + 1, z)) {
+                glassGB.pushQuad(x1, baseY, z1, x1, baseY, z0, x1, yHigh, z0, x1, yHigh, z1);
+                trimGB.pushBox(x1, yHigh, z * TILE_SIZE, 0.08, 0.08, TILE_SIZE);
+              }
+              if (!hasTile(x, z - 1)) {
+                deckGB.pushQuad(x1, baseY, z0, x0, baseY, z0, x0, yLow, z0, x1, yHigh, z0);
+              }
+              if (!hasTile(x, z + 1)) {
+                deckGB.pushQuad(x0, baseY, z1, x1, baseY, z1, x1, yHigh, z1, x0, yLow, z1);
+              }
+              if (!hasTile(x - 1, z) && yLow > baseY) {
+                deckGB.pushQuad(x0, baseY, z0, x0, baseY, z1, x0, yLow, z1, x0, yLow, z0);
+              }
+            } else if (rot === 2) {
+              const bayPos = 1 - (((z % 2) + 2) % 2);
+              const yLow = baseY + bayPos * bayRise * 0.5;
+              const yHigh = baseY + (bayPos + 1) * bayRise * 0.5;
+              pushTopQuad(mainGB, x0, yHigh, z0, x1, yHigh, z1, yLow, yLow, 0.5);
+              if (bayPos === 1 || !hasTile(x, z - 1)) {
+                glassGB.pushQuad(x1, baseY, z0, x0, baseY, z0, x0, yHigh, z0, x1, yHigh, z0);
+                trimGB.pushBox(x * TILE_SIZE, yHigh, z0, TILE_SIZE, 0.08, 0.08);
+              }
+              if (!hasTile(x - 1, z)) {
+                deckGB.pushQuad(x0, baseY, z0, x0, baseY, z1, x0, yLow, z1, x0, yHigh, z0);
+              }
+              if (!hasTile(x + 1, z)) {
+                deckGB.pushQuad(x1, baseY, z1, x1, baseY, z0, x1, yHigh, z0, x1, yLow, z1);
+              }
+              if (!hasTile(x, z + 1) && yLow > baseY) {
+                deckGB.pushQuad(x0, baseY, z1, x1, baseY, z1, x1, yLow, z1, x0, yLow, z1);
+              }
+            } else {
+              const bayPos = 1 - (((x % 2) + 2) % 2);
+              const yLow = baseY + bayPos * bayRise * 0.5;
+              const yHigh = baseY + (bayPos + 1) * bayRise * 0.5;
+              pushTopQuad(mainGB, x0, yHigh, z0, x1, yLow, z1, yLow, yHigh, 0.5);
+              if (bayPos === 1 || !hasTile(x - 1, z)) {
+                glassGB.pushQuad(x0, baseY, z0, x0, baseY, z1, x0, yHigh, z1, x0, yHigh, z0);
+                trimGB.pushBox(x0, yHigh, z * TILE_SIZE, 0.08, 0.08, TILE_SIZE);
+              }
+              if (!hasTile(x, z - 1)) {
+                deckGB.pushQuad(x1, baseY, z0, x0, baseY, z0, x0, yHigh, z0, x1, yLow, z0);
+              }
+              if (!hasTile(x, z + 1)) {
+                deckGB.pushQuad(x0, baseY, z1, x1, baseY, z1, x1, yLow, z1, x0, yHigh, z1);
+              }
+              if (!hasTile(x + 1, z) && yLow > baseY) {
+                deckGB.pushQuad(x1, baseY, z1, x1, baseY, z0, x1, yLow, z0, x1, yLow, z1);
+              }
             }
           }
         }
@@ -804,6 +897,111 @@ export function buildExteriorRoofGroup(
   addLayer(glassGB, glassMat, false);
 
   return root;
+}
+
+export function buildRoofPreviewMesh(
+  style: RoofStyle,
+  color: string,
+  rot: number
+): THREE.Group | null {
+  if (style !== 'gable' && style !== 'sawtooth') return null;
+  const grp = new THREE.Group();
+  const baseY = 0.02;
+  const mainGB = new GeoBuilder();
+  const trimGB = new GeoBuilder();
+  const glassGB = new GeoBuilder();
+
+  if (style === 'gable') {
+    const ridgeAlongX = ((Math.round(rot) % 2) + 2) % 2 === 0;
+    const peakY = baseY + 0.65;
+    if (ridgeAlongX) {
+      pushTopQuad(mainGB, -1, baseY, -1, 1, baseY, 0, peakY, peakY, 0.5);
+      pushTopQuad(mainGB, -1, peakY, 0, 1, peakY, 1, baseY, baseY, 0.5);
+      mainGB.pushTri(-1, baseY, -1, -1, baseY, 1, -1, peakY, 0);
+      mainGB.pushTri(1, baseY, 1, 1, baseY, -1, 1, peakY, 0);
+      trimGB.pushBox(0, peakY + 0.02, 0, 2.04, 0.08, 0.1);
+    } else {
+      pushTopQuad(mainGB, -1, baseY, -1, 0, peakY, 1, peakY, baseY, 0.5);
+      pushTopQuad(mainGB, 0, peakY, -1, 1, baseY, 1, baseY, peakY, 0.5);
+      mainGB.pushTri(1, baseY, -1, -1, baseY, -1, 0, peakY, -1);
+      mainGB.pushTri(-1, baseY, 1, 1, baseY, 1, 0, peakY, 1);
+      trimGB.pushBox(0, peakY + 0.02, 0, 0.1, 0.08, 2.04);
+    }
+  } else {
+    const r = ((Math.round(rot) % 4) + 4) % 4;
+    const yHigh = 0.92;
+    if (r === 0) {
+      pushTopQuad(mainGB, -1, baseY, -1, 1, baseY, 1, yHigh, yHigh, 0.5);
+      glassGB.pushQuad(-1, baseY, 1, 1, baseY, 1, 1, yHigh, 1, -1, yHigh, 1);
+      trimGB.pushBox(0, yHigh, 1, 2.04, 0.08, 0.08);
+      mainGB.pushTri(-1, baseY, -1, -1, baseY, 1, -1, yHigh, 1);
+      mainGB.pushTri(1, baseY, 1, 1, baseY, -1, 1, yHigh, 1);
+    } else if (r === 1) {
+      pushTopQuad(mainGB, -1, baseY, -1, 1, yHigh, 1, yHigh, baseY, 0.5);
+      glassGB.pushQuad(1, baseY, 1, 1, baseY, -1, 1, yHigh, -1, 1, yHigh, 1);
+      trimGB.pushBox(1, yHigh, 0, 0.08, 0.08, 2.04);
+      mainGB.pushTri(1, baseY, -1, -1, baseY, -1, 1, yHigh, -1);
+      mainGB.pushTri(-1, baseY, 1, 1, baseY, 1, 1, yHigh, 1);
+    } else if (r === 2) {
+      pushTopQuad(mainGB, -1, yHigh, -1, 1, yHigh, 1, baseY, baseY, 0.5);
+      glassGB.pushQuad(1, baseY, -1, -1, baseY, -1, -1, yHigh, -1, 1, yHigh, -1);
+      trimGB.pushBox(0, yHigh, -1, 2.04, 0.08, 0.08);
+      mainGB.pushTri(-1, baseY, -1, -1, baseY, 1, -1, yHigh, -1);
+      mainGB.pushTri(1, baseY, 1, 1, baseY, -1, 1, yHigh, -1);
+    } else {
+      pushTopQuad(mainGB, -1, yHigh, -1, 1, baseY, 1, baseY, yHigh, 0.5);
+      glassGB.pushQuad(-1, baseY, -1, -1, baseY, 1, -1, yHigh, 1, -1, yHigh, -1);
+      trimGB.pushBox(-1, yHigh, 0, 0.08, 0.08, 2.04);
+      mainGB.pushTri(1, baseY, -1, -1, baseY, -1, -1, yHigh, -1);
+      mainGB.pushTri(-1, baseY, 1, 1, baseY, 1, -1, yHigh, 1);
+    }
+  }
+
+  const add = (gb: GeoBuilder, mat: THREE.Material) => {
+    const g = gb.toGeometry();
+    if (!g) return;
+    const m = new THREE.Mesh(g, mat);
+    m.renderOrder = 2;
+    grp.add(m);
+  };
+
+  add(
+    mainGB,
+    new THREE.MeshStandardMaterial({
+      color,
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.65,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  add(
+    trimGB,
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.45,
+      metalness: 0.2,
+      depthWrite: false,
+    })
+  );
+  add(
+    glassGB,
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.7,
+      roughness: 0.12,
+      metalness: 0.15,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+
+  return grp;
 }
 
 export function disposeRoofGroup(grp: THREE.Group) {
