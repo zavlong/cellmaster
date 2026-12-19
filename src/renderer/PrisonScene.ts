@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WebGPURenderer } from 'three/webgpu';
 import {
   BuildToolSelection,
   CameraMode,
@@ -60,13 +61,16 @@ export interface SceneCallbacks {
   onRightClick?: (floor: number, x: number | null, z: number | null) => void;
   onEntityClick: (type: 'inmate' | 'staff', id: string) => void;
   onFloorAutoChange?: (floor: number) => void;
+  onBackendReady?: (backend: 'webgpu' | 'webgl2') => void;
 }
 
 export class PrisonScene {
   private container: HTMLElement;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private renderer: THREE.WebGLRenderer;
+  private renderer: WebGPURenderer;
+  private rendererReady = false;
+  private rendererDisposed = false;
   private textures: PrisonTextures;
   private callbacks: SceneCallbacks;
 
@@ -204,11 +208,11 @@ export class PrisonScene {
     const h = container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 260);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.textures = createPrisonTextures();
@@ -308,7 +312,30 @@ export class PrisonScene {
     this.scene.add(this.wireOverlayGroup);
 
     this.bindEvents();
-    this.animate();
+    this.renderer
+      .init()
+      .then(() => {
+        if (this.disposed) {
+          this.disposeRendererSafely();
+          return;
+        }
+        this.rendererReady = true;
+        const isWebGPU = Boolean(
+          (this.renderer.backend as { isWebGPUBackend?: boolean })?.isWebGPUBackend
+        );
+        this.callbacks.onBackendReady?.(isWebGPU ? 'webgpu' : 'webgl2');
+        this.lastFrame = performance.now();
+        this.animate();
+      })
+      .catch((err) => {
+        console.error('WebGPURenderer init failed:', err);
+      });
+  }
+
+  private disposeRendererSafely() {
+    if (this.rendererDisposed) return;
+    this.rendererDisposed = true;
+    void this.renderer.dispose();
   }
 
   private bindEvents() {
@@ -3472,7 +3499,7 @@ export class PrisonScene {
   private lastFrame = performance.now();
 
   private animate = () => {
-    if (this.disposed) return;
+    if (this.disposed || !this.rendererReady) return;
     this.animFrameId = requestAnimationFrame(this.animate);
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
@@ -3505,7 +3532,9 @@ export class PrisonScene {
     this.wallMats.forEach((m) => m.dispose());
     this.zoneMats.forEach((m) => m.dispose());
     Object.values(this.textures).forEach((t) => t.dispose());
-    this.renderer.dispose();
+    if (this.rendererReady) {
+      this.disposeRendererSafely();
+    }
     if (this.renderer.domElement.parentElement) {
       this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
     }

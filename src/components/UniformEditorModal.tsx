@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { WebGPURenderer } from 'three/webgpu';
 import { X, Shuffle } from 'lucide-react';
 import {
   FootwearType,
@@ -63,7 +64,7 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
     camera.position.set(0, 1.05, 3.2);
     camera.lookAt(0, 0.85, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
@@ -85,17 +86,36 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
     rigHolderRef.current = holder;
 
     let raf = 0;
+    let cancelled = false;
+    let ready = false;
     const animate = () => {
+      if (cancelled || !ready) return;
       raf = requestAnimationFrame(animate);
       holder.rotation.y = yawRef.current;
       renderer.render(scene, camera);
     };
-    animate();
+
+    renderer
+      .init()
+      .then(() => {
+        if (cancelled) {
+          void renderer.dispose();
+          return;
+        }
+        ready = true;
+        animate();
+      })
+      .catch((err) => {
+        console.error('UniformEditorModal WebGPURenderer init failed:', err);
+      });
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
       rigHolderRef.current = null;
-      renderer.dispose();
+      if (ready) {
+        void renderer.dispose();
+      }
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }

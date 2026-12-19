@@ -277,6 +277,7 @@ export function App() {
   selectedCellRef.current = selectedCellCoord;
 
   const [followId, setFollowId] = useState<string | null>(null);
+  const [rendererBackend, setRendererBackend] = useState<'webgpu' | 'webgl2' | null>(null);
   const followIdRef = useRef(followId);
   followIdRef.current = followId;
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -1931,6 +1932,9 @@ export function App() {
       onFloorAutoChange: (f) => {
         setCurrentFloor(f);
       },
+      onBackendReady: (backend) => {
+        setRendererBackend(backend);
+      },
     });
     sc.setRules(simRef.current.rules);
     sc.rebuildAll(simRef.current.grid);
@@ -2546,6 +2550,7 @@ export function App() {
           speed={speed}
           onSetSpeed={setSpeed}
           stats={stats}
+          rendererBackend={rendererBackend}
           currentFloor={currentFloor}
           onSetFloor={handleSetFloor}
           unlockedFloors={unlockedFloors}

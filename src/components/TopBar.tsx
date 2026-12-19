@@ -59,6 +59,7 @@ interface TopBarProps {
   prisonName: string;
   utilityView?: UtilityViewMode;
   onSetUtilityView?: (v: UtilityViewMode) => void;
+  rendererBackend?: 'webgpu' | 'webgl2' | null;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -88,6 +89,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   prisonName,
   utilityView = 'none',
   onSetUtilityView,
+  rendererBackend = null,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const regimeInfo = REGIME_META[currentRegime];
@@ -235,6 +237,26 @@ export const TopBar: React.FC<TopBarProps> = ({
           />
           <span className="font-semibold">{stats.avgMood}%</span>
         </div>
+
+        {rendererBackend && (
+          <>
+            <div className="h-3.5 w-px bg-[#8e7f64]/35" />
+            <span
+              title={
+                rendererBackend === 'webgpu'
+                  ? 'Rendering via native WebGPU (WGSL shaders)'
+                  : 'WebGPU unavailable — automatically using WebGL2 fallback'
+              }
+              className={`prison-mono text-[10px] font-bold tracking-wide px-1.5 py-0.5 rounded-xs ${
+                rendererBackend === 'webgpu'
+                  ? 'bg-[#24593a]/15 text-[#24593a]'
+                  : 'bg-[#5a4f3f]/12 text-[#5a4f3f]'
+              }`}
+            >
+              {rendererBackend === 'webgpu' ? 'WebGPU' : 'WebGL2'}
+            </span>
+          </>
+        )}
       </div>
 
       {/* Right: Floor Level, Camera Mode, Rules, Intake, Lockdown */}

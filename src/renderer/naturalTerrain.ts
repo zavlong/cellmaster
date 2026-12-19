@@ -1,10 +1,27 @@
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import {
+  clamp,
+  dot,
+  float,
+  floor as tslFloor,
+  fract,
+  max,
+  mix,
+  positionWorld,
+  sin,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import { CellData, FLOOR_HEIGHT, FloorTileType } from '../types/prison';
 
 /**
  * Per-floor seamless natural terrain renderer (grass, dirt, bare stone, sand, gravel).
- * Uses dual RGBA splat DataTextures + domain-warped world-space shader so natural
- * terrain blends smoothly across tile boundaries and shows zero grid seams.
+ * Uses dual RGBA splat DataTextures + domain-warped world-space TSL shader so natural
+ * terrain blends smoothly across tile boundaries on both WebGPU (WGSL) and WebGL2 fallback.
  */
 export class NaturalTerrainLayer {
   public readonly mesh: THREE.Mesh;
@@ -14,19 +31,9 @@ export class NaturalTerrainLayer {
   private readonly dataB: Uint8Array;
   private readonly splatTexA: THREE.DataTexture;
   private readonly splatTexB: THREE.DataTexture;
-  private readonly material: THREE.MeshStandardMaterial;
+  private readonly material: MeshStandardNodeMaterial;
   private readonly geometry: THREE.PlaneGeometry;
-  private readonly uniforms: {
-    uTerrainSplatA: { value: THREE.DataTexture };
-    uTerrainSplatB: { value: THREE.DataTexture };
-    uGrassTex: { value: THREE.Texture };
-    uDirtTex: { value: THREE.Texture };
-    uStoneTex: { value: THREE.Texture };
-    uSandTex: { value: THREE.Texture };
-    uGravelTex: { value: THREE.Texture };
-    uTerrainGridSize: { value: THREE.Vector2 };
-    uTerrainOpacity: { value: number };
-  };
+  private readonly uTerrainOpacity = uniform(1.0);
   private naturalCount = 0;
   private hiddenByGhost = false;
 
@@ -65,126 +72,83 @@ export class NaturalTerrainLayer {
     this.splatTexA = makeSplatTex(this.dataA);
     this.splatTexB = makeSplatTex(this.dataB);
 
-    this.uniforms = {
-      uTerrainSplatA: { value: this.splatTexA },
-      uTerrainSplatB: { value: this.splatTexB },
-      uGrassTex: { value: grassTex },
-      uDirtTex: { value: dirtTex },
-      uStoneTex: { value: stoneTex },
-      uSandTex: { value: sandTex },
-      uGravelTex: { value: gravelTex },
-      uTerrainGridSize: { value: new THREE.Vector2(gridW, gridH) },
-      uTerrainOpacity: { value: 1.0 },
+    // Composable TSL value-noise helpers matching the original 3-octave FBM
+    const tHash = (p: Node<'vec2'>) =>
+      fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453123));
+
+    const tNoise = (p: Node<'vec2'>) => {
+      const i = tslFloor(p);
+      const f = fract(p);
+      const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+      const a = tHash(i);
+      const b = tHash(i.add(vec2(1.0, 0.0)));
+      const c = tHash(i.add(vec2(0.0, 1.0)));
+      const d = tHash(i.add(vec2(1.0, 1.0)));
+      return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
     };
 
-    this.material = new THREE.MeshStandardMaterial({
+    const tFbm = (p: Node<'vec2'>) =>
+      tNoise(p)
+        .mul(0.5)
+        .add(tNoise(p.mul(2.13).add(vec2(11.3, 5.7))).mul(0.3))
+        .add(tNoise(p.mul(4.27).add(vec2(3.1, 19.4))).mul(0.2));
+
+    const worldXZ = positionWorld.xz;
+    // Tile (x, z) occupies world [2x - 1, 2x + 1] x [2z - 1, 2z + 1].
+    // With DataTexture flipY = false, row 0 maps to v = 0 and row (gridH - 1) maps to v = 1
+    // identically on both WebGPU and WebGL2.
+    const baseSplatUv = worldXZ.add(1.0).div(vec2(gridW * 2, gridH * 2));
+
+    const nEdge = tFbm(worldXZ.mul(1.15));
+    const nEdge2 = tFbm(worldXZ.mul(1.15).add(vec2(17.3, 9.1)));
+    const warpUv = clamp(
+      baseSplatUv.add(vec2(nEdge, nEdge2).sub(0.5).mul(vec2(0.42).div(vec2(gridW, gridH)))),
+      vec2(0.0, 0.0),
+      vec2(1.0, 1.0)
+    );
+
+    const splatA = texture(this.splatTexA, warpUv);
+    const splatB = texture(this.splatTexB, warpUv);
+
+    const cov = smoothstep(0.16, 0.72, splatA.a.add(nEdge.sub(0.5).mul(0.28)));
+
+    const uv1 = worldXZ.mul(0.24);
+    const uv2 = worldXZ.mul(0.095).add(vec2(0.37, 0.61));
+
+    const cGrass = mix(texture(grassTex, uv1).rgb, texture(grassTex, uv2).rgb, 0.38);
+    const cDirt = mix(texture(dirtTex, uv1).rgb, texture(dirtTex, uv2).rgb, 0.38);
+    const cStone = mix(texture(stoneTex, uv1).rgb, texture(stoneTex, uv2).rgb, 0.38);
+    const cSand = mix(texture(sandTex, uv1).rgb, texture(sandTex, uv2).rgb, 0.38);
+    const cGravel = mix(texture(gravelTex, uv1).rgb, texture(gravelTex, uv2).rgb, 0.38);
+
+    const wA = max(splatA.rgb, vec3(0.0, 0.0, 0.0));
+    const wB = max(splatB.rg, vec2(0.0, 0.0));
+    const wSum = wA.r.add(wA.g).add(wA.b).add(wB.r).add(wB.g);
+    const invSum = float(1.0).div(max(wSum, float(0.0001)));
+
+    const terrainCol = cGrass
+      .mul(wA.r.mul(invSum))
+      .add(cDirt.mul(wA.g.mul(invSum)))
+      .add(cStone.mul(wA.b.mul(invSum)))
+      .add(cSand.mul(wB.r.mul(invSum)))
+      .add(cGravel.mul(wB.g.mul(invSum)));
+
+    const macroVar = float(0.9).add(tFbm(worldXZ.mul(0.14)).mul(0.2));
+
+    this.material = new MeshStandardNodeMaterial({
       color: 0xffffff,
       roughness: 0.94,
       metalness: 0.0,
       transparent: true,
       depthWrite: false,
+      alphaTest: 0.01,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    this.material.colorNode = terrainCol.mul(macroVar);
+    this.material.opacityNode = cov.mul(this.uTerrainOpacity);
     this.material.userData.shared = true;
-    this.material.customProgramCacheKey = () => 'natural_terrain_splat_v2';
-
-    this.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
-
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-varying vec2 vTerrainSplatUv;
-varying vec2 vTerrainWorldXZ;`
-        )
-        .replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>
-vTerrainSplatUv = uv;
-vec4 _terrainWp = modelMatrix * vec4(transformed, 1.0);
-vTerrainWorldXZ = _terrainWp.xz;`
-        );
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-uniform sampler2D uTerrainSplatA;
-uniform sampler2D uTerrainSplatB;
-uniform sampler2D uGrassTex;
-uniform sampler2D uDirtTex;
-uniform sampler2D uStoneTex;
-uniform sampler2D uSandTex;
-uniform sampler2D uGravelTex;
-uniform vec2 uTerrainGridSize;
-uniform float uTerrainOpacity;
-varying vec2 vTerrainSplatUv;
-varying vec2 vTerrainWorldXZ;
-
-float _tHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-
-float _tNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(_tHash(i + vec2(0.0, 0.0)), _tHash(i + vec2(1.0, 0.0)), u.x),
-    mix(_tHash(i + vec2(0.0, 1.0)), _tHash(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float _tFbm(vec2 p) {
-  float v = 0.0;
-  v += 0.50 * _tNoise(p);
-  v += 0.30 * _tNoise(p * 2.13 + vec2(11.3, 5.7));
-  v += 0.20 * _tNoise(p * 4.27 + vec2(3.1, 19.4));
-  return v;
-}`
-        )
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-float nEdge = _tFbm(vTerrainWorldXZ * 1.15);
-float nEdge2 = _tFbm(vTerrainWorldXZ * 1.15 + vec2(17.3, 9.1));
-vec2 warpUv = clamp(vTerrainSplatUv + (vec2(nEdge, nEdge2) - 0.5) * (0.42 / uTerrainGridSize), vec2(0.0), vec2(1.0));
-vec4 splatA = texture2D(uTerrainSplatA, warpUv);
-vec4 splatB = texture2D(uTerrainSplatB, warpUv);
-
-float cov = smoothstep(0.16, 0.72, splatA.a + (nEdge - 0.5) * 0.28);
-if (cov < 0.01) discard;
-
-vec2 uv1 = vTerrainWorldXZ * 0.24;
-vec2 uv2 = vTerrainWorldXZ * 0.095 + vec2(0.37, 0.61);
-vec3 cGrass  = mix(texture2D(uGrassTex, uv1).rgb,  texture2D(uGrassTex, uv2).rgb,  0.38);
-vec3 cDirt   = mix(texture2D(uDirtTex, uv1).rgb,   texture2D(uDirtTex, uv2).rgb,   0.38);
-vec3 cStone  = mix(texture2D(uStoneTex, uv1).rgb,  texture2D(uStoneTex, uv2).rgb,  0.38);
-vec3 cSand   = mix(texture2D(uSandTex, uv1).rgb,   texture2D(uSandTex, uv2).rgb,   0.38);
-vec3 cGravel = mix(texture2D(uGravelTex, uv1).rgb, texture2D(uGravelTex, uv2).rgb, 0.38);
-
-vec3 wA = max(splatA.rgb, vec3(0.0));
-vec2 wB = max(splatB.rg, vec2(0.0));
-float wSum = wA.r + wA.g + wA.b + wB.r + wB.g;
-if (wSum > 0.0001) {
-  wA /= wSum;
-  wB /= wSum;
-} else {
-  wA = vec3(1.0, 0.0, 0.0);
-  wB = vec2(0.0, 0.0);
-}
-vec3 terrainCol = cGrass * wA.r + cDirt * wA.g + cStone * wA.b + cSand * wB.r + cGravel * wB.g;
-float macroVar = 0.90 + 0.20 * _tFbm(vTerrainWorldXZ * 0.14);
-terrainCol *= macroVar;
-
-diffuseColor.rgb = terrainCol;
-diffuseColor.a = cov * uTerrainOpacity;`
-        );
-    };
 
     this.geometry = new THREE.PlaneGeometry(gridW * 2, gridH * 2);
     this.mesh = new THREE.Mesh(this.geometry, this.material);
@@ -213,7 +177,7 @@ diffuseColor.a = cov * uTerrainOpacity;`
   public syncFloor(floorGrid: CellData[][]) {
     let count = 0;
     for (let z = 0; z < this.gridH; z++) {
-      const texRow = this.gridH - 1 - z;
+      const texRow = z;
       for (let x = 0; x < this.gridW; x++) {
         const cell = floorGrid[z]?.[x];
         const [rA, gA, bA, aA, rB, gB] = this.encodeFloorTile(cell ? cell.floorTile : 'empty');
@@ -237,7 +201,7 @@ diffuseColor.a = cov * uTerrainOpacity;`
 
   public setTile(x: number, z: number, floorTile: FloorTileType) {
     if (x < 0 || x >= this.gridW || z < 0 || z >= this.gridH) return;
-    const texRow = this.gridH - 1 - z;
+    const texRow = z;
     const idx = (texRow * this.gridW + x) * 4;
     const wasNatural = this.dataA[idx + 3] > 0;
     const [rA, gA, bA, aA, rB, gB] = this.encodeFloorTile(floorTile);
@@ -260,7 +224,7 @@ diffuseColor.a = cov * uTerrainOpacity;`
 
   public setGhostState(opacity: number, hideSlabs: boolean) {
     this.hiddenByGhost = hideSlabs;
-    this.uniforms.uTerrainOpacity.value = opacity;
+    this.uTerrainOpacity.value = opacity;
     this.mesh.visible = !hideSlabs && this.naturalCount > 0;
   }
 
