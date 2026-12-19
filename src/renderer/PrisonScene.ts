@@ -698,10 +698,14 @@ export class PrisonScene {
     }
   }
 
+  private getEditPlaneY(): number {
+    return (this.currentFloor + (this.previewTool?.id === 'roof' ? 1 : 0)) * FLOOR_HEIGHT;
+  }
+
   private raycastFloorPlane(e: PointerEvent): { x: number; z: number } | null {
     this.getNDC(e);
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    this.floorPlane.constant = -this.currentFloor * FLOOR_HEIGHT;
+    this.floorPlane.constant = -this.getEditPlaneY();
     if (this.raycaster.ray.intersectPlane(this.floorPlane, this.planeHit)) {
       const gx = Math.floor(this.planeHit.x / 2 + 0.5);
       const gz = Math.floor(this.planeHit.z / 2 + 0.5);
@@ -720,22 +724,20 @@ export class PrisonScene {
       return;
     }
     const tile = this.raycastFloorPlane(e);
+    const targetHoverY = this.getEditPlaneY() + 0.14;
     if (tile) {
       if (
         this.hoveredTile &&
         this.hoveredTile.x === tile.x &&
         this.hoveredTile.z === tile.z &&
-        this.hoverMesh.visible
+        this.hoverMesh.visible &&
+        Math.abs(this.hoverMesh.position.y - targetHoverY) < 0.01
       ) {
         return;
       }
       this.hoveredTile = tile;
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(
-        tile.x * 2,
-        this.currentFloor * FLOOR_HEIGHT + 0.14,
-        tile.z * 2
-      );
+      this.hoverMesh.position.set(tile.x * 2, targetHoverY, tile.z * 2);
       this.callbacks.onTileHover(this.currentFloor, tile.x, tile.z);
       this.refreshPreview();
       this.refreshPastePreview();
@@ -754,6 +756,9 @@ export class PrisonScene {
     this.lastPreviewKey = null;
     this.refreshPreview();
     if (prevRoof !== (tool?.id === 'roof')) {
+      if (this.hoverMesh.visible) {
+        this.hoverMesh.position.y = this.getEditPlaneY() + 0.14;
+      }
       this.syncExteriorRoofs();
     }
   }
@@ -1098,7 +1103,7 @@ export class PrisonScene {
       mat.userData.shared = true;
       this.dragPreviewMats.set(previewColor, mat);
     }
-    const y = this.currentFloor * FLOOR_HEIGHT + 0.16;
+    const y = this.getEditPlaneY() + 0.16;
     const inst = new THREE.InstancedMesh(this.dragBoxGeo, mat, coords.length);
     for (let i = 0; i < coords.length; i++) {
       const c = coords[i];
@@ -1136,7 +1141,7 @@ export class PrisonScene {
     const mesh = new THREE.Mesh(boxGeo, mat);
     mesh.position.set(
       minX + maxX,
-      this.currentFloor * FLOOR_HEIGHT + 0.14,
+      this.getEditPlaneY() + 0.14,
       minZ + maxZ
     );
     const outline = new THREE.LineSegments(
