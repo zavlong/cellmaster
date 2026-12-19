@@ -7,6 +7,8 @@ function materialKey(mat: THREE.Material): string {
   const m = mat as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial;
   const col = m.color ? m.color.getHexString() : 'none';
   const mapId = m.map ? `${m.map.uuid}:${m.map.repeat.x.toFixed(2)},${m.map.repeat.y.toFixed(2)}` : 'nomap';
+  const bumpId = m.bumpMap ? m.bumpMap.uuid : 'nobump';
+  const bumpScale = typeof m.bumpScale === 'number' ? m.bumpScale.toFixed(3) : '-';
   const rough = typeof m.roughness === 'number' ? m.roughness.toFixed(2) : '-';
   const metal = typeof m.metalness === 'number' ? m.metalness.toFixed(2) : '-';
   const em = m.emissive ? m.emissive.getHexString() : 'noem';
@@ -16,6 +18,8 @@ function materialKey(mat: THREE.Material): string {
     mat.type,
     col,
     mapId,
+    bumpId,
+    bumpScale,
     rough,
     metal,
     mat.transparent ? 1 : 0,

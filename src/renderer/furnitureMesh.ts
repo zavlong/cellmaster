@@ -30,7 +30,7 @@ function cyl(
   x = 0,
   y = 0,
   z = 0,
-  seg = 14
+  seg = 24
 ): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
   m.position.set(x, y, z);
@@ -162,7 +162,7 @@ export function createFurnitureMesh(
       g.add(basin);
 
       const seat = new THREE.Mesh(
-        new THREE.TorusGeometry(0.38, 0.07, 12, 24),
+        new THREE.TorusGeometry(0.38, 0.07, 20, 36),
         matBlack
       );
       seat.rotation.x = Math.PI / 2;
@@ -191,7 +191,7 @@ export function createFurnitureMesh(
         basin.scale.set(0.92, 1, 1.1);
         g.add(basin);
         const seat = new THREE.Mesh(
-          new THREE.TorusGeometry(0.35, 0.065, 12, 22),
+          new THREE.TorusGeometry(0.35, 0.065, 18, 34),
           matBlack
         );
         seat.rotation.x = Math.PI / 2;
@@ -285,7 +285,7 @@ export function createFurnitureMesh(
       g.add(cyl(0.42, 0.4, 0.1, seatMat, 0, 0.68, 0, 18));
       g.add(cyl(0.07, 0.1, 0.62, matDarkMetal, 0, 0.33, 0, 12));
       g.add(cyl(0.32, 0.36, 0.05, matDarkMetal, 0, 0.03, 0, 16));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 8, 18), matChrome);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 14, 28), matChrome);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = 0.24;
       g.add(ring);
@@ -660,7 +660,7 @@ export function createFurnitureMesh(
       lens.rotation.x = Math.PI / 2;
       g.add(lens);
       const led = new THREE.Mesh(
-        new THREE.SphereGeometry(0.03, 8, 8),
+        new THREE.SphereGeometry(0.03, 16, 14),
         opts?.isPowered === false
           ? matOff
           : new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 })
@@ -791,7 +791,7 @@ export function createFurnitureMesh(
       g.add(box(1.96, 0.18, 1.96, matDarkMetal, 0, 6.15, 0));
       // Searchlight
       const lightHead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 12, 10),
+        new THREE.SphereGeometry(0.16, 20, 16),
         new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.9 })
       );
       lightHead.position.set(0, 6.38, 0.65);
@@ -846,7 +846,7 @@ export function createFurnitureMesh(
           roughness: 0.75,
         });
         g.add(cyl(0.22, 0.26, 0.36, shadeMat, 0, 1.66, 0, 14));
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbMat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 18, 14), bulbMat);
         bulb.position.set(0, 1.6, 0);
         g.add(bulb);
         lightY = 1.62;
@@ -866,7 +866,7 @@ export function createFurnitureMesh(
         g.add(cyl(0.18, 0.22, 0.08, matDarkMetal, 0, 2.86, 0, 12));
         g.add(cyl(0.03, 0.03, 0.22, matDarkMetal, 0, 2.74, 0, 8));
         g.add(cyl(0.28, 0.14, 0.14, matDarkMetal, 0, 2.62, 0, 14));
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), bulbMat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), bulbMat);
         bulb.position.set(0, 2.54, 0);
         g.add(bulb);
       }

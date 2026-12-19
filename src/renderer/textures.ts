@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-function makeCanvas(size = 128): [HTMLCanvasElement, CanvasRenderingContext2D] {
+function makeCanvas(size = 512): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -8,14 +8,38 @@ function makeCanvas(size = 128): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [canvas, ctx];
 }
 
-function finalizeTexture(canvas: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
+function finalizeTexture(
+  canvas: HTMLCanvasElement,
+  repeat = 1,
+  isColor = true
+): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function makeBumpTexture(srcCanvas: HTMLCanvasElement, contrast = 1.6): THREE.CanvasTexture {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const [bc, bx] = makeCanvas(w);
+  bx.drawImage(srcCanvas, 0, 0);
+  const img = bx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const v = Math.max(0, Math.min(255, Math.round(128 + (lum - 128) * contrast)));
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  bx.putImageData(img, 0, 0);
+  return finalizeTexture(bc, 1, false);
 }
 
 export interface PrisonTextures {
@@ -25,26 +49,35 @@ export interface PrisonTextures {
   sand: THREE.CanvasTexture;
   gravel: THREE.CanvasTexture;
   concrete: THREE.CanvasTexture;
+  concreteBump: THREE.CanvasTexture;
   tile: THREE.CanvasTexture;
+  tileBump: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
+  woodBump: THREE.CanvasTexture;
   yard: THREE.CanvasTexture;
+  yardBump: THREE.CanvasTexture;
   brick: THREE.CanvasTexture;
+  brickBump: THREE.CanvasTexture;
   stoneBrick: THREE.CanvasTexture;
+  stoneBrickBump: THREE.CanvasTexture;
   metal: THREE.CanvasTexture;
+  metalBump: THREE.CanvasTexture;
   concreteWall: THREE.CanvasTexture;
+  concreteWallBump: THREE.CanvasTexture;
 }
 
 export function createPrisonTextures(): PrisonTextures {
-  // Rich organic seamless 256x256 natural terrain textures (untinted, blended across blocks via splat shader)
+  // Rich organic seamless 512x512 natural terrain textures (untinted, blended across blocks via TSL splat shader)
+  const NAT = 512;
 
-  // Grass (layered meadow greens + dry blades, seamless modulo wrapping)
-  const [gc, gx] = makeCanvas(256);
+  // Grass (layered meadow greens + fine blades, seamless modulo wrapping)
+  const [gc, gx] = makeCanvas(NAT);
   gx.fillStyle = '#44693a';
-  gx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 420; i++) {
-    const px = Math.random() * 256;
-    const py = Math.random() * 256;
-    const r = 3 + Math.random() * 7;
+  gx.fillRect(0, 0, NAT, NAT);
+  for (let i = 0; i < 900; i++) {
+    const px = Math.random() * NAT;
+    const py = Math.random() * NAT;
+    const r = 5 + Math.random() * 14;
     gx.fillStyle =
       i % 4 === 0
         ? 'rgba(79, 120, 65, 0.35)'
@@ -53,16 +86,16 @@ export function createPrisonTextures(): PrisonTextures {
         : i % 4 === 2
         ? 'rgba(90, 132, 72, 0.28)'
         : 'rgba(108, 123, 70, 0.2)';
-    for (const ox of [-256, 0, 256]) {
-      for (const oy of [-256, 0, 256]) {
-        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+    for (const ox of [-NAT, 0, NAT]) {
+      for (const oy of [-NAT, 0, NAT]) {
+        if (px + ox < -r || px + ox > NAT + r || py + oy < -r || py + oy > NAT + r) continue;
         gx.beginPath();
         gx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
         gx.fill();
       }
     }
   }
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < 5200; i++) {
     gx.fillStyle =
       i % 5 === 0
         ? '#5a8448'
@@ -73,20 +106,20 @@ export function createPrisonTextures(): PrisonTextures {
         : i % 5 === 3
         ? '#6c7b46'
         : '#3e6235';
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    gx.fillRect(x, y, 1.5, 2 + Math.random() * 2);
+    const x = Math.random() * NAT;
+    const y = Math.random() * NAT;
+    gx.fillRect(x, y, 1.8, 3 + Math.random() * 3.5);
   }
   const grass = finalizeTexture(gc);
 
   // Bare Dirt (warm loamy soil, organic clods & pebble flecks)
-  const [dc, dx] = makeCanvas(256);
+  const [dc, dx] = makeCanvas(NAT);
   dx.fillStyle = '#6c4e36';
-  dx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 360; i++) {
-    const px = Math.random() * 256;
-    const py = Math.random() * 256;
-    const r = 3 + Math.random() * 8;
+  dx.fillRect(0, 0, NAT, NAT);
+  for (let i = 0; i < 760; i++) {
+    const px = Math.random() * NAT;
+    const py = Math.random() * NAT;
+    const r = 6 + Math.random() * 15;
     dx.fillStyle =
       i % 4 === 0
         ? 'rgba(122, 90, 64, 0.34)'
@@ -95,30 +128,30 @@ export function createPrisonTextures(): PrisonTextures {
         : i % 4 === 2
         ? 'rgba(134, 100, 72, 0.25)'
         : 'rgba(78, 55, 38, 0.3)';
-    for (const ox of [-256, 0, 256]) {
-      for (const oy of [-256, 0, 256]) {
-        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+    for (const ox of [-NAT, 0, NAT]) {
+      for (const oy of [-NAT, 0, NAT]) {
+        if (px + ox < -r || px + ox > NAT + r || py + oy < -r || py + oy > NAT + r) continue;
         dx.beginPath();
         dx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
         dx.fill();
       }
     }
   }
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 4200; i++) {
     dx.fillStyle =
       i % 4 === 0 ? '#7a5a40' : i % 4 === 1 ? '#5c412d' : i % 4 === 2 ? '#866448' : '#4e3726';
-    dx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    dx.fillRect(Math.random() * NAT, Math.random() * NAT, 2.5, 2.5);
   }
   const dirt = finalizeTexture(dc);
 
-  // Bare Stone / Bedrock (natural limestone & slate patches + faint fractures)
-  const [stc, stx] = makeCanvas(256);
+  // Bare Stone / Bedrock (natural limestone & slate patches + sharp fractures)
+  const [stc, stx] = makeCanvas(NAT);
   stx.fillStyle = '#75706a';
-  stx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 320; i++) {
-    const px = Math.random() * 256;
-    const py = Math.random() * 256;
-    const r = 4 + Math.random() * 9;
+  stx.fillRect(0, 0, NAT, NAT);
+  for (let i = 0; i < 680; i++) {
+    const px = Math.random() * NAT;
+    const py = Math.random() * NAT;
+    const r = 8 + Math.random() * 18;
     stx.fillStyle =
       i % 4 === 0
         ? 'rgba(132, 126, 119, 0.36)'
@@ -127,73 +160,71 @@ export function createPrisonTextures(): PrisonTextures {
         : i % 4 === 2
         ? 'rgba(87, 83, 78, 0.32)'
         : 'rgba(148, 141, 132, 0.22)';
-    for (const ox of [-256, 0, 256]) {
-      for (const oy of [-256, 0, 256]) {
-        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+    for (const ox of [-NAT, 0, NAT]) {
+      for (const oy of [-NAT, 0, NAT]) {
+        if (px + ox < -r || px + ox > NAT + r || py + oy < -r || py + oy > NAT + r) continue;
         stx.beginPath();
         stx.arc(px + ox, py + oy, r, 0, Math.PI * 2);
         stx.fill();
       }
     }
   }
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 3600; i++) {
     stx.fillStyle = i % 3 === 0 ? '#847e77' : i % 3 === 1 ? '#66615b' : '#57534e';
-    stx.fillRect(Math.random() * 256, Math.random() * 256, 2.5, 2);
+    stx.fillRect(Math.random() * NAT, Math.random() * NAT, 3, 2.5);
   }
-  stx.strokeStyle = 'rgba(40, 36, 32, 0.16)';
-  stx.lineWidth = 1.25;
-  for (let c = 0; c < 6; c++) {
-    const sx = Math.random() * 256;
-    const sy = Math.random() * 256;
+  stx.strokeStyle = 'rgba(40, 36, 32, 0.2)';
+  stx.lineWidth = 1.6;
+  for (let c = 0; c < 14; c++) {
+    const sx = Math.random() * NAT;
+    const sy = Math.random() * NAT;
     stx.beginPath();
     stx.moveTo(sx, sy);
-    stx.lineTo(sx + (Math.random() - 0.5) * 44, sy + (Math.random() - 0.5) * 44);
-    stx.lineTo(sx + (Math.random() - 0.5) * 70, sy + (Math.random() - 0.5) * 70);
+    stx.lineTo(sx + (Math.random() - 0.5) * 86, sy + (Math.random() - 0.5) * 86);
+    stx.lineTo(sx + (Math.random() - 0.5) * 140, sy + (Math.random() - 0.5) * 140);
     stx.stroke();
   }
   const stone = finalizeTexture(stc);
 
-  // Neutral high-luminance grayscale detail maps for tintable manufactured floors
-
   // Sand (warm golden-tan quartz sand with subtle wind ripples)
-  const [sac, sax] = makeCanvas(256);
+  const [sac, sax] = makeCanvas(NAT);
   sax.fillStyle = '#d6be8a';
-  sax.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 340; i++) {
-    const px = Math.random() * 256;
-    const py = Math.random() * 256;
-    const r = 4 + Math.random() * 10;
+  sax.fillRect(0, 0, NAT, NAT);
+  for (let i = 0; i < 720; i++) {
+    const px = Math.random() * NAT;
+    const py = Math.random() * NAT;
+    const r = 8 + Math.random() * 20;
     sax.fillStyle =
       i % 3 === 0
         ? 'rgba(226, 204, 155, 0.34)'
         : i % 3 === 1
         ? 'rgba(199, 174, 122, 0.34)'
         : 'rgba(184, 158, 108, 0.24)';
-    for (const ox of [-256, 0, 256]) {
-      for (const oy of [-256, 0, 256]) {
-        if (px + ox < -r || px + ox > 256 + r || py + oy < -r || py + oy > 256 + r) continue;
+    for (const ox of [-NAT, 0, NAT]) {
+      for (const oy of [-NAT, 0, NAT]) {
+        if (px + ox < -r || px + ox > NAT + r || py + oy < -r || py + oy > NAT + r) continue;
         sax.beginPath();
         sax.ellipse(px + ox, py + oy, r * 1.35, r * 0.65, 0.25, 0, Math.PI * 2);
         sax.fill();
       }
     }
   }
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 5400; i++) {
     sax.fillStyle =
       i % 4 === 0 ? '#ebd9ae' : i % 4 === 1 ? '#bfa472' : i % 4 === 2 ? '#e2cc9b' : '#c7ae7a';
-    sax.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+    sax.fillRect(Math.random() * NAT, Math.random() * NAT, 2, 2);
   }
   const sand = finalizeTexture(sac);
 
-  // Gravel (crushed multi-tone pebbles with subtle gaps)
-  const [grc, grx] = makeCanvas(256);
+  // Gravel (crushed multi-tone pebbles with shaded gaps)
+  const [grc, grx] = makeCanvas(NAT);
   grx.fillStyle = '#8f8d88';
-  grx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const px = Math.random() * 256;
-    const py = Math.random() * 256;
-    const rx = 2 + Math.random() * 3.5;
-    const ry = 1.6 + Math.random() * 2.8;
+  grx.fillRect(0, 0, NAT, NAT);
+  for (let i = 0; i < 2400; i++) {
+    const px = Math.random() * NAT;
+    const py = Math.random() * NAT;
+    const rx = 3 + Math.random() * 6;
+    const ry = 2.4 + Math.random() * 4.8;
     const ang = Math.random() * Math.PI;
     grx.fillStyle =
       i % 5 === 0
@@ -205,135 +236,243 @@ export function createPrisonTextures(): PrisonTextures {
         : i % 5 === 3
         ? '#b4b0a8'
         : '#85827d';
-    for (const ox of [-256, 0, 256]) {
-      for (const oy of [-256, 0, 256]) {
-        if (px + ox < -5 || px + ox > 261 || py + oy < -5 || py + oy > 261) continue;
+    for (const ox of [-NAT, 0, NAT]) {
+      for (const oy of [-NAT, 0, NAT]) {
+        if (px + ox < -8 || px + ox > NAT + 8 || py + oy < -8 || py + oy > NAT + 8) continue;
         grx.beginPath();
         grx.ellipse(px + ox, py + oy, rx, ry, ang, 0, Math.PI * 2);
         grx.fill();
       }
     }
   }
-  for (let i = 0; i < 700; i++) {
+  for (let i = 0; i < 2000; i++) {
     grx.fillStyle = i % 2 === 0 ? 'rgba(75, 73, 70, 0.45)' : 'rgba(195, 191, 184, 0.32)';
-    grx.fillRect(Math.random() * 256, Math.random() * 256, 1.8, 1.8);
+    grx.fillRect(Math.random() * NAT, Math.random() * NAT, 2.2, 2.2);
   }
   const gravel = finalizeTexture(grc);
 
-  // Concrete
-  const [cc, cx] = makeCanvas(128);
-  cx.fillStyle = '#f2f2f2';
-  cx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 500; i++) {
-    cx.fillStyle = i % 2 === 0 ? '#ffffff' : '#e2e2e2';
-    cx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
-  }
-  cx.strokeStyle = 'rgba(0,0,0,0.12)';
-  cx.lineWidth = 2;
-  cx.strokeRect(1, 1, 126, 126);
-  const concrete = finalizeTexture(cc);
+  // Neutral high-luminance grayscale 512x512 detail maps for tintable floors & walls + matching bump maps
+  const HD = 512;
 
-  // Floor Tile
-  const [tc, tx] = makeCanvas(128);
+  // Concrete (trowel variation, fine aggregate, subtle expansion joint)
+  const [cc, cx] = makeCanvas(HD);
+  cx.fillStyle = '#f2f2f2';
+  cx.fillRect(0, 0, HD, HD);
+  for (let i = 0; i < 180; i++) {
+    const px = Math.random() * HD;
+    const py = Math.random() * HD;
+    const r = 10 + Math.random() * 26;
+    cx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(180,180,180,0.14)';
+    cx.beginPath();
+    cx.arc(px, py, r, 0, Math.PI * 2);
+    cx.fill();
+  }
+  for (let i = 0; i < 3600; i++) {
+    cx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#e2e2e2' : '#d6d6d6';
+    cx.fillRect(Math.random() * HD, Math.random() * HD, 2.5, 2.5);
+  }
+  cx.strokeStyle = 'rgba(0,0,0,0.18)';
+  cx.lineWidth = 4;
+  cx.strokeRect(2, 2, HD - 4, HD - 4);
+  const concrete = finalizeTexture(cc);
+  const concreteBump = makeBumpTexture(cc, 2.0);
+
+  // Floor Tile (crisp ceramic tiles with recessed grout bevels & subtle sheen variation)
+  const [tc, tx] = makeCanvas(HD);
   tx.fillStyle = '#f6f6f6';
-  tx.fillRect(0, 0, 128, 128);
-  tx.strokeStyle = '#c8c8c8';
-  tx.lineWidth = 2;
-  for (let y = 0; y < 128; y += 32) {
-    for (let x = 0; x < 128; x += 32) {
-      tx.fillStyle = (x / 32 + y / 32) % 2 === 0 ? '#ffffff' : '#ebebeb';
-      tx.fillRect(x, y, 32, 32);
-      tx.strokeRect(x, y, 32, 32);
+  tx.fillRect(0, 0, HD, HD);
+  const step = 128;
+  for (let y = 0; y < HD; y += step) {
+    for (let x = 0; x < HD; x += step) {
+      tx.fillStyle = (x / step + y / step) % 2 === 0 ? '#ffffff' : '#ececec';
+      tx.fillRect(x, y, step, step);
+      tx.strokeStyle = 'rgba(255,255,255,0.55)';
+      tx.lineWidth = 3;
+      tx.strokeRect(x + 4, y + 4, step - 8, step - 8);
+      tx.strokeStyle = '#bebebe';
+      tx.lineWidth = 5;
+      tx.strokeRect(x, y, step, step);
     }
+  }
+  for (let i = 0; i < 1200; i++) {
+    tx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(180,180,180,0.08)';
+    tx.fillRect(Math.random() * HD, Math.random() * HD, 3, 3);
   }
   const tile = finalizeTexture(tc);
+  const tileBump = makeBumpTexture(tc, 2.4);
 
-  // Wood Floor
-  const [wc, wx] = makeCanvas(128);
+  // Wood Floor (planks with fine wood grain fibers & plank seams)
+  const [wc, wx] = makeCanvas(HD);
   wx.fillStyle = '#f2f2f2';
-  wx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 16) {
-    wx.fillStyle = y % 32 === 0 ? '#ffffff' : '#e6e6e6';
-    wx.fillRect(0, y, 128, 15);
-    wx.fillStyle = '#b8b8b8';
-    wx.fillRect(0, y + 15, 128, 1);
+  wx.fillRect(0, 0, HD, HD);
+  const plankH = 64;
+  for (let y = 0; y < HD; y += plankH) {
+    const shade = (y / plankH) % 3 === 0 ? '#ffffff' : (y / plankH) % 3 === 1 ? '#ececec' : '#e4e4e4';
+    wx.fillStyle = shade;
+    wx.fillRect(0, y, HD, plankH - 3);
+    // Fine grain lines
+    for (let g = 0; g < 18; g++) {
+      const gy = y + 3 + Math.random() * (plankH - 8);
+      wx.fillStyle = g % 2 === 0 ? 'rgba(140,140,140,0.11)' : 'rgba(255,255,255,0.16)';
+      wx.fillRect(0, gy, HD, 1 + Math.random() * 1.5);
+    }
+    // Staggered cross-seam
+    const sx = ((y / plankH) * 192 + 96) % HD;
+    wx.fillStyle = '#b4b4b4';
+    wx.fillRect(sx, y, 3, plankH);
+    // Horizontal plank groove
+    wx.fillStyle = '#aeaeae';
+    wx.fillRect(0, y + plankH - 3, HD, 3);
   }
   const wood = finalizeTexture(wc);
+  const woodBump = makeBumpTexture(wc, 2.2);
 
-  // Yard Tarmac
-  const [yc, yx] = makeCanvas(128);
+  // Yard Tarmac (neutral high-luminance asphalt aggregate so white tarmac stays bright white)
+  const [yc, yx] = makeCanvas(HD);
   yx.fillStyle = '#f2f2f2';
-  yx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 650; i++) {
+  yx.fillRect(0, 0, HD, HD);
+  for (let i = 0; i < 6500; i++) {
     yx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#dcdcdc' : '#cccccc';
-    yx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    yx.fillRect(Math.random() * HD, Math.random() * HD, 2.5 + Math.random() * 2, 2.5);
   }
   const yard = finalizeTexture(yc);
+  const yardBump = makeBumpTexture(yc, 2.3);
 
-  // Brick Wall (neutral base so wallColor tints cleanly)
-  const [bc, bx] = makeCanvas(128);
-  bx.fillStyle = '#d4d4d8';
-  bx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 400; i++) {
-    bx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
-    bx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
-  }
-  bx.fillStyle = '#9ca3af';
-  for (let row = 0; row < 8; row++) {
-    const y = row * 16;
-    bx.fillRect(0, y, 128, 2);
-    const offset = row % 2 === 0 ? 0 : 16;
-    for (let x = offset; x < 128; x += 32) {
-      bx.fillRect(x, y, 2, 16);
+  // Brick Wall (neutral base so wallColor tints cleanly, crisp mortar courses)
+  const [bc, bx] = makeCanvas(HD);
+  bx.fillStyle = '#d8d8dc';
+  bx.fillRect(0, 0, HD, HD);
+  const brickH = 64;
+  const brickW = 128;
+  for (let row = 0; row < HD / brickH; row++) {
+    const y = row * brickH;
+    const offset = row % 2 === 0 ? 0 : brickW / 2;
+    for (let x = -brickW; x < HD + brickW; x += brickW) {
+      const tone = ((row * 7 + Math.floor(x / brickW) * 13) % 5) * 6;
+      const lum = 206 + tone;
+      bx.fillStyle = `rgb(${lum},${lum},${lum + 2})`;
+      bx.fillRect(x + offset + 3, y + 3, brickW - 6, brickH - 6);
     }
+    bx.fillStyle = '#8b929e';
+    bx.fillRect(0, y, HD, 6);
+    for (let x = offset; x < HD; x += brickW) {
+      bx.fillRect(x, y, 6, brickH);
+    }
+  }
+  for (let i = 0; i < 3800; i++) {
+    bx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.09)';
+    bx.fillRect(Math.random() * HD, Math.random() * HD, 3, 2.5);
   }
   const brick = finalizeTexture(bc);
+  const brickBump = makeBumpTexture(bc, 2.4);
 
-  // Stone Brick Wall
-  const [sc, sx] = makeCanvas(128);
+  // Stone Brick Wall (heavy dressed ashlar blocks with chiseled edges)
+  const [sc, sx] = makeCanvas(HD);
   sx.fillStyle = '#cbd5e1';
-  sx.fillRect(0, 0, 128, 128);
-  for (let row = 0; row < 4; row++) {
-    const y = row * 32;
-    sx.fillStyle = '#64748b';
-    sx.fillRect(0, y, 128, 3);
-    const offset = row % 2 === 0 ? 0 : 32;
-    for (let x = offset; x < 128; x += 64) {
-      sx.fillRect(x, y, 3, 32);
+  sx.fillRect(0, 0, HD, HD);
+  const sRowH = 128;
+  const sColW = 256;
+  for (let row = 0; row < HD / sRowH; row++) {
+    const y = row * sRowH;
+    const offset = row % 2 === 0 ? 0 : sColW / 2;
+    for (let x = -sColW; x < HD + sColW; x += sColW) {
+      const lum = 198 + (((row * 5 + Math.floor(x / sColW) * 11) % 4) * 7);
+      sx.fillStyle = `rgb(${lum},${lum + 3},${lum + 7})`;
+      sx.fillRect(x + offset + 5, y + 5, sColW - 10, sRowH - 10);
+      sx.strokeStyle = 'rgba(255,255,255,0.35)';
+      sx.lineWidth = 3;
+      sx.strokeRect(x + offset + 7, y + 7, sColW - 14, sRowH - 14);
     }
-    for (let i = 0; i < 120; i++) {
-      sx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-      sx.fillRect(Math.random() * 128, y + Math.random() * 30, 3, 3);
+    sx.fillStyle = '#5c6675';
+    sx.fillRect(0, y, HD, 10);
+    for (let x = offset; x < HD; x += sColW) {
+      sx.fillRect(x, y, 10, sRowH);
     }
   }
+  for (let i = 0; i < 4000; i++) {
+    sx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+    sx.fillRect(Math.random() * HD, Math.random() * HD, 3.5, 3);
+  }
   const stoneBrick = finalizeTexture(sc);
+  const stoneBrickBump = makeBumpTexture(sc, 2.5);
 
-  // Metal Panel Wall
-  const [mc, mx] = makeCanvas(128);
+  // Metal Panel Wall (brushed steel grain, beveled panel frame, rivets)
+  const [mc, mx] = makeCanvas(HD);
   mx.fillStyle = '#e2e8f0';
-  mx.fillRect(0, 0, 128, 128);
+  mx.fillRect(0, 0, HD, HD);
+  for (let i = 0; i < 900; i++) {
+    mx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(100,116,139,0.08)';
+    mx.fillRect(0, Math.random() * HD, HD, 1.5);
+  }
   mx.strokeStyle = '#94a3b8';
-  mx.lineWidth = 3;
-  mx.strokeRect(4, 4, 120, 120);
-  mx.fillStyle = '#64748b';
-  for (const rx of [12, 112]) {
-    for (const ry of [12, 64, 112]) {
-      mx.fillRect(rx, ry, 4, 4);
+  mx.lineWidth = 10;
+  mx.strokeRect(14, 14, HD - 28, HD - 28);
+  mx.strokeStyle = '#f8fafc';
+  mx.lineWidth = 4;
+  mx.strokeRect(22, 22, HD - 44, HD - 44);
+  for (const rx of [48, HD - 48]) {
+    for (const ry of [48, HD / 2, HD - 48]) {
+      mx.fillStyle = '#475569';
+      mx.beginPath();
+      mx.arc(rx, ry, 8, 0, Math.PI * 2);
+      mx.fill();
+      mx.fillStyle = '#cbd5e1';
+      mx.beginPath();
+      mx.arc(rx - 2, ry - 2, 3, 0, Math.PI * 2);
+      mx.fill();
     }
   }
   const metal = finalizeTexture(mc);
+  const metalBump = makeBumpTexture(mc, 2.0);
 
-  // Concrete Wall
-  const [cwc, cwx] = makeCanvas(128);
+  // Concrete Wall (poured formwork panel seam, tie holes, fine pitting)
+  const [cwc, cwx] = makeCanvas(HD);
   cwx.fillStyle = '#e5e7eb';
-  cwx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 650; i++) {
-    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
-    cwx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  cwx.fillRect(0, 0, HD, HD);
+  for (let i = 0; i < 200; i++) {
+    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.07)';
+    cwx.beginPath();
+    cwx.arc(Math.random() * HD, Math.random() * HD, 12 + Math.random() * 24, 0, Math.PI * 2);
+    cwx.fill();
   }
-  cwx.fillStyle = 'rgba(0,0,0,0.12)';
-  cwx.fillRect(0, 63, 128, 2);
+  for (let i = 0; i < 4500; i++) {
+    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
+    cwx.fillRect(Math.random() * HD, Math.random() * HD, 2.5, 2.5);
+  }
+  cwx.fillStyle = 'rgba(0,0,0,0.15)';
+  cwx.fillRect(0, HD / 2 - 3, HD, 6);
+  for (const txPos of [96, HD - 96]) {
+    for (const tyPos of [128, HD - 128]) {
+      cwx.fillStyle = 'rgba(71,85,105,0.35)';
+      cwx.beginPath();
+      cwx.arc(txPos, tyPos, 7, 0, Math.PI * 2);
+      cwx.fill();
+    }
+  }
   const concreteWall = finalizeTexture(cwc);
+  const concreteWallBump = makeBumpTexture(cwc, 2.0);
 
-  return { grass, dirt, stone, sand, gravel, concrete, tile, wood, yard, brick, stoneBrick, metal, concreteWall };
+  return {
+    grass,
+    dirt,
+    stone,
+    sand,
+    gravel,
+    concrete,
+    concreteBump,
+    tile,
+    tileBump,
+    wood,
+    woodBump,
+    yard,
+    yardBump,
+    brick,
+    brickBump,
+    stoneBrick,
+    stoneBrickBump,
+    metal,
+    metalBump,
+    concreteWall,
+    concreteWallBump,
+  };
 }

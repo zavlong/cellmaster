@@ -9,21 +9,28 @@ function makeFabricTexture(
   stripeColor: string
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle woven fabric grain
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0.035)';
+  for (let x = 0; x < 256; x += 4) ctx.fillRect(x, 0, 1, 256);
 
   if (pattern === 'stripes') {
     ctx.fillStyle = stripeColor;
-    for (let y = 8; y < 128; y += 22) {
-      ctx.fillRect(0, y, 128, 8);
+    for (let y = 16; y < 256; y += 44) {
+      ctx.fillRect(0, y, 256, 16);
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -89,10 +96,10 @@ function makeTextDecalTexture(
   fontStyle: UniformFontStyle = 'bold'
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
+  canvas.width = 512;
+  canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 256, 160);
+  ctx.clearRect(0, 0, 512, 320);
   ctx.fillStyle = color;
 
   const baseItalic = fontStyle === 'italic' || fontStyle === 'bold_italic';
@@ -101,9 +108,9 @@ function makeTextDecalTexture(
 
   const lines = text.split('\n').slice(0, 4);
   const lineScale = lines.length > 1 ? Math.max(0.5, 1 - (lines.length - 1) * 0.18) : 1;
-  const px = Math.round(fontSize * lineScale);
+  const px = Math.round(fontSize * 2 * lineScale);
   const lineH = px * 1.18;
-  const startY = 80 - ((lines.length - 1) * lineH) / 2;
+  const startY = 160 - ((lines.length - 1) * lineH) / 2;
 
   const setSpanFont = (sp: MdSpan) => {
     const it = sp.italic ? 'italic ' : '';
@@ -119,9 +126,9 @@ function makeTextDecalTexture(
       setSpanFont(sp);
       totalW += ctx.measureText(sp.text).width;
     }
-    const maxW = 240;
+    const maxW = 480;
     const scaleX = totalW > maxW ? maxW / totalW : 1;
-    let curX = 128 - (totalW * scaleX) / 2;
+    let curX = 256 - (totalW * scaleX) / 2;
     const y = startY + idx * lineH;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -138,6 +145,7 @@ function makeTextDecalTexture(
   });
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -202,7 +210,7 @@ export function buildUniformRig(
   const shoulderScale = isFemale ? 0.92 : 1.08;
   const hipScale = isFemale ? 1.08 : 0.96;
 
-  const torsoGeo = new THREE.CylinderGeometry(0.21 * shoulderScale, 0.165, 0.56, 20);
+  const torsoGeo = new THREE.CylinderGeometry(0.21 * shoulderScale, 0.165, 0.56, 32);
   const torso = new THREE.Mesh(torsoGeo, topMat);
   torso.scale.set(1.06, 1, 0.62);
   torso.position.set(0, 0.94, 0);
@@ -212,7 +220,7 @@ export function buildUniformRig(
 
   // Rounded waist/hip band
   const hips = new THREE.Mesh(
-    new THREE.SphereGeometry(0.185 * hipScale, 18, 12),
+    new THREE.SphereGeometry(0.185 * hipScale, 28, 18),
     isUnified ? topMat : bottomMat
   );
   hips.scale.set(1.05, 0.55, 0.64);
@@ -222,7 +230,7 @@ export function buildUniformRig(
 
   // Rounded shoulders
   for (const side of [-1, 1]) {
-    const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), topMat);
+    const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 20, 16), topMat);
     shCap.position.set(side * 0.22 * shoulderScale, 1.18, 0);
     shCap.castShadow = true;
     group.add(shCap);
@@ -261,7 +269,7 @@ export function buildUniformRig(
   // Undershirt collar trim
   if (uniform.undershirt) {
     const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.095, 0.06, 16),
+      new THREE.CylinderGeometry(0.085, 0.095, 0.06, 28),
       undershirtMat
     );
     collar.position.set(0, 1.22, 0);
@@ -298,19 +306,19 @@ export function buildUniformRig(
 
     if (showBody) {
       const arm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.052, 0.044, 0.5, 14),
+        new THREE.CylinderGeometry(0.052, 0.044, 0.5, 24),
         skinMat
       );
       arm.position.set(0, -0.25, 0);
       arm.castShadow = true;
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), skinMat);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 20, 16), skinMat);
       hand.position.set(0, -0.51, 0);
       armPivot.add(arm, hand);
     }
 
     if (uniform.undershirt) {
       const underArm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.058, 0.05, 0.45, 14),
+        new THREE.CylinderGeometry(0.058, 0.05, 0.45, 24),
         undershirtMat
       );
       underArm.position.set(0, -0.225, 0);
@@ -319,7 +327,7 @@ export function buildUniformRig(
 
     if (uniform.wristband && side === 1) {
       const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.053, 0.053, 0.035, 14),
+        new THREE.CylinderGeometry(0.053, 0.053, 0.035, 24),
         new THREE.MeshStandardMaterial({ color: uniform.wristbandColor ?? '#ef4444' })
       );
       band.position.set(0, -0.44, 0);
@@ -328,7 +336,7 @@ export function buildUniformRig(
 
     if (uniform.handcuffs) {
       const cuff = new THREE.Mesh(
-        new THREE.TorusGeometry(0.052, 0.012, 8, 16),
+        new THREE.TorusGeometry(0.052, 0.012, 12, 24),
         cuffMat
       );
       cuff.rotation.x = Math.PI / 2;
@@ -339,7 +347,7 @@ export function buildUniformRig(
     if (sleeveFrac > 0.04) {
       const sh = 0.48 * sleeveFrac;
       const sleeve = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.066, 0.058, sh, 14),
+        new THREE.CylinderGeometry(0.066, 0.058, sh, 24),
         topMat
       );
       sleeve.position.set(0, -sh / 2, 0);
@@ -352,7 +360,7 @@ export function buildUniformRig(
   // Handcuff linking chain between wrists (front or back)
   if (uniform.handcuffs) {
     const chain = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.009, 0.009, 0.2, 8),
+      new THREE.CylinderGeometry(0.009, 0.009, 0.2, 14),
       cuffMat
     );
     chain.rotation.z = Math.PI / 2;
@@ -363,13 +371,13 @@ export function buildUniformRig(
   // Smooth Oval Head, Neck, Hair & Pillbox Hat
   if (showBody) {
     const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.068, 0.11, 14),
+      new THREE.CylinderGeometry(0.058, 0.068, 0.11, 24),
       skinMat
     );
     neck.position.set(0, 1.26, 0);
     group.add(neck);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 22, 18), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 32, 24), skinMat);
     head.scale.set(0.9, 1.08, 0.96);
     head.position.set(0, 1.46, 0);
     head.castShadow = true;
@@ -377,7 +385,7 @@ export function buildUniformRig(
 
     // Ears
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), skinMat);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), skinMat);
       ear.scale.set(0.55, 1.1, 0.8);
       ear.position.set(side * 0.148, 1.45, -0.005);
       group.add(ear);
@@ -389,11 +397,11 @@ export function buildUniformRig(
       const mouthMat = new THREE.MeshStandardMaterial({ color: 0x7c3f38, roughness: 0.6 });
 
       for (const ex of [-0.052, 0.052]) {
-        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), scleraMat);
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.022, 18, 14), scleraMat);
         sclera.scale.set(1.1, 0.85, 0.6);
         sclera.position.set(ex, 1.475, 0.142);
 
-        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), eyeMat);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), eyeMat);
         pupil.position.set(ex, 1.475, 0.154);
 
         const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.01, 0.015), hairMat);
@@ -401,7 +409,7 @@ export function buildUniformRig(
         group.add(sclera, pupil, brow);
       }
 
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 18, 14), skinMat);
       nose.scale.set(0.85, 1.15, 1.1);
       nose.position.set(0, 1.435, 0.16);
       group.add(nose);
@@ -416,7 +424,7 @@ export function buildUniformRig(
       if (hLen > 0.08) {
         const capThick = hLen <= 0.35 ? 1.02 : 1.08;
         const hairCap = new THREE.Mesh(
-          new THREE.SphereGeometry(0.166, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+          new THREE.SphereGeometry(0.166, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52),
           hairMat
         );
         hairCap.scale.set(0.92 * capThick, 1.04 * capThick, 0.98 * capThick);
@@ -433,7 +441,7 @@ export function buildUniformRig(
               0.145,
               isFemale ? 0.165 : 0.15,
               dropH,
-              16,
+              24,
               1,
               false,
               Math.PI * 0.55,
@@ -455,7 +463,7 @@ export function buildUniformRig(
       roughness: 0.72,
     });
     const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.145, 0.155, 0.095, 20),
+      new THREE.CylinderGeometry(0.145, 0.155, 0.095, 32),
       hatMat
     );
     hat.position.set(0, 1.65, -0.01);
@@ -475,7 +483,7 @@ export function buildUniformRig(
   const buildLeg = (legGrp: THREE.Group, isLeft: boolean) => {
     if (showBody) {
       const leg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.075, 0.056, 0.58, 14),
+        new THREE.CylinderGeometry(0.075, 0.056, 0.58, 24),
         skinMat
       );
       leg.position.set(0, -0.3, 0);
@@ -485,7 +493,7 @@ export function buildUniformRig(
 
     if (uniform.leggings) {
       const legging = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.062, 0.55, 14),
+        new THREE.CylinderGeometry(0.08, 0.062, 0.55, 24),
         leggingsMat
       );
       legging.position.set(0, -0.28, 0);
@@ -494,7 +502,7 @@ export function buildUniformRig(
 
     if (uniform.legcuffs) {
       const shackle = new THREE.Mesh(
-        new THREE.TorusGeometry(0.07, 0.014, 8, 16),
+        new THREE.TorusGeometry(0.07, 0.014, 12, 24),
         cuffMat
       );
       shackle.rotation.x = Math.PI / 2;
@@ -505,7 +513,7 @@ export function buildUniformRig(
     if (!isSkirt) {
       const pantH = 0.55 * bLen;
       const pant = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.088, 0.074, pantH, 16),
+        new THREE.CylinderGeometry(0.088, 0.074, pantH, 24),
         bottomMat
       );
       pant.position.set(0, -pantH / 2, 0);
@@ -535,21 +543,21 @@ export function buildUniformRig(
       const h = uniform.footwear === 'boots' ? 0.22 : 0.09;
       const y = uniform.footwear === 'boots' ? -0.49 : -0.56;
       const sole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.076, 0.078, h, 14),
+        new THREE.CylinderGeometry(0.076, 0.078, h, 24),
         footMat
       );
       sole.position.set(0, y, 0.01);
-      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), footMat);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.072, 20, 16), footMat);
       toe.scale.set(0.95, 0.65, 1.45);
       toe.position.set(0, -0.57, 0.075);
       legGrp.add(sole, toe);
     } else if (uniform.footwear === 'socks') {
       const sock = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.068, 0.064, 0.14, 14),
+        new THREE.CylinderGeometry(0.068, 0.064, 0.14, 24),
         footMat
       );
       sock.position.set(0, -0.53, 0.01);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 8), footMat);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.064, 18, 14), footMat);
       foot.scale.set(0.95, 0.55, 1.35);
       foot.position.set(0, -0.58, 0.05);
       legGrp.add(sock, foot);
@@ -557,7 +565,7 @@ export function buildUniformRig(
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.24), footMat);
       sole.position.set(0, -0.605, 0.03);
       const strap = new THREE.Mesh(
-        new THREE.TorusGeometry(0.058, 0.015, 8, 14, Math.PI),
+        new THREE.TorusGeometry(0.058, 0.015, 12, 24, Math.PI),
         footMat
       );
       strap.position.set(0, -0.58, 0.06);
@@ -571,7 +579,7 @@ export function buildUniformRig(
 
   if (uniform.legcuffs) {
     const legChain = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.009, 0.009, 0.22, 8),
+      new THREE.CylinderGeometry(0.009, 0.009, 0.22, 14),
       cuffMat
     );
     legChain.rotation.z = Math.PI / 2;
@@ -582,7 +590,7 @@ export function buildUniformRig(
   if (isSkirt) {
     // Sleek contoured oval skirt (not a wide Dalek cone)
     const skirtH = 0.54 * bLen;
-    const skirtGeo = new THREE.CylinderGeometry(0.18, 0.21 + bLen * 0.05, skirtH, 22);
+    const skirtGeo = new THREE.CylinderGeometry(0.18, 0.21 + bLen * 0.05, skirtH, 32);
     const skirt = new THREE.Mesh(skirtGeo, bottomMat);
     skirt.scale.set(1.06, 1, 0.68);
     skirt.position.set(0, 0.64 - skirtH / 2, 0);

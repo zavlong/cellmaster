@@ -177,7 +177,7 @@ export class PrisonScene {
   private wallGeo = new THREE.BoxGeometry(2, FLOOR_HEIGHT - 0.1, 2);
   private doorFrameGeo = new THREE.BoxGeometry(2, 0.45, 0.4);
   private doorLeafGeo = new THREE.BoxGeometry(1.7, FLOOR_HEIGHT - 0.6, 0.18);
-  private barGeo = new THREE.CylinderGeometry(0.05, 0.05, FLOOR_HEIGHT - 0.15, 6);
+  private barGeo = new THREE.CylinderGeometry(0.05, 0.05, FLOOR_HEIGHT - 0.15, 12);
   private stairStepGeo = new THREE.BoxGeometry(1.7, 0.24, 0.32);
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private planeHit = new THREE.Vector3();
@@ -248,11 +248,40 @@ export class PrisonScene {
     this.matStone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9 });
     this.matSand = new THREE.MeshStandardMaterial({ map: this.textures.sand, roughness: 0.96 });
     this.matGravel = new THREE.MeshStandardMaterial({ map: this.textures.gravel, roughness: 0.94 });
-    this.matConcrete = new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0x9ca3af, roughness: 0.85 });
-    this.matTile = new THREE.MeshStandardMaterial({ map: this.textures.tile, color: 0xcbd5e1, roughness: 0.65 });
-    this.matWood = new THREE.MeshStandardMaterial({ map: this.textures.wood, color: 0x8b5a3c, roughness: 0.75 });
-    this.matYard = new THREE.MeshStandardMaterial({ map: this.textures.yard, color: 0x525866, roughness: 0.9 });
-    this.matBrick = new THREE.MeshStandardMaterial({ map: this.textures.brick, roughness: 0.82 });
+    this.matConcrete = new THREE.MeshStandardMaterial({
+      map: this.textures.concrete,
+      bumpMap: this.textures.concreteBump,
+      bumpScale: 0.035,
+      color: 0x9ca3af,
+      roughness: 0.85,
+    });
+    this.matTile = new THREE.MeshStandardMaterial({
+      map: this.textures.tile,
+      bumpMap: this.textures.tileBump,
+      bumpScale: 0.045,
+      color: 0xcbd5e1,
+      roughness: 0.65,
+    });
+    this.matWood = new THREE.MeshStandardMaterial({
+      map: this.textures.wood,
+      bumpMap: this.textures.woodBump,
+      bumpScale: 0.045,
+      color: 0x8b5a3c,
+      roughness: 0.75,
+    });
+    this.matYard = new THREE.MeshStandardMaterial({
+      map: this.textures.yard,
+      bumpMap: this.textures.yardBump,
+      bumpScale: 0.035,
+      color: 0x525866,
+      roughness: 0.9,
+    });
+    this.matBrick = new THREE.MeshStandardMaterial({
+      map: this.textures.brick,
+      bumpMap: this.textures.brickBump,
+      bumpScale: 0.08,
+      roughness: 0.82,
+    });
     this.matSteel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
     this.matJailDoor = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.7 });
     this.matWoodDoor = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
@@ -283,7 +312,7 @@ export class PrisonScene {
     this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
     this.sunLight.position.set(48, 68, 42);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 160;
     const d = 48;
@@ -1361,7 +1390,7 @@ export class PrisonScene {
     }
 
     if (this.activeWireSource && this.activeWireSource.floor === this.currentFloor) {
-      const ringGeo = new THREE.RingGeometry(0.65, 0.95, 24);
+      const ringGeo = new THREE.RingGeometry(0.65, 0.95, 36);
       ringGeo.rotateX(-Math.PI / 2);
       const ring = new THREE.Mesh(
         ringGeo,
@@ -1398,7 +1427,7 @@ export class PrisonScene {
       const lineMat = new THREE.LineBasicMaterial({ color });
       this.wireOverlayGroup.add(new THREE.Line(lineGeo, lineMat));
 
-      const nodeGeo = new THREE.SphereGeometry(0.14, 10, 8);
+      const nodeGeo = new THREE.SphereGeometry(0.14, 16, 12);
       const nodeMat = new THREE.MeshBasicMaterial({ color });
       const n1 = new THREE.Mesh(nodeGeo, nodeMat);
       n1.position.copy(p1);
@@ -1540,7 +1569,7 @@ export class PrisonScene {
     const armXGeo = new THREE.BoxGeometry(1.0, 0.06, 0.18);
     const armZGeo = new THREE.BoxGeometry(0.18, 0.06, 1.0);
     const armDiagGeo = new THREE.BoxGeometry(0.18, 0.06, Math.SQRT2 * 2);
-    const ringGeo = new THREE.RingGeometry(0.55, 0.88, 20);
+    const ringGeo = new THREE.RingGeometry(0.55, 0.88, 32);
     ringGeo.rotateX(-Math.PI / 2);
 
     const hasConduit = (c: CellData | undefined): boolean => {
@@ -2231,6 +2260,8 @@ export class PrisonScene {
     if (!cached) {
       cached = new THREE.MeshStandardMaterial({
         map: base.map,
+        bumpMap: base.bumpMap,
+        bumpScale: base.bumpScale,
         color: new THREE.Color(floorColor),
         roughness: base.roughness,
       });
@@ -2266,8 +2297,18 @@ export class PrisonScene {
         metal: this.textures.metal,
         wood: this.textures.wood,
       };
+      const bumpMapLookup: Partial<Record<WallMaterial, { map: THREE.CanvasTexture; scale: number }>> = {
+        brick: { map: this.textures.brickBump, scale: 0.08 },
+        concrete: { map: this.textures.concreteWallBump, scale: 0.035 },
+        stone_brick: { map: this.textures.stoneBrickBump, scale: 0.085 },
+        metal: { map: this.textures.metalBump, scale: 0.06 },
+        wood: { map: this.textures.woodBump, scale: 0.045 },
+      };
+      const bumpInfo = bumpMapLookup[matType];
       mat = new THREE.MeshStandardMaterial({
         map: texMap[matType] ?? null,
+        bumpMap: bumpInfo?.map ?? null,
+        bumpScale: bumpInfo?.scale ?? 0,
         color,
         roughness: matType === 'metal' || matType === 'iron_bars' ? 0.35 : 0.82,
         metalness: matType === 'metal' || matType === 'iron_bars' ? 0.72 : 0.05,
@@ -2380,7 +2421,7 @@ export class PrisonScene {
         opacity: isGhost ? 0.55 : 1,
       });
       const count = Math.max(2, Math.round(paneW / 0.32));
-      const barGeo = new THREE.CylinderGeometry(0.035, 0.035, midH, 8);
+      const barGeo = new THREE.CylinderGeometry(0.035, 0.035, midH, 14);
       for (let i = 0; i < count; i++) {
         const frac = count === 1 ? 0 : (i / (count - 1) - 0.5) * (paneW - 0.18);
         const bar = new THREE.Mesh(barGeo, barMat);
@@ -2520,7 +2561,7 @@ export class PrisonScene {
     // Door frame / Gate posts
     const frameThick = 0.09;
     if (isFenceGate) {
-      const postGeo = new THREE.CylinderGeometry(0.065, 0.075, doorH, 10);
+      const postGeo = new THREE.CylinderGeometry(0.065, 0.075, doorH, 18);
       const pL = new THREE.Mesh(postGeo, frameMat);
       pL.position.set(-doorW / 2 + 0.05, doorH / 2, 0);
       const pR = new THREE.Mesh(postGeo, frameMat);
@@ -2610,7 +2651,7 @@ export class PrisonScene {
       leafGrp.add(topRail, botRail, midRail);
 
       const barCount = Math.max(3, Math.round(leafW / 0.28));
-      const barGeo = new THREE.CylinderGeometry(0.032, 0.032, doorH - 0.14, 8);
+      const barGeo = new THREE.CylinderGeometry(0.032, 0.032, doorH - 0.14, 14);
       for (let i = 0; i < barCount; i++) {
         const bx = (i / (barCount - 1)) * (leafW - 0.14) + 0.07;
         const bar = new THREE.Mesh(barGeo, leafMat);
@@ -2645,7 +2686,7 @@ export class PrisonScene {
           frame.position.set(leafW / 2, py, 0);
           leafGrp.add(frame);
           const count = 4;
-          const bGeo = new THREE.CylinderGeometry(0.02, 0.02, ph, 8);
+          const bGeo = new THREE.CylinderGeometry(0.02, 0.02, ph, 14);
           for (let i = 0; i < count; i++) {
             const bx = leafW / 2 + (i / (count - 1) - 0.5) * (pw - 0.12);
             const bar = new THREE.Mesh(bGeo, barMat);
@@ -2794,7 +2835,7 @@ export class PrisonScene {
       // Central corner/junction post
       const postRad = matType === 'fence' ? 0.065 : 0.045 + thickness * 0.04;
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(postRad, postRad * 1.1, wallH, 10),
+        new THREE.CylinderGeometry(postRad, postRad * 1.1, wallH, 18),
         mat
       );
       post.position.set(postX, wallH / 2, postZ);
@@ -2822,7 +2863,7 @@ export class PrisonScene {
           armGrp.add(topR, botR);
 
           const barRadius = 0.03 + thickness * 0.04;
-          const barGeo = new THREE.CylinderGeometry(barRadius, barRadius, wallH, 8);
+          const barGeo = new THREE.CylinderGeometry(barRadius, barRadius, wallH, 14);
           const count = Math.max(2, Math.round(edgeDist / 0.38));
           for (let i = 1; i <= count; i++) {
             const frac = i / (count + 0.3);
@@ -3072,7 +3113,7 @@ export class PrisonScene {
           grp.add(b1, b2);
         }
 
-        const coilGeo = new THREE.TorusGeometry(0.16, 0.016, 6, 12);
+        const coilGeo = new THREE.TorusGeometry(0.16, 0.016, 8, 18);
         for (let i = -3; i <= 3; i++) {
           const coil = new THREE.Mesh(coilGeo, wireMat);
           if (spanEW) {
@@ -3086,7 +3127,7 @@ export class PrisonScene {
         }
       }
       if (diagList.length > 0) {
-        const coilGeo = new THREE.TorusGeometry(0.15, 0.015, 6, 10);
+        const coilGeo = new THREE.TorusGeometry(0.15, 0.015, 8, 16);
         for (const [dx, dz] of diagList) {
           const vx = dx - postX;
           const vz = dz - postZ;
@@ -3150,7 +3191,7 @@ export class PrisonScene {
         }
 
         for (const off of [-0.75, 0.75]) {
-          const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8), insulatorMat);
+          const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 14), insulatorMat);
           ins.position.set(spanEW ? off : postX, elecY + 0.05, spanEW ? postZ : off);
           grp.add(ins);
         }
@@ -3367,7 +3408,16 @@ export class PrisonScene {
     const baseTex = this.textures.concrete.clone();
     baseTex.repeat.set(this.gridW, this.gridH);
     baseTex.needsUpdate = true;
-    const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, color: 0x9ca3af, roughness: 0.85 });
+    const baseBump = this.textures.concreteBump.clone();
+    baseBump.repeat.set(this.gridW, this.gridH);
+    baseBump.needsUpdate = true;
+    const baseMat = new THREE.MeshStandardMaterial({
+      map: baseTex,
+      bumpMap: baseBump,
+      bumpScale: 0.035,
+      color: 0x9ca3af,
+      roughness: 0.85,
+    });
 
     this.lastUtilityNet = computeUtilityNetworks(grid);
     for (const fRows of this.tileMeshes) {
