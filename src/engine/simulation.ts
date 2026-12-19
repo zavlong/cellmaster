@@ -6,6 +6,7 @@ import {
   GridCoord,
   Inmate,
   NUM_FLOORS,
+  PlayerControlState,
   PrisonConfig,
   PrisonRules,
   PrisonStats,
@@ -84,6 +85,7 @@ export interface SimContext {
   noGuardWarningCooldown?: number;
   utilityAlertCooldown?: number;
   canteenAlertCooldown?: number;
+  playerControl?: PlayerControlState | null;
 }
 
 export function formatGameTime(totalMinutes: number): {
@@ -358,7 +360,7 @@ export function computeStats(ctx: SimContext): PrisonStats {
   };
 }
 
-function applyInfraction(
+export function applyInfraction(
   ctx: SimContext,
   inm: Inmate,
   infractionId: string,
@@ -1244,6 +1246,13 @@ export function stepSimulation(
       }
     }
 
+    // Player-controlled inmate: keep needs/health/suppression/metal-detectors ticking, skip AI control
+    const isPlayerInmate =
+      ctx.playerControl?.mode === 'fp_inmate' && ctx.playerControl.entityId === inm.id;
+    if (isPlayerInmate) {
+      continue;
+    }
+
     // Hold inmates awaiting intake or escort
     if (inm.status === 'escorted' || inm.handcuffed || isInmateInIntake(inm)) {
       if (guardCount === 0 && !inm.escortGuardId) {
@@ -1401,6 +1410,9 @@ export function stepSimulation(
     Boolean(ctx.rules.rollCallHours?.includes(newHour)) && currentMinuteOfHour < 25;
 
   for (const st of ctx.staff) {
+    if (ctx.playerControl?.mode === 'fp_guard' && ctx.playerControl.entityId === st.id) {
+      continue;
+    }
     if (st.role === 'guard') {
       stepGuardAI(
         ctx,

@@ -18,6 +18,16 @@ export interface PrisonConfig {
 
 export type CameraMode = 'topdown' | 'isometric' | 'exterior' | 'firstperson';
 
+export type PlayMode = 'architect' | 'fp_guard' | 'fp_inmate';
+
+export interface PlayerControlState {
+  mode: 'fp_guard' | 'fp_inmate';
+  entityId: string;
+  escaped?: boolean;
+  lastActionMsg?: string;
+  lastActionTime?: number;
+}
+
 export type WallMaterial =
   | 'brick'
   | 'concrete'

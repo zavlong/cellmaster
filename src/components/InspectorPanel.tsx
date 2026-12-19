@@ -54,6 +54,7 @@ interface InspectorPanelProps {
   onOpenProfile?: (id: string) => void;
   onSelectInmate?: (id: string) => void;
   onAssignJob?: (inmateId: string, job: InmateJob) => void;
+  onPossessEntity?: (type: 'guard' | 'inmate', id: string) => void;
   onSetDoorLockMode?: (
     coord: GridCoord,
     kind: 'controller' | 'door',
@@ -86,6 +87,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onOpenProfile,
   onSelectInmate,
   onAssignJob,
+  onPossessEntity,
   onSetDoorLockMode,
   onStartWireController,
 }) => {
@@ -453,6 +455,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <Video className="w-4 h-4" />
             <span>{isFollowing ? 'Following (Click to Stop)' : 'Follow Staff Cam'}</span>
           </button>
+          {staff.role === 'guard' && onPossessEntity && (
+            <button
+              onClick={() => onPossessEntity('guard', staff.id)}
+              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xs prison-heading font-bold transition bg-[#166534] hover:bg-[#14532d] text-[#faf6ec] cursor-pointer"
+            >
+              <Shield className="w-4 h-4" />
+              <span>Play as This Guard</span>
+            </button>
+          )}
         </div>
         </div>
       </aside>
@@ -638,6 +649,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <Video className="w-4 h-4" />
           <span>{isFollowing ? 'Following Inmate (Stop)' : 'Follow Inmate Camera'}</span>
         </button>
+
+        {onPossessEntity && (
+          <button
+            onClick={() => onPossessEntity('inmate', inmate.id)}
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xs prison-heading font-bold transition bg-[#b45309] hover:bg-[#92400e] text-[#faf6ec] cursor-pointer"
+          >
+            <User className="w-4 h-4" />
+            <span>Play as This Inmate</span>
+          </button>
+        )}
 
         <div className="grid grid-cols-2 gap-1.5">
           <button

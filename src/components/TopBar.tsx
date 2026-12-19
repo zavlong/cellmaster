@@ -73,6 +73,7 @@ interface TopBarProps {
   checklistOpen?: boolean;
   onToggleChecklist?: () => void;
   checklistSummary?: { done: number; total: number };
+  onEnterPlayMode?: (mode: 'fp_guard' | 'fp_inmate') => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = React.memo(({
@@ -109,6 +110,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   checklistOpen = false,
   onToggleChecklist,
   checklistSummary,
+  onEnterPlayMode,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const regimeInfo = REGIME_META[currentRegime];
@@ -368,6 +370,27 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
+          {onEnterPlayMode && (
+            <>
+              <div className="h-4 w-px bg-[#8e7f64]/40 mx-0.5" />
+              <button
+                onClick={() => onEnterPlayMode('fp_guard')}
+                title="First-Person Game Mode: Play as Guard"
+                aria-label="First-Person Game Mode: Play as Guard"
+                className="w-7 h-6 flex items-center justify-center rounded-xs bg-[#1f3a5f] hover:bg-[#162b47] text-[#faf6ec] transition cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => onEnterPlayMode('fp_inmate')}
+                title="First-Person Game Mode: Play as Inmate"
+                aria-label="First-Person Game Mode: Play as Inmate"
+                className="w-7 h-6 flex items-center justify-center rounded-xs bg-[#b45309] hover:bg-[#92400e] text-[#faf6ec] transition cursor-pointer"
+              >
+                <Footprints className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Utility Overlay Toggles */}

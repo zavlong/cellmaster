@@ -168,6 +168,8 @@ export class PrisonScene {
   private fpPos = new THREE.Vector3(32, 1.7, 46);
   private fpYaw = Math.PI;
   private fpPitch = -0.05;
+  private fpControlActive = false;
+  private fpHiddenEntityId: string | null = null;
 
   // Input state
   private keys = new Set<string>();
@@ -430,6 +432,14 @@ export class PrisonScene {
     const onPointerDown = (e: PointerEvent) => {
       this.lastPointer = { x: e.clientX, y: e.clientY };
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (this.fpControlActive) {
+        if (e.button === 0 && document.pointerLockElement !== dom) {
+          dom.requestPointerLock?.();
+        } else if (e.button === 2 || e.button === 1) {
+          this.isDraggingLook = true;
+        }
+        return;
+      }
       if (e.shiftKey && (e.button === 0 || e.button === 2) && this.cameraMode !== 'firstperson') {
         const tile = this.raycastFloorPlane(e);
         if (tile) {
@@ -480,6 +490,11 @@ export class PrisonScene {
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (this.fpControlActive && document.pointerLockElement === dom) {
+        this.fpYaw -= e.movementX * 0.0028;
+        this.fpPitch = Math.max(-1.2, Math.min(1.1, this.fpPitch - e.movementY * 0.0028));
+        return;
+      }
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
@@ -533,6 +548,11 @@ export class PrisonScene {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (this.fpControlActive) {
+        this.isDraggingLook = false;
+        this.isDraggingBuild = false;
+        return;
+      }
       const moved = Math.hypot(
         e.clientX - this.pointerDownPos.x,
         e.clientY - this.pointerDownPos.y
@@ -1806,6 +1826,50 @@ export class PrisonScene {
       }
     }
     this.flushDirtyChunks();
+  }
+
+  public setFirstPersonControl(active: boolean, hiddenEntityId: string | null) {
+    this.fpControlActive = active;
+    this.fpHiddenEntityId = hiddenEntityId;
+    if (!active && document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock?.();
+    }
+    if (active) {
+      this.hoverMesh.visible = false;
+      this.previewGroup.visible = false;
+      this.pastePreviewGroup.visible = false;
+    }
+  }
+
+  public setFirstPersonPose(
+    worldX: number,
+    worldY: number,
+    worldZ: number,
+    yaw?: number,
+    pitch?: number
+  ) {
+    this.fpPos.set(worldX, worldY, worldZ);
+    if (yaw !== undefined) this.fpYaw = yaw;
+    if (pitch !== undefined) this.fpPitch = pitch;
+  }
+
+  public getFirstPersonInput(): {
+    forward: number;
+    right: number;
+    sprint: boolean;
+    yaw: number;
+    pitch: number;
+  } {
+    const forward = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+    const right = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    return {
+      forward,
+      right,
+      sprint,
+      yaw: this.fpYaw,
+      pitch: this.fpPitch,
+    };
   }
 
   public setFollowEntity(id: string | null) {
@@ -4123,7 +4187,11 @@ export class PrisonScene {
       }
 
       rig.group.visible =
-        this.cameraMode === 'firstperson' ? true : floor <= this.currentFloor;
+        id === this.fpHiddenEntityId
+          ? false
+          : this.cameraMode === 'firstperson'
+          ? true
+          : floor <= this.currentFloor;
 
       const targetX = x * 2;
       const targetY = floor * FLOOR_HEIGHT;
@@ -4360,26 +4428,28 @@ export class PrisonScene {
 
     if (this.cameraMode === 'firstperson') {
       if (!this.followId) {
-        const fwdX = -Math.sin(this.fpYaw);
-        const fwdZ = -Math.cos(this.fpYaw);
-        const rightX = Math.cos(this.fpYaw);
-        const rightZ = -Math.sin(this.fpYaw);
+        if (!this.fpControlActive) {
+          const fwdX = -Math.sin(this.fpYaw);
+          const fwdZ = -Math.cos(this.fpYaw);
+          const rightX = Math.cos(this.fpYaw);
+          const rightZ = -Math.sin(this.fpYaw);
 
-        if (this.keys.has('KeyW')) {
-          this.fpPos.x += fwdX * panSpeed;
-          this.fpPos.z += fwdZ * panSpeed;
-        }
-        if (this.keys.has('KeyS')) {
-          this.fpPos.x -= fwdX * panSpeed;
-          this.fpPos.z -= fwdZ * panSpeed;
-        }
-        if (this.keys.has('KeyA')) {
-          this.fpPos.x -= rightX * panSpeed;
-          this.fpPos.z -= rightZ * panSpeed;
-        }
-        if (this.keys.has('KeyD')) {
-          this.fpPos.x += rightX * panSpeed;
-          this.fpPos.z += rightZ * panSpeed;
+          if (this.keys.has('KeyW')) {
+            this.fpPos.x += fwdX * panSpeed;
+            this.fpPos.z += fwdZ * panSpeed;
+          }
+          if (this.keys.has('KeyS')) {
+            this.fpPos.x -= fwdX * panSpeed;
+            this.fpPos.z -= fwdZ * panSpeed;
+          }
+          if (this.keys.has('KeyA')) {
+            this.fpPos.x -= rightX * panSpeed;
+            this.fpPos.z -= rightZ * panSpeed;
+          }
+          if (this.keys.has('KeyD')) {
+            this.fpPos.x += rightX * panSpeed;
+            this.fpPos.z += rightZ * panSpeed;
+          }
         }
         if (this.keys.has('KeyQ')) this.fpYaw += 1.8 * dt;
         if (this.keys.has('KeyE')) this.fpYaw -= 1.8 * dt;

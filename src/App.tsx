@@ -4,6 +4,7 @@ import {
   CameraMode,
   DemolishTarget,
   DoorLockMode,
+  FLOOR_HEIGHT,
   FloorLine,
   FloorTileType,
   FurnitureGroup,
@@ -11,6 +12,7 @@ import {
   GridCoord,
   InmateJob,
   NUM_FLOORS,
+  PlayMode,
   PrisonRules,
   RemoteWireLink,
   SectorAccess,
@@ -53,6 +55,7 @@ import { createStarterPrison } from './engine/initialPrison';
 import { computeEnclosedIndoorMask, syncAutoFloorsFromFloor } from './engine/autoFloor';
 import { deserializePrisonFile, serializePrisonFile } from './engine/prisonFile';
 import {
+  applyInfraction,
   computeStats,
   formatGameTime,
   pushNotification,
@@ -60,8 +63,17 @@ import {
   spawnInmateIntake,
   stepSimulation,
 } from './engine/simulation';
+import {
+  enterFirstPersonMode,
+  exitFirstPersonMode,
+  FirstPersonActionType,
+  getFirstPersonPrompt,
+  performFirstPersonAction,
+  stepFirstPersonPlayer,
+} from './engine/firstPersonMode';
 import { PrisonScene } from './renderer/PrisonScene';
 import { TopBar } from './components/TopBar';
+import { FirstPersonHud } from './components/FirstPersonHud';
 import { BuildDock } from './components/BuildDock';
 import { InspectorPanel, DoorControlSelection } from './components/InspectorPanel';
 import { RulesModal } from './components/RulesModal';
@@ -237,6 +249,9 @@ export function App() {
   const [showZones, setShowZones] = useState<boolean>(true);
   const [checklistOpen, setChecklistOpen] = useState<boolean>(true);
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
+  const [playMode, setPlayMode] = useState<PlayMode>('architect');
+  const playModeRef = useRef<PlayMode>('architect');
+  playModeRef.current = playMode;
   const [tool, setTool] = useState<BuildToolSelection>({
     category: 'inspect',
     id: 'select',
@@ -2125,6 +2140,7 @@ export function App() {
 
     let lastSim = performance.now();
     let lastHud = performance.now();
+    let lastFpFloor = -1;
     let raf = 0;
 
     const loop = () => {
@@ -2135,6 +2151,30 @@ export function App() {
 
       const ctx = simRef.current!;
       stepSimulation(ctx, dt, speedRef.current);
+
+      if (playModeRef.current !== 'architect' && ctx.playerControl) {
+        const input = sc.getFirstPersonInput();
+        stepFirstPersonPlayer(ctx, input, dt);
+        const pc = ctx.playerControl;
+        const ent =
+          pc.mode === 'fp_guard'
+            ? ctx.staff.find((s) => s.id === pc.entityId)
+            : ctx.inmates.find((i) => i.id === pc.entityId);
+        if (ent) {
+          sc.setFirstPersonPose(
+            ent.x * 2,
+            ent.floor * FLOOR_HEIGHT + 1.62,
+            ent.z * 2
+          );
+          if (ent.floor !== lastFpFloor) {
+            lastFpFloor = ent.floor;
+            setCurrentFloor(ent.floor);
+            sc.setFloor(ent.floor);
+          }
+        }
+      } else {
+        lastFpFloor = -1;
+      }
 
       const { hour } = formatGameTime(ctx.gameMinutes);
       sc.updateLighting(hour, ctx.rules.lightsOutAtNight, ctx.rules.lightSchedule);
@@ -2169,7 +2209,8 @@ export function App() {
         );
       }
 
-      if (speedRef.current > 0 && now - lastHud > 250) {
+      const hudInterval = playModeRef.current !== 'architect' ? 140 : 250;
+      if ((speedRef.current > 0 || playModeRef.current !== 'architect') && now - lastHud > hudInterval) {
         lastHud = now;
         setHudTick((t) => t + 1);
       }
@@ -2281,6 +2322,31 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (playModeRef.current !== 'architect') {
+        const actionMap: Record<string, FirstPersonActionType> = {
+          KeyF: 'interact',
+          Digit1: 'slot1',
+          Digit2: 'slot2',
+          Digit3: 'slot3',
+          Digit4: 'slot4',
+        };
+        const mapped = actionMap[e.code];
+        if (mapped && simRef.current && sceneRef.current) {
+          e.preventDefault();
+          const res = performFirstPersonAction(
+            simRef.current,
+            mapped,
+            sceneRef.current.getFirstPersonInput().yaw,
+            applyInfraction
+          );
+          if (res.floorChanged !== undefined) {
+            setCurrentFloor(res.floorChanged);
+            sceneRef.current.setFloor(res.floorChanged);
+          }
+          setHudTick((t) => t + 1);
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
         const ctx = simRef.current;
         const sc = sceneRef.current;
@@ -2793,6 +2859,79 @@ export function App() {
     }
   }, []);
 
+  const handleEnterPlayMode = useCallback(
+    (mode: 'fp_guard' | 'fp_inmate', preferredId?: string | null) => {
+      const c = simRef.current;
+      const sc = sceneRef.current;
+      if (!c || !sc) return;
+      const ctrl = enterFirstPersonMode(c, mode, preferredId);
+      if (!ctrl) return;
+      const ent =
+        ctrl.mode === 'fp_guard'
+          ? c.staff.find((s) => s.id === ctrl.entityId)
+          : c.inmates.find((i) => i.id === ctrl.entityId);
+      setPlayMode(mode);
+      playModeRef.current = mode;
+      setCameraMode('firstperson');
+      setSelectedEntity(null);
+      setSelectedCellCoord(null);
+      setFollowId(null);
+      setRulesOpen(false);
+      setDirectoryOpen(false);
+      setStaffDirectoryOpen(false);
+      setProfileInmateId(null);
+      sc.setFollowEntity(null);
+      sc.setCameraMode('firstperson');
+      sc.setFirstPersonControl(true, ctrl.entityId);
+      if (ent) {
+        setCurrentFloor(ent.floor);
+        sc.setFloor(ent.floor);
+        sc.setFirstPersonPose(
+          ent.x * 2,
+          ent.floor * FLOOR_HEIGHT + 1.62,
+          ent.z * 2,
+          ent.facing - Math.PI,
+          -0.04
+        );
+      }
+      if (speedRef.current === 0) setSpeed(1);
+      setHudTick((t) => t + 1);
+    },
+    []
+  );
+
+  const handleExitPlayMode = useCallback(() => {
+    const c = simRef.current;
+    const sc = sceneRef.current;
+    if (c) exitFirstPersonMode(c);
+    setPlayMode('architect');
+    playModeRef.current = 'architect';
+    setCameraMode('isometric');
+    sc?.setFirstPersonControl(false, null);
+    sc?.setCameraMode('isometric');
+    setHudTick((t) => t + 1);
+  }, []);
+
+  const handleFirstPersonAction = useCallback(
+    (action: FirstPersonActionType) => {
+      const c = simRef.current;
+      const sc = sceneRef.current;
+      if (!c || !sc || playModeRef.current === 'architect') return;
+      const res = performFirstPersonAction(
+        c,
+        action,
+        sc.getFirstPersonInput().yaw,
+        applyInfraction
+      );
+      if (res.floorChanged !== undefined) {
+        setCurrentFloor(res.floorChanged);
+        sc.setFloor(res.floorChanged);
+      }
+      setHudTick((t) => t + 1);
+    },
+    []
+  );
+
   const handleSetFloor = (f: number) => {
     setCurrentFloor(f);
     sceneRef.current?.setFloor(f);
@@ -2907,6 +3046,33 @@ export function App() {
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* HUD Overlay */}
+      {playMode !== 'architect' && ctx.playerControl ? (
+        <FirstPersonHud
+          control={ctx.playerControl}
+          inmate={
+            ctx.playerControl.mode === 'fp_inmate'
+              ? ctx.inmates.find((i) => i.id === ctx.playerControl!.entityId) ?? null
+              : null
+          }
+          guard={
+            ctx.playerControl.mode === 'fp_guard'
+              ? ctx.staff.find((s) => s.id === ctx.playerControl!.entityId) ?? null
+              : null
+          }
+          timeStr={timeStr}
+          currentRegime={currentRegime}
+          prompt={
+            sceneRef.current
+              ? getFirstPersonPrompt(ctx, sceneRef.current.getFirstPersonInput().yaw)
+              : { key: '', label: '', kind: 'none' }
+          }
+          emergencyLockdown={ctx.rules.emergencyLockdown}
+          waitingDoorCount={ctx.inmates.filter((i) => Boolean(i.waitingDoor)).length}
+          fightingCount={ctx.inmates.filter((i) => i.status === 'fighting').length}
+          onAction={handleFirstPersonAction}
+          onExit={handleExitPlayMode}
+        />
+      ) : (
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
         {/* Top Bar */}
         <TopBar
@@ -2920,6 +3086,7 @@ export function App() {
           currentFloor={currentFloor}
           onSetFloor={handleSetFloor}
           unlockedFloors={unlockedFloors}
+          onEnterPlayMode={(m) => handleEnterPlayMode(m)}
           onAddFloor={() => {
             setUnlockedFloors((prev) => {
               const nextCount = Math.min(NUM_FLOORS, prev + 1);
@@ -3085,6 +3252,9 @@ export function App() {
             onSearchInmate={handleSearchInmate}
             onPunishInmate={handlePunishInmate}
             onAssignJob={handleAssignInmateJob}
+            onPossessEntity={(type, id) =>
+              handleEnterPlayMode(type === 'guard' ? 'fp_guard' : 'fp_inmate', id)
+            }
             onOpenProfile={(id) => setProfileInmateId(id)}
             onSelectInmate={(id) => {
               setSelectedCellCoord(null);
@@ -3188,6 +3358,7 @@ export function App() {
           />
         </div>
       </div>
+      )}
 
       {/* Rules & Regime Modal */}
       <RulesModal
