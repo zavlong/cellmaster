@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const CHUNK_SIZE = 16;
+export const CHUNK_SIZE = 8;
 
 function materialKey(mat: THREE.Material): string {
   const m = mat as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial;
@@ -38,11 +38,17 @@ export class MaterialPool {
   private readonly pool = new Map<string, THREE.Material>();
 
   public getShared(mat: THREE.Material): { key: string; material: THREE.Material } {
+    const cachedKey = mat.userData?.pooledKey as string | undefined;
+    if (cachedKey) {
+      const hit = this.pool.get(cachedKey);
+      if (hit) return { key: cachedKey, material: hit };
+    }
     const key = materialKey(mat);
     let shared = this.pool.get(key);
     if (!shared) {
       shared = mat.clone();
       shared.userData.shared = true;
+      shared.userData.pooledKey = key;
       this.pool.set(key, shared);
     }
     return { key, material: shared };

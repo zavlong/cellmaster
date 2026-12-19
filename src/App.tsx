@@ -770,12 +770,14 @@ export function App() {
 
         if (target === 'walls' || target === 'all') {
           const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
-          for (const uc of upperChanged) {
-            sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+          if (upperChanged.length > 0) {
+            sc.rebuildTilesDirect(ctx.grid, floor + 1, upperChanged);
           }
         }
-        sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
-        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+        sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, target === 'walls' || target === 'all' || target === 'floors');
+        if (target === 'furniture' || target === 'walls' || target === 'all') {
+          sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+        }
         manualRotRef.current = false;
         setHudTick((t) => t + 1);
         return;
@@ -866,11 +868,13 @@ export function App() {
         cell.flipZ = activeTool.flipZ;
         cell.offsetY = activeTool.offsetY;
         const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
-        for (const uc of upperChanged) {
-          sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+        if (upperChanged.length > 0) {
+          sc.rebuildTilesDirect(ctx.grid, floor + 1, upperChanged);
         }
         sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
-        sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+        if (activeTool.id === 'wall_outer' && activeTool.electrified) {
+          sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
+        }
         manualRotRef.current = false;
         setHudTick((t) => t + 1);
         return;
@@ -989,7 +993,7 @@ export function App() {
             ? 'solitary'
             : undefined;
       }
-      sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
+      sc.rebuildTileAndNeighbors(ctx.grid, floor, x, z, false);
       if (utilityViewRef.current === 'security') {
         sc.refreshUtilityOverlay(ctx.grid);
       }
@@ -1690,15 +1694,24 @@ export function App() {
             demolishTarget === 'all')
         ) {
           const upperChanged = syncAutoFloorsFromFloor(ctx.grid, floor);
-          for (const uc of upperChanged) {
-            sc.rebuildTile(ctx.grid[floor + 1][uc.z][uc.x]);
+          if (upperChanged.length > 0) {
+            sc.rebuildTilesDirect(ctx.grid, floor + 1, upperChanged);
           }
         }
-        sc.rebuildTilesBatch(ctx.grid, floor, changedCoords);
+        sc.rebuildTilesBatch(
+          ctx.grid,
+          floor,
+          changedCoords,
+          activeTool.category !== 'zones'
+        );
       }
       if (activeTool.category === 'utilities' || utilityViewRef.current === 'security') {
         sc.refreshUtilityOverlay(ctx.grid, computeUtilityNetworks(ctx.grid));
-      } else if (changedCoords.length > 0) {
+      } else if (
+        changedCoords.length > 0 &&
+        (activeTool.id === 'demolish' ||
+          (activeTool.id === 'wall_outer' && activeTool.electrified))
+      ) {
         sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
       }
       if (linesModified) {
@@ -1755,7 +1768,7 @@ export function App() {
         } else if (zCell.zone !== 'none' || zCell.securityZone) {
           zCell.zone = 'none';
           zCell.securityZone = undefined;
-          sceneRef.current?.rebuildTileAndNeighbors(ctx.grid, floor, x, z);
+          sceneRef.current?.rebuildTileAndNeighbors(ctx.grid, floor, x, z, false);
           if (utilityViewRef.current === 'security') {
             sceneRef.current?.refreshUtilityOverlay(ctx.grid);
           }

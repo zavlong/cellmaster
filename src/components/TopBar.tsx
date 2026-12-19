@@ -63,7 +63,7 @@ interface TopBarProps {
   fps?: number | null;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   timeStr,
   currentRegime,
   speed,
@@ -448,4 +448,4 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
     </header>
   );
-};
+});

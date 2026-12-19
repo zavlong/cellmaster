@@ -102,7 +102,13 @@ export class PrisonScene {
   private inmateUniformKeys = new Map<string, string>();
   private hoverMesh: THREE.Mesh;
   private previewGroup = new THREE.Group();
+  private lastPreviewKey: string | null = null;
   private dragPreviewGroup = new THREE.Group();
+  private dragBoxGeo = new THREE.BoxGeometry(1.94, 0.28, 1.94);
+  private dragPreviewMats = new Map<number, THREE.MeshBasicMaterial>();
+  private dragDummy = new THREE.Object3D();
+  private ceilingGeo = new THREE.BoxGeometry(2, 0.08, 2);
+  private ceilingMats = new Map<string, THREE.MeshStandardMaterial>();
   private floorLinesGroup = new THREE.Group();
   private floorLinePreviewGroup = new THREE.Group();
   private areaSelectGroup = new THREE.Group();
@@ -215,6 +221,8 @@ export class PrisonScene {
       this.doorLeafGeo,
       this.barGeo,
       this.stairStepGeo,
+      this.dragBoxGeo,
+      this.ceilingGeo,
     ]) {
       this.sharedGeos.add(g);
     }
@@ -701,29 +709,73 @@ export class PrisonScene {
 
   public setPreviewTool(tool: BuildToolSelection | null) {
     this.previewTool = tool;
+    this.lastPreviewKey = null;
     this.refreshPreview();
   }
 
+  private getWallNeighborMask(floor: number, x: number, z: number): number {
+    const fGrid = this.gridRef?.[floor];
+    if (!fGrid) return 0;
+    let mask = 0;
+    const dirs = [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ];
+    for (let i = 0; i < dirs.length; i++) {
+      const nb = fGrid[z + dirs[i][1]]?.[x + dirs[i][0]];
+      if (nb && (isWallTile(nb.tile) || isDoorTile(nb.tile)) && nb.wallAutoConnect !== false) {
+        mask |= 1 << i;
+      }
+    }
+    return mask;
+  }
+
   private refreshPreview() {
-    this.clearGroup(this.previewGroup);
     if (!this.hoveredTile || !this.previewTool || this.previewTool.category === 'inspect') {
+      this.clearGroup(this.previewGroup);
+      this.lastPreviewKey = null;
       this.previewGroup.visible = false;
       return;
     }
 
     const { x, z } = this.hoveredTile;
     const f = this.currentFloor;
-    this.previewGroup.position.set(x * 2, f * FLOOR_HEIGHT, z * 2);
-
     const t = this.previewTool;
+    const isOuter = t.id === 'wall_outer';
+    const invalidFloor = isOuter && f > 0;
+    const isConnectable =
+      t.category === 'structure' &&
+      (t.id === 'wall' ||
+        t.id === 'wall_inner' ||
+        t.id === 'wall_outer' ||
+        t.id === 'window' ||
+        t.id === 'door_jail' ||
+        t.id === 'door_wooden' ||
+        t.id === 'door_fence');
+    const nbMask = isConnectable ? this.getWallNeighborMask(f, x, z) : 0;
+    const previewKey = `${JSON.stringify(t)}|${invalidFloor ? 1 : 0}|${nbMask}`;
+
+    this.previewGroup.position.set(x * 2, f * FLOOR_HEIGHT, z * 2);
+    if (previewKey === this.lastPreviewKey && this.previewGroup.children.length > 0) {
+      this.previewGroup.visible = true;
+      return;
+    }
+
+    this.clearGroup(this.previewGroup);
+    this.lastPreviewKey = previewKey;
+
     let built: THREE.Group | null = null;
 
     if (
       t.category === 'structure' &&
       (t.id === 'wall' || t.id === 'wall_inner' || t.id === 'wall_outer' || t.id === 'window')
     ) {
-      const isOuter = t.id === 'wall_outer';
-      const invalidFloor = isOuter && f > 0;
       const fakeCell: CellData = {
         floor: f,
         x,
@@ -793,10 +845,15 @@ export class PrisonScene {
       built.add(fMesh);
       built.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
-          const m = ((obj as THREE.Mesh).material as THREE.Material).clone();
-          m.transparent = true;
-          m.opacity = 0.55;
-          (obj as THREE.Mesh).material = m;
+          const mesh = obj as THREE.Mesh;
+          if (!Array.isArray(mesh.material)) {
+            const tmp = mesh.material.clone();
+            tmp.transparent = true;
+            tmp.opacity = 0.55;
+            const { material: pooled } = this.materialPool.getShared(tmp);
+            tmp.dispose();
+            mesh.material = pooled;
+          }
         }
       });
     } else if (
@@ -838,6 +895,7 @@ export class PrisonScene {
       this.previewGroup.add(built);
       this.previewGroup.visible = true;
     } else {
+      this.lastPreviewKey = null;
       this.previewGroup.visible = false;
     }
   }
@@ -914,6 +972,11 @@ export class PrisonScene {
   }
 
   private refreshDragPreview() {
+    for (const child of this.dragPreviewGroup.children) {
+      if ((child as THREE.InstancedMesh).isInstancedMesh) {
+        (child as THREE.InstancedMesh).dispose();
+      }
+    }
     this.clearGroup(this.dragPreviewGroup);
     this.clearGroup(this.floorLinePreviewGroup);
     this.floorLinePreviewGroup.visible = false;
@@ -955,20 +1018,29 @@ export class PrisonScene {
         : this.previewTool?.id === 'power_cable'
           ? 0xfacc15
           : 0x38bdf8;
-    const mat = new THREE.MeshBasicMaterial({
-      color: previewColor,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    });
-    const geo = new THREE.BoxGeometry(1.94, 0.28, 1.94);
-    const y = this.currentFloor * FLOOR_HEIGHT + 0.16;
-
-    for (const c of coords) {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(c.x * 2, y, c.z * 2);
-      this.dragPreviewGroup.add(m);
+    let mat = this.dragPreviewMats.get(previewColor);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color: previewColor,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      mat.userData.shared = true;
+      this.dragPreviewMats.set(previewColor, mat);
     }
+    const y = this.currentFloor * FLOOR_HEIGHT + 0.16;
+    const inst = new THREE.InstancedMesh(this.dragBoxGeo, mat, coords.length);
+    for (let i = 0; i < coords.length; i++) {
+      const c = coords[i];
+      this.dragDummy.position.set(c.x * 2, y, c.z * 2);
+      this.dragDummy.rotation.set(0, 0, 0);
+      this.dragDummy.scale.set(1, 1, 1);
+      this.dragDummy.updateMatrix();
+      inst.setMatrixAt(i, this.dragDummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    this.dragPreviewGroup.add(inst);
     this.dragPreviewGroup.visible = true;
   }
 
@@ -3106,8 +3178,7 @@ export class PrisonScene {
     const old = this.ceilingMeshes[floor];
     if (old) {
       this.floorGroups[floor].remove(old);
-      old.geometry.dispose();
-      (old.material as THREE.Material).dispose();
+      old.dispose();
       this.ceilingMeshes[floor] = null;
     }
     if (!this.gridRef) return;
@@ -3141,23 +3212,32 @@ export class PrisonScene {
 
     if (indoorTiles.length === 0) return;
 
-    const geo = new THREE.BoxGeometry(2, 0.08, 2);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      roughness: 0.85,
-      transparent: true,
-      opacity:
-        this.cameraMode === 'exterior'
-          ? 1.0
-          : this.cameraMode === 'firstperson'
-          ? 0.95
-          : floor === this.currentFloor
-          ? 0.13
-          : 0.35,
-      depthWrite: this.cameraMode === 'firstperson' || this.cameraMode === 'exterior',
-    });
-    const inst = new THREE.InstancedMesh(geo, mat, indoorTiles.length);
-    const dummy = new THREE.Object3D();
+    const opacity =
+      this.cameraMode === 'exterior'
+        ? 1.0
+        : this.cameraMode === 'firstperson'
+        ? 0.95
+        : floor === this.currentFloor
+        ? 0.13
+        : 0.35;
+    const depthWrite = this.cameraMode === 'firstperson' || this.cameraMode === 'exterior';
+    const matKey = `${opacity.toFixed(2)}_${depthWrite ? 1 : 0}`;
+    let mat = this.ceilingMats.get(matKey);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.85,
+        transparent: true,
+        opacity,
+        depthWrite,
+      });
+      mat.userData.shared = true;
+      this.ceilingMats.set(matKey, mat);
+    }
+    const inst = new THREE.InstancedMesh(this.ceilingGeo, mat, indoorTiles.length);
+    const dummy = this.dragDummy;
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
     for (let i = 0; i < indoorTiles.length; i++) {
       const { x, z } = indoorTiles[i];
       dummy.position.set(x * 2, FLOOR_HEIGHT - 0.05, z * 2);
@@ -3170,7 +3250,27 @@ export class PrisonScene {
     this.ceilingMeshes[floor] = inst;
   }
 
-  public rebuildTileAndNeighbors(grid: CellData[][][], floor: number, x: number, z: number) {
+  public rebuildTilesDirect(
+    grid: CellData[][][],
+    floor: number,
+    coords: Array<{ x: number; z: number }>
+  ) {
+    if (coords.length === 0) return;
+    this.gridRef = grid;
+    for (const { x, z } of coords) {
+      const cell = grid[floor]?.[z]?.[x];
+      if (cell) this.rebuildTile(cell, true);
+    }
+    this.flushDirtyChunks();
+  }
+
+  public rebuildTileAndNeighbors(
+    grid: CellData[][][],
+    floor: number,
+    x: number,
+    z: number,
+    updateCeilings = true
+  ) {
     this.gridRef = grid;
     this.rebuildTile(grid[floor][z][x], true);
     const dirs = [
@@ -3194,9 +3294,11 @@ export class PrisonScene {
       }
     }
     this.flushDirtyChunks();
-    this.rebuildCeilingsForFloor(floor);
-    if (floor > 0) {
-      this.rebuildCeilingsForFloor(floor - 1);
+    if (updateCeilings) {
+      this.rebuildCeilingsForFloor(floor);
+      if (floor > 0) {
+        this.rebuildCeilingsForFloor(floor - 1);
+      }
     }
     this.updateFloorVisibility();
   }
@@ -3204,7 +3306,8 @@ export class PrisonScene {
   public rebuildTilesBatch(
     grid: CellData[][][],
     floor: number,
-    coords: Array<{ x: number; z: number }>
+    coords: Array<{ x: number; z: number }>,
+    updateCeilings = true
   ) {
     if (coords.length === 0) return;
     this.gridRef = grid;
@@ -3238,15 +3341,18 @@ export class PrisonScene {
       }
     }
     this.flushDirtyChunks();
-    this.rebuildCeilingsForFloor(floor);
-    if (floor > 0) {
-      this.rebuildCeilingsForFloor(floor - 1);
+    if (updateCeilings) {
+      this.rebuildCeilingsForFloor(floor);
+      if (floor > 0) {
+        this.rebuildCeilingsForFloor(floor - 1);
+      }
     }
     this.updateFloorVisibility();
   }
 
   public rebuildAll(grid: CellData[][][]) {
     this.gridRef = grid;
+    this.lastPreviewKey = null;
     this.gridH = grid[0]?.length ?? GRID_H;
     this.gridW = grid[0]?.[0]?.length ?? GRID_W;
 
@@ -3658,6 +3764,8 @@ export class PrisonScene {
     this.coloredFloorMats.forEach((m) => m.dispose());
     this.wallMats.forEach((m) => m.dispose());
     this.zoneMats.forEach((m) => m.dispose());
+    this.dragPreviewMats.forEach((m) => m.dispose());
+    this.ceilingMats.forEach((m) => m.dispose());
     this.materialPool.dispose();
     Object.values(this.textures).forEach((t) => t.dispose());
     if (this.rendererReady) {

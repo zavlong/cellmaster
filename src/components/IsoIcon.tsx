@@ -8,7 +8,7 @@ interface IsoIconProps {
 /**
  * Crisp 20x20 isometric SVG icons for structure, zone, furniture, and staff tools.
  */
-export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
+export const IsoIcon: React.FC<IsoIconProps> = React.memo(({ id, color }) => {
   const s = 'currentColor';
 
   // Helper for an isometric floor tile diamond
@@ -776,4 +776,4 @@ export const IsoIcon: React.FC<IsoIconProps> = ({ id, color }) => {
         </svg>
       );
   }
-};
+});
