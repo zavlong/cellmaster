@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   BuildToolSelection,
   CameraMode,
@@ -278,6 +278,7 @@ export function App() {
 
   const [followId, setFollowId] = useState<string | null>(null);
   const [rendererBackend, setRendererBackend] = useState<'webgpu' | 'webgl2' | null>(null);
+  const [fps, setFps] = useState<number | null>(null);
   const followIdRef = useRef(followId);
   followIdRef.current = followId;
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -515,7 +516,7 @@ export function App() {
   );
 
   // Periodic UI state tick
-  const [, setHudTick] = useState(0);
+  const [hudTick, setHudTick] = useState(0);
 
   const handleTileClick = useCallback((floor: number, x: number, z: number) => {
     const ctx = simRef.current;
@@ -1935,6 +1936,9 @@ export function App() {
       onBackendReady: (backend) => {
         setRendererBackend(backend);
       },
+      onFpsUpdate: (v) => {
+        setFps((prev) => (prev === v ? prev : v));
+      },
     });
     sc.setRules(simRef.current.rules);
     sc.rebuildAll(simRef.current.grid);
@@ -1963,26 +1967,28 @@ export function App() {
         }
         sc.syncUtilityVisuals(ctx.grid, computeUtilityNetworks(ctx.grid));
       }
-      sc.syncCharacters(
-        ctx.inmates,
-        ctx.staff,
-        selectedRef.current?.id ?? null,
-        now / 1000,
-        {
-          min: {
-            uniform: ctx.rules.securityRules.min.uniform,
-            maxHairLength: ctx.rules.securityRules.min.maxHairLength ?? 1.0,
-          },
-          med: {
-            uniform: ctx.rules.securityRules.med.uniform,
-            maxHairLength: ctx.rules.securityRules.med.maxHairLength ?? 0.65,
-          },
-          max: {
-            uniform: ctx.rules.securityRules.max.uniform,
-            maxHairLength: ctx.rules.securityRules.max.maxHairLength ?? 0.25,
-          },
-        }
-      );
+      if (speedRef.current > 0 || ctx.inmates.length > 0 || ctx.staff.length > 0) {
+        sc.syncCharacters(
+          ctx.inmates,
+          ctx.staff,
+          selectedRef.current?.id ?? null,
+          now / 1000,
+          {
+            min: {
+              uniform: ctx.rules.securityRules.min.uniform,
+              maxHairLength: ctx.rules.securityRules.min.maxHairLength ?? 1.0,
+            },
+            med: {
+              uniform: ctx.rules.securityRules.med.uniform,
+              maxHairLength: ctx.rules.securityRules.med.maxHairLength ?? 0.65,
+            },
+            max: {
+              uniform: ctx.rules.securityRules.max.uniform,
+              maxHairLength: ctx.rules.securityRules.max.maxHairLength ?? 0.25,
+            },
+          }
+        );
+      }
 
       if (speedRef.current > 0 && now - lastHud > 250) {
         lastHud = now;
@@ -2415,7 +2421,7 @@ export function App() {
   const ctx = simRef.current!;
   const { hour, timeStr } = formatGameTime(ctx.gameMinutes);
   const currentRegime = ctx.rules.regime[hour] ?? 'FREETIME';
-  const stats = computeStats(ctx);
+  const stats = useMemo(() => computeStats(ctx), [ctx, hudTick]);
 
   const selectedInmate =
     selectedEntity?.type === 'inmate'
@@ -2551,6 +2557,7 @@ export function App() {
           onSetSpeed={setSpeed}
           stats={stats}
           rendererBackend={rendererBackend}
+          fps={fps}
           currentFloor={currentFloor}
           onSetFloor={handleSetFloor}
           unlockedFloors={unlockedFloors}

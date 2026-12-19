@@ -28,6 +28,12 @@ import { isOutdoorZone, isRoomBarrier } from '../engine/cellRooms';
 import { getEffectiveCellAccess, getSectorMeta } from '../engine/securityAccess';
 import { NaturalTerrainLayer } from './naturalTerrain';
 import {
+  buildMergedChunkGroup,
+  CHUNK_SIZE,
+  disposeChunkGroup,
+  MaterialPool,
+} from './chunkMerger';
+import {
   computeUtilityNetworks,
   getCellPowerDemand,
   getCellWaterDemand,
@@ -62,6 +68,7 @@ export interface SceneCallbacks {
   onEntityClick: (type: 'inmate' | 'staff', id: string) => void;
   onFloorAutoChange?: (floor: number) => void;
   onBackendReady?: (backend: 'webgpu' | 'webgl2') => void;
+  onFpsUpdate?: (fps: number) => void;
 }
 
 export class PrisonScene {
@@ -71,6 +78,14 @@ export class PrisonScene {
   private renderer: WebGPURenderer;
   private rendererReady = false;
   private rendererDisposed = false;
+  private materialPool = new MaterialPool();
+  private chunkGroups: Map<string, THREE.Group>[] = Array.from(
+    { length: NUM_FLOORS },
+    () => new Map<string, THREE.Group>()
+  );
+  private dirtyChunks = new Set<string>();
+  private fpsFrames = 0;
+  private fpsLastTime = performance.now();
   private textures: PrisonTextures;
   private callbacks: SceneCallbacks;
 
@@ -208,9 +223,13 @@ export class PrisonScene {
     const h = container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 260);
 
-    this.renderer = new WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGPURenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      outputBufferType: THREE.UnsignedByteType,
+    });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
@@ -256,7 +275,7 @@ export class PrisonScene {
     this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
     this.sunLight.position.set(48, 68, 42);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 160;
     const d = 48;
@@ -1576,11 +1595,12 @@ export class PrisonScene {
             ctrlBit;
           const prevBit = this.tileUtilState[f]?.[z]?.[x] ?? -1;
           if (nextBit !== prevBit) {
-            this.rebuildTile(cell);
+            this.rebuildTile(cell, true);
           }
         }
       }
     }
+    this.flushDirtyChunks();
   }
 
   public setFollowEntity(id: string | null) {
@@ -1610,7 +1630,31 @@ export class PrisonScene {
       -((clientY - rect.top) / rect.height) * 2 + 1
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.floorGroups[this.currentFloor].children, true);
+    this.floorPlane.constant = -this.currentFloor * FLOOR_HEIGHT;
+    const candidates: THREE.Object3D[] = [];
+    if (this.raycaster.ray.intersectPlane(this.floorPlane, this.planeHit)) {
+      const cx = Math.floor(this.planeHit.x / 2 + 0.5);
+      const cz = Math.floor(this.planeHit.z / 2 + 0.5);
+      const fTiles = this.tileMeshes[this.currentFloor];
+      if (fTiles) {
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const tileGrp = fTiles[cz + dz]?.[cx + dx];
+            if (tileGrp) {
+              tileGrp.position.y = this.currentFloor * FLOOR_HEIGHT;
+              tileGrp.updateMatrixWorld(true);
+              candidates.push(tileGrp);
+            }
+          }
+        }
+      }
+    }
+    if (candidates.length === 0) return null;
+    const hits = this.raycaster.intersectObjects(candidates, true);
+    for (const c of candidates) {
+      c.position.y = 0;
+      c.updateMatrixWorld(true);
+    }
     for (const h of hits) {
       let cur: THREE.Object3D | null = h.object;
       while (cur) {
@@ -1748,15 +1792,18 @@ export class PrisonScene {
     }
   }
 
-  public rebuildTile(cell: CellData) {
+  public rebuildTile(cell: CellData, deferFlush = false) {
     this.naturalTerrains[cell.floor]?.setTile(cell.x, cell.z, cell.floorTile);
 
     const existing = this.tileMeshes[cell.floor][cell.z][cell.x];
     if (existing) {
-      this.floorGroups[cell.floor].remove(existing);
       this.disposeObject(existing);
       this.tileMeshes[cell.floor][cell.z][cell.x] = null;
     }
+
+    const cx = Math.floor(cell.x / CHUNK_SIZE);
+    const cz = Math.floor(cell.z / CHUNK_SIZE);
+    this.dirtyChunks.add(`${cell.floor}:${cx}:${cz}`);
 
     const handledByFloor0Terrain =
       cell.floor === 0 &&
@@ -1771,6 +1818,7 @@ export class PrisonScene {
       cell.furniture === 'none' &&
       (!cell.furnitureList || cell.furnitureList.length === 0)
     ) {
+      if (!deferFlush) this.flushDirtyChunks();
       return;
     }
 
@@ -1780,6 +1828,7 @@ export class PrisonScene {
       cell.furniture === 'none' &&
       (!cell.furnitureList || cell.furnitureList.length === 0)
     ) {
+      if (!deferFlush) this.flushDirtyChunks();
       return;
     }
 
@@ -2006,17 +2055,61 @@ export class PrisonScene {
       grp.add(fMesh);
     }
 
-    this.floorGroups[cell.floor].add(grp);
     this.tileMeshes[cell.floor][cell.z][cell.x] = grp;
 
-    if (
-      this.cameraMode !== 'firstperson' &&
-      this.cameraMode !== 'exterior' &&
-      cell.floor !== this.currentFloor
-    ) {
-      const op = cell.floor < this.currentFloor ? 0.28 : 0.16;
-      this.applyFloorOpacity(grp, op, cell.floor > this.currentFloor);
+    if (!deferFlush) {
+      this.flushDirtyChunks();
     }
+  }
+
+  private flushDirtyChunks() {
+    if (this.dirtyChunks.size === 0) return;
+    for (const key of this.dirtyChunks) {
+      const [fStr, cxStr, czStr] = key.split(':');
+      const f = Number(fStr);
+      const cx = Number(cxStr);
+      const cz = Number(czStr);
+      const fMap = this.chunkGroups[f];
+      if (!fMap) continue;
+      const mapKey = `${cx},${cz}`;
+      const oldChunk = fMap.get(mapKey);
+      if (oldChunk) {
+        this.floorGroups[f].remove(oldChunk);
+        disposeChunkGroup(oldChunk);
+        fMap.delete(mapKey);
+      }
+
+      const fTiles = this.tileMeshes[f];
+      if (!fTiles) continue;
+      const x0 = cx * CHUNK_SIZE;
+      const z0 = cz * CHUNK_SIZE;
+      const x1 = Math.min(this.gridW, x0 + CHUNK_SIZE);
+      const z1 = Math.min(this.gridH, z0 + CHUNK_SIZE);
+      const tiles: THREE.Group[] = [];
+      for (let z = z0; z < z1; z++) {
+        const row = fTiles[z];
+        if (!row) continue;
+        for (let x = x0; x < x1; x++) {
+          const t = row[x];
+          if (t) tiles.push(t);
+        }
+      }
+      if (tiles.length === 0) continue;
+
+      const merged = buildMergedChunkGroup(tiles, this.materialPool);
+      fMap.set(mapKey, merged);
+      this.floorGroups[f].add(merged);
+
+      if (
+        this.cameraMode !== 'firstperson' &&
+        this.cameraMode !== 'exterior' &&
+        f !== this.currentFloor
+      ) {
+        const op = f < this.currentFloor ? 0.28 : 0.16;
+        this.applyFloorOpacity(merged, op, f > this.currentFloor);
+      }
+    }
+    this.dirtyChunks.clear();
   }
 
   private getFloorMat(tile: TileType, floorColor?: string): THREE.Material | null {
@@ -3079,7 +3172,7 @@ export class PrisonScene {
 
   public rebuildTileAndNeighbors(grid: CellData[][][], floor: number, x: number, z: number) {
     this.gridRef = grid;
-    this.rebuildTile(grid[floor][z][x]);
+    this.rebuildTile(grid[floor][z][x], true);
     const dirs = [
       [1, 0],
       [-1, 0],
@@ -3096,10 +3189,11 @@ export class PrisonScene {
       if (nx >= 0 && nx < this.gridW && nz >= 0 && nz < this.gridH) {
         const nb = grid[floor][nz][nx];
         if (isWallTile(nb.tile) || (Math.abs(dx) + Math.abs(dz) === 1 && nb.zone !== 'none')) {
-          this.rebuildTile(nb);
+          this.rebuildTile(nb, true);
         }
       }
     }
+    this.flushDirtyChunks();
     this.rebuildCeilingsForFloor(floor);
     if (floor > 0) {
       this.rebuildCeilingsForFloor(floor - 1);
@@ -3140,9 +3234,10 @@ export class PrisonScene {
         const key = `${nx},${nz}`;
         if (rebuilt.has(key)) continue;
         rebuilt.add(key);
-        this.rebuildTile(grid[floor][nz][nx]);
+        this.rebuildTile(grid[floor][nz][nx], true);
       }
     }
+    this.flushDirtyChunks();
     this.rebuildCeilingsForFloor(floor);
     if (floor > 0) {
       this.rebuildCeilingsForFloor(floor - 1);
@@ -3169,9 +3264,19 @@ export class PrisonScene {
     const baseMat = new THREE.MeshStandardMaterial({ map: baseTex, color: 0x9ca3af, roughness: 0.85 });
 
     this.lastUtilityNet = computeUtilityNetworks(grid);
+    for (const fRows of this.tileMeshes) {
+      for (const row of fRows) {
+        for (const t of row) {
+          if (t) this.disposeObject(t);
+        }
+      }
+    }
     this.tileMeshes = [];
     this.tileUtilState = [];
+    this.dirtyChunks.clear();
     for (let f = 0; f < NUM_FLOORS; f++) {
+      this.chunkGroups[f].forEach((chunk) => disposeChunkGroup(chunk));
+      this.chunkGroups[f].clear();
       const grp = this.floorGroups[f];
       this.clearGroup(grp);
       this.naturalTerrains[f]?.dispose();
@@ -3226,11 +3331,12 @@ export class PrisonScene {
 
       for (let z = 0; z < this.gridH; z++) {
         for (let x = 0; x < this.gridW; x++) {
-          this.rebuildTile(grid[f][z][x]);
+          this.rebuildTile(grid[f][z][x], true);
         }
       }
       this.rebuildCeilingsForFloor(f);
     }
+    this.flushDirtyChunks();
     this.updateFloorVisibility();
   }
 
@@ -3507,12 +3613,33 @@ export class PrisonScene {
 
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
+
+    this.fpsFrames++;
+    const elapsed = now - this.fpsLastTime;
+    if (elapsed >= 500) {
+      const fps = Math.round((this.fpsFrames * 1000) / elapsed);
+      this.fpsFrames = 0;
+      this.fpsLastTime = now;
+      this.callbacks.onFpsUpdate?.(fps);
+    }
   };
 
   public dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.animFrameId);
     (this as unknown as { _cleanup?: () => void })._cleanup?.();
+    for (const fRows of this.tileMeshes) {
+      for (const row of fRows) {
+        for (const t of row) {
+          if (t) this.disposeObject(t);
+        }
+      }
+    }
+    for (let f = 0; f < NUM_FLOORS; f++) {
+      this.chunkGroups[f].forEach((chunk) => disposeChunkGroup(chunk));
+      this.chunkGroups[f].clear();
+    }
+    this.dirtyChunks.clear();
     for (const grp of this.floorGroups) this.clearGroup(grp);
     this.clearGroup(this.previewGroup);
     this.clearGroup(this.dragPreviewGroup);
@@ -3531,6 +3658,7 @@ export class PrisonScene {
     this.coloredFloorMats.forEach((m) => m.dispose());
     this.wallMats.forEach((m) => m.dispose());
     this.zoneMats.forEach((m) => m.dispose());
+    this.materialPool.dispose();
     Object.values(this.textures).forEach((t) => t.dispose());
     if (this.rendererReady) {
       this.disposeRendererSafely();

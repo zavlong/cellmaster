@@ -72,7 +72,7 @@ export class NaturalTerrainLayer {
     this.splatTexA = makeSplatTex(this.dataA);
     this.splatTexB = makeSplatTex(this.dataB);
 
-    // Composable TSL value-noise helpers matching the original 3-octave FBM
+    // Lightweight 1-octave TSL value-noise helper for natural borders and macro variation
     const tHash = (p: Node<'vec2'>) =>
       fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453123));
 
@@ -87,20 +87,14 @@ export class NaturalTerrainLayer {
       return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
     };
 
-    const tFbm = (p: Node<'vec2'>) =>
-      tNoise(p)
-        .mul(0.5)
-        .add(tNoise(p.mul(2.13).add(vec2(11.3, 5.7))).mul(0.3))
-        .add(tNoise(p.mul(4.27).add(vec2(3.1, 19.4))).mul(0.2));
-
     const worldXZ = positionWorld.xz;
     // Tile (x, z) occupies world [2x - 1, 2x + 1] x [2z - 1, 2z + 1].
     // With DataTexture flipY = false, row 0 maps to v = 0 and row (gridH - 1) maps to v = 1
     // identically on both WebGPU and WebGL2.
     const baseSplatUv = worldXZ.add(1.0).div(vec2(gridW * 2, gridH * 2));
 
-    const nEdge = tFbm(worldXZ.mul(1.15));
-    const nEdge2 = tFbm(worldXZ.mul(1.15).add(vec2(17.3, 9.1)));
+    const nEdge = tNoise(worldXZ.mul(1.15));
+    const nEdge2 = tNoise(worldXZ.mul(1.15).add(vec2(17.3, 9.1)));
     const warpUv = clamp(
       baseSplatUv.add(vec2(nEdge, nEdge2).sub(0.5).mul(vec2(0.42).div(vec2(gridW, gridH)))),
       vec2(0.0, 0.0),
@@ -112,14 +106,13 @@ export class NaturalTerrainLayer {
 
     const cov = smoothstep(0.16, 0.72, splatA.a.add(nEdge.sub(0.5).mul(0.28)));
 
-    const uv1 = worldXZ.mul(0.24);
-    const uv2 = worldXZ.mul(0.095).add(vec2(0.37, 0.61));
+    const uv1 = worldXZ.mul(0.22);
 
-    const cGrass = mix(texture(grassTex, uv1).rgb, texture(grassTex, uv2).rgb, 0.38);
-    const cDirt = mix(texture(dirtTex, uv1).rgb, texture(dirtTex, uv2).rgb, 0.38);
-    const cStone = mix(texture(stoneTex, uv1).rgb, texture(stoneTex, uv2).rgb, 0.38);
-    const cSand = mix(texture(sandTex, uv1).rgb, texture(sandTex, uv2).rgb, 0.38);
-    const cGravel = mix(texture(gravelTex, uv1).rgb, texture(gravelTex, uv2).rgb, 0.38);
+    const cGrass = texture(grassTex, uv1).rgb;
+    const cDirt = texture(dirtTex, uv1).rgb;
+    const cStone = texture(stoneTex, uv1).rgb;
+    const cSand = texture(sandTex, uv1).rgb;
+    const cGravel = texture(gravelTex, uv1).rgb;
 
     const wA = max(splatA.rgb, vec3(0.0, 0.0, 0.0));
     const wB = max(splatB.rg, vec2(0.0, 0.0));
@@ -133,7 +126,7 @@ export class NaturalTerrainLayer {
       .add(cSand.mul(wB.r.mul(invSum)))
       .add(cGravel.mul(wB.g.mul(invSum)));
 
-    const macroVar = float(0.9).add(tFbm(worldXZ.mul(0.14)).mul(0.2));
+    const macroVar = float(0.91).add(tNoise(worldXZ.mul(0.16)).mul(0.18));
 
     this.material = new MeshStandardNodeMaterial({
       color: 0xffffff,

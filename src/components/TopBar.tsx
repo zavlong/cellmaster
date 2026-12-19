@@ -60,6 +60,7 @@ interface TopBarProps {
   utilityView?: UtilityViewMode;
   onSetUtilityView?: (v: UtilityViewMode) => void;
   rendererBackend?: 'webgpu' | 'webgl2' | null;
+  fps?: number | null;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -90,6 +91,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   utilityView = 'none',
   onSetUtilityView,
   rendererBackend = null,
+  fps = null,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const regimeInfo = REGIME_META[currentRegime];
@@ -254,6 +256,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }`}
             >
               {rendererBackend === 'webgpu' ? 'WebGPU' : 'WebGL2'}
+              {fps !== null ? ` · ${fps} fps` : ''}
             </span>
           </>
         )}
