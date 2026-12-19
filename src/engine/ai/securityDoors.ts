@@ -12,6 +12,7 @@ import { isTilePowered, UtilityNetworkState } from '../utilities';
 import type { SimContext } from '../simulation';
 
 const DOOR_CLOSE_GRACE_MIN = 2.5;
+const GUARD_OPEN_GRACE_MIN = 4.5;
 const STAFF_RELOCK_GRACE_MIN = 1.0;
 
 export function doorKey(c: GridCoord): string {
@@ -169,79 +170,38 @@ export function tryOpenDoorForEntity(
   }
 
   if (cell.doorOpen) {
-    if (!ctx.doorCloseTimers) ctx.doorCloseTimers = {};
-    ctx.doorCloseTimers[doorKey(coord)] = DOOR_CLOSE_GRACE_MIN;
-    return true;
+    if (entity.kind === 'staff') {
+      if (!ctx.doorCloseTimers) ctx.doorCloseTimers = {};
+      ctx.doorCloseTimers[doorKey(coord)] = DOOR_CLOSE_GRACE_MIN;
+      return true;
+    }
+    return (
+      !ctx.rules.emergencyLockdown &&
+      canInmateEnterCell(entity.inmate, cell)
+    );
   }
 
+  // Staff/guards hold keys to all uncontrolled doors
   if (entity.kind === 'staff') {
+    return openDoor(ctx, cell, coord, GUARD_OPEN_GRACE_MIN);
+  }
+
+  // By default, inmates CANNOT open uncontrolled doors (wooden, jail, or fence).
+  // Only a powered & manned Door Controller (or explicit Hold Open / guard) unlocks them.
+  const { inmate } = entity;
+  const link = isDoorWiredToController(ctx.wireLinks ?? [], coord);
+  if (
+    link &&
+    !ctx.rules.emergencyLockdown &&
+    inmate.punishmentTimer <= 0 &&
+    !inmate.handcuffed &&
+    canInmateEnterCell(inmate, cell) &&
+    isControllerOpeningForInmate(ctx, link, inmate, utilNet)
+  ) {
     return openDoor(ctx, cell, coord);
   }
 
-  const { inmate, regime } = entity;
-  if (cell.tile === 'door_wooden') {
-    if (canInmateEnterCell(inmate, cell)) {
-      return openDoor(ctx, cell, coord);
-    }
-    return false;
-  }
-
-  const link = isDoorWiredToController(ctx.wireLinks ?? [], coord);
-
-  if (cell.tile === 'door_fence') {
-    if (
-      link &&
-      !ctx.rules.emergencyLockdown &&
-      inmate.punishmentTimer <= 0 &&
-      canInmateEnterCell(inmate, cell) &&
-      isControllerOpeningForInmate(ctx, link, inmate, utilNet)
-    ) {
-      return openDoor(ctx, cell, coord);
-    }
-    return false;
-  }
-
-  // Jail door
-  if (link) {
-    if (
-      !ctx.rules.emergencyLockdown &&
-      inmate.punishmentTimer <= 0 &&
-      !inmate.handcuffed &&
-      canInmateEnterCell(inmate, cell) &&
-      isControllerOpeningForInmate(ctx, link, inmate, utilNet)
-    ) {
-      return openDoor(ctx, cell, coord);
-    }
-    return false;
-  }
-
-  if (
-    ctx.rules.emergencyLockdown ||
-    inmate.handcuffed ||
-    inmate.punishmentTimer > 0 ||
-    !canInmateEnterCell(inmate, cell)
-  ) {
-    return false;
-  }
-
-  if (regime === 'SLEEP' || regime === 'LOCKUP') {
-    // Allow unescorted inmate to pass inward to return to their assigned cell, not leave it
-    if (inmate.assignedCell) {
-      const c = inmate.assignedCell;
-      const inmDist =
-        Math.hypot(inmate.x - c.x, inmate.z - c.z) +
-        Math.abs(inmate.floor - c.floor) * 10;
-      const doorDist =
-        Math.hypot(coord.x - c.x, coord.z - c.z) +
-        Math.abs(coord.floor - c.floor) * 10;
-      if (doorDist < inmDist) {
-        return openDoor(ctx, cell, coord);
-      }
-    }
-    return false;
-  }
-
-  return openDoor(ctx, cell, coord);
+  return false;
 }
 
 export function forceCloseDoor(ctx: SimContext, coord: GridCoord) {

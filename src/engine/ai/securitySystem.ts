@@ -442,8 +442,23 @@ export function stepGuardAI(
     guard.state = 'patrolling';
   }
   if (guard.actionTimer > 0) {
-    guard.actionTimer -= dtGameMin;
-    return;
+    const hasUrgentWaiter =
+      guard.state === 'patrolling' &&
+      ctx.inmates.some(
+        (i) =>
+          isInmateInIntake(i) ||
+          (i.handcuffed === true && !isInmateInIntake(i)) ||
+          Boolean(
+            i.waitingDoor &&
+              !ctx.rules.emergencyLockdown &&
+              getEffectiveDoorLockMode(ctx, i.waitingDoor, index.utilNet) !== 'locked_shut'
+          )
+      );
+    if (!hasUrgentWaiter) {
+      guard.actionTimer -= dtGameMin;
+      return;
+    }
+    guard.actionTimer = 0;
   }
 
   // Priority 3: Claim waiting intake arrival
@@ -497,26 +512,33 @@ export function stepGuardAI(
     return;
   }
 
-  // Priority 5: Door duty (open locked door for waiting inmate within 16 tiles, respecting remote deadbolts)
+  // Priority 5: Door duty (nearest free guard responds across any floor to unlock authorized doors)
+  const navDist = (a: { floor: number; x: number; z: number }, b: GridCoord) =>
+    Math.abs(a.x - b.x) + Math.abs(a.z - b.z) + Math.abs(a.floor - b.floor) * 10;
   const waitingInm = ctx.inmates
     .filter((i) => {
       if (!i.waitingDoor) return false;
-      if (i.floor !== guard.floor) return false;
+      if (ctx.rules.emergencyLockdown || i.punishmentTimer > 0 || i.handcuffed) {
+        return false;
+      }
       if (getEffectiveDoorLockMode(ctx, i.waitingDoor, index.utilNet) === 'locked_shut') {
         return false;
       }
-      if (Math.hypot(i.waitingDoor.x - guard.x, i.waitingDoor.z - guard.z) > 16) return false;
+      const doorCell = ctx.grid[i.waitingDoor.floor]?.[i.waitingDoor.z]?.[i.waitingDoor.x];
+      if (!doorCell || !canInmateEnterCell(i, doorCell)) {
+        return false;
+      }
       return !ctx.staff.some(
         (s) => s.role === 'guard' && s.id !== guard.id && sameCoord(s.targetDoor, i.waitingDoor)
       );
     })
-    .sort((a, b) => dist3(guard, a.waitingDoor!) - dist3(guard, b.waitingDoor!))[0];
+    .sort((a, b) => navDist(guard, a.waitingDoor!) - navDist(guard, b.waitingDoor!))[0];
   if (waitingInm && waitingInm.waitingDoor) {
     const dCoord = waitingInm.waitingDoor;
-    if (dist3(guard, dCoord) <= 1.5) {
+    if (dist3(guard, dCoord) <= 1.6) {
       tryOpenDoorForEntity(ctx, dCoord, { kind: 'staff' }, index.utilNet);
       guard.targetDoor = null;
-      guard.thought = 'Opened locked security door';
+      guard.thought = 'Unlocked door for inmate';
       guard.actionTimer = 2;
       return;
     }

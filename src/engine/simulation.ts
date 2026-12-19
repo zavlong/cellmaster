@@ -40,6 +40,7 @@ import { getFacilityIndex } from './ai/spatialIndex';
 import {
   canInmatePathThrough,
   getControllerDoorMode,
+  getEffectiveDoorLockMode,
   stepDoorTimers,
   tryOpenDoorForEntity,
 } from './ai/securityDoors';
@@ -1250,9 +1251,16 @@ export function stepSimulation(
             utilNet
           );
           if (!ok) {
-            inm.waitingDoor = { floor: next.floor, x: next.x, z: next.z };
-            inm.status = 'waiting_door';
-            inm.thought = 'Waiting at locked security door';
+            if (getEffectiveDoorLockMode(ctx, next, utilNet) === 'locked_shut') {
+              inm.waitingDoor = null;
+              inm.path = [];
+              inm.status = 'idle';
+              inm.thought = 'Door locked shut!';
+            } else {
+              inm.waitingDoor = { floor: next.floor, x: next.x, z: next.z };
+              inm.status = 'waiting_door';
+              inm.thought = 'Waiting for Guard to open door';
+            }
           }
           return ok;
         }
