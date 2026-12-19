@@ -42,6 +42,7 @@ export type DoorMaterial =
   | 'glass_panel';
 
 export type DoorAction = 'swing' | 'slide_left' | 'slide_right';
+export type DoorLockMode = 'auto' | 'locked_shut' | 'locked_open';
 
 export type BedStyle = 'single' | 'bunk';
 export type BedMaterial = 'metal' | 'wood' | 'plastic';
@@ -295,6 +296,8 @@ export interface CellData {
   doorHeight?: number;
   doorAction?: DoorAction;
   doorOpen?: boolean;
+  /** Lock override on a door or remote mode on a door_controller ('auto' | 'locked_shut' | 'locked_open') */
+  doorLockMode?: DoorLockMode;
   doorPanelMaterial?: WindowMaterial;
   /** Bed / furniture customization */
   furnitureStyle?: BedStyle;

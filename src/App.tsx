@@ -3,6 +3,7 @@ import {
   BuildToolSelection,
   CameraMode,
   DemolishTarget,
+  DoorLockMode,
   FloorLine,
   FloorTileType,
   FurnitureGroup,
@@ -31,8 +32,9 @@ import {
   WALL_MATERIALS,
   zoneToFurnitureGroup,
 } from './engine/catalog';
-import { computeUtilityNetworks } from './engine/utilities';
+import { computeUtilityNetworks, isTilePowered } from './engine/utilities';
 import { cuffInmateForPunishment } from './engine/ai/securitySystem';
+import { getControllerDoorMode, isDoorWiredToController } from './engine/ai/securityDoors';
 import {
   ChecklistQuickAction,
   evaluatePrisonEssentials,
@@ -59,7 +61,7 @@ import {
 import { PrisonScene } from './renderer/PrisonScene';
 import { TopBar } from './components/TopBar';
 import { BuildDock } from './components/BuildDock';
-import { InspectorPanel } from './components/InspectorPanel';
+import { InspectorPanel, DoorControlSelection } from './components/InspectorPanel';
 import { RulesModal } from './components/RulesModal';
 import { NotificationFeed } from './components/NotificationFeed';
 import { CreatePrisonModal } from './components/CreatePrisonModal';
@@ -85,6 +87,7 @@ function clearCellFurniture(cell: CellData) {
   cell.lightIntensity = undefined;
   cell.lightMode = undefined;
   cell.controllerOn = undefined;
+  cell.doorLockMode = undefined;
 }
 
 function clearCellStructure(cell: CellData) {
@@ -109,6 +112,7 @@ function clearCellStructure(cell: CellData) {
   cell.doorHeight = undefined;
   cell.doorAction = undefined;
   cell.doorOpen = undefined;
+  cell.doorLockMode = undefined;
   cell.doorPanelMaterial = undefined;
   cell.roofStyle = undefined;
   cell.roofMaterial = undefined;
@@ -623,29 +627,16 @@ export function App() {
         cell.furniture === 'door_controller' ||
         cell.furnitureList?.some((i) => i.type === 'door_controller')
       ) {
-        pushUndo([cell]);
-        cell.controllerOn = !cell.controllerOn;
-        sc.rebuildTile(cell);
-        for (const link of ctx.wireLinks) {
-          if (
-            link.kind === 'door' &&
-            link.controller.floor === floor &&
-            link.controller.x === x &&
-            link.controller.z === z
-          ) {
-            const dc = ctx.grid[link.target.floor]?.[link.target.z]?.[link.target.x];
-            if (dc && isDoorTile(dc.tile)) {
-              dc.doorOpen = Boolean(cell.controllerOn);
-              sc.rebuildTile(dc);
-            }
-          }
-        }
-        pushNotification(
-          ctx,
-          `Door Controller: ${cell.controllerOn ? 'Hold Linked Doors OPEN' : 'Auto Guard Control'}`,
-          'info'
-        );
-        setHudTick((t) => t + 1);
+        const curMode = getControllerDoorMode(cell);
+        const nextMode: DoorLockMode =
+          curMode === 'auto'
+            ? 'locked_shut'
+            : curMode === 'locked_shut'
+            ? 'locked_open'
+            : 'auto';
+        setSelectedEntity(null);
+        setSelectedCellCoord({ floor, x, z });
+        applyDoorLockMode({ floor, x, z }, 'controller', nextMode);
         return;
       }
       const lightListItem = cell.furnitureList?.find((i) => i.type === 'light');
@@ -661,8 +652,12 @@ export function App() {
         return;
       }
       if (isDoorTile(cell.tile)) {
-        cell.doorOpen = !cell.doorOpen;
-        sc.rebuildTile(cell);
+        setSelectedEntity(null);
+        setSelectedCellCoord({ floor, x, z });
+        if ((cell.doorLockMode ?? 'auto') === 'auto') {
+          cell.doorOpen = !cell.doorOpen;
+          sc.rebuildTile(cell);
+        }
         setHudTick((t) => t + 1);
         return;
       }
@@ -2636,8 +2631,122 @@ export function App() {
   const hoverRoom = hoverCoord
     ? evaluateRoomAt(ctx.grid, hoverCoord.floor, hoverCoord.x, hoverCoord.z, ctx.inmates)
     : null;
+  const applyDoorLockMode = useCallback(
+    (coord: GridCoord, kind: 'controller' | 'door', mode: DoorLockMode) => {
+      const ctx = simRef.current;
+      const sc = sceneRef.current;
+      if (!ctx || !sc) return;
+      const cell = ctx.grid[coord.floor]?.[coord.z]?.[coord.x];
+      if (!cell) return;
+      pushUndo([cell]);
+      cell.doorLockMode = mode;
+      const modeLabel =
+        mode === 'locked_shut'
+          ? 'LOCKED SHUT'
+          : mode === 'locked_open'
+          ? 'HOLD OPEN'
+          : 'AUTO GUARD';
+
+      if (kind === 'controller') {
+        cell.controllerOn = mode === 'locked_open';
+        const net = computeUtilityNetworks(ctx.grid);
+        const gridW = ctx.grid[0]?.[0]?.length ?? 32;
+        const powered = isTilePowered(net, coord.floor, coord.x, coord.z, gridW);
+        let linked = 0;
+        for (const link of ctx.wireLinks) {
+          if (
+            link.kind === 'door' &&
+            link.controller.floor === coord.floor &&
+            link.controller.x === coord.x &&
+            link.controller.z === coord.z
+          ) {
+            linked++;
+            const dc = ctx.grid[link.target.floor]?.[link.target.z]?.[link.target.x];
+            if (dc && isDoorTile(dc.tile) && powered) {
+              if (mode === 'locked_open') dc.doorOpen = true;
+              else if (mode === 'locked_shut') dc.doorOpen = false;
+              sc.rebuildTile(dc);
+            }
+          }
+        }
+        sc.rebuildTile(cell);
+        pushNotification(
+          ctx,
+          `Door Controller: REMOTE ${modeLabel} (${linked} linked door${linked === 1 ? '' : 's'}${powered ? '' : ', NO POWER'})`,
+          mode === 'locked_shut' ? 'warning' : 'info'
+        );
+      } else {
+        if (mode === 'locked_open') cell.doorOpen = true;
+        else if (mode === 'locked_shut') cell.doorOpen = false;
+        sc.rebuildTile(cell);
+        const doorName =
+          cell.tile === 'door_jail'
+            ? 'Jail Door'
+            : cell.tile === 'door_fence'
+            ? 'Fence Gate'
+            : 'Room Door';
+        pushNotification(
+          ctx,
+          `${doorName}: ${modeLabel}`,
+          mode === 'locked_shut' ? 'warning' : 'info'
+        );
+      }
+      setHudTick((t) => t + 1);
+    },
+    [pushUndo]
+  );
+
+  const selectedDoorControl: DoorControlSelection | null = useMemo(() => {
+    if (selectedEntity || !selectedCellCoord) return null;
+    const c = ctx.grid[selectedCellCoord.floor]?.[selectedCellCoord.z]?.[selectedCellCoord.x];
+    if (!c) return null;
+    const isCtrl =
+      c.furniture === 'door_controller' ||
+      Boolean(c.furnitureList?.some((i) => i.type === 'door_controller'));
+    if (isCtrl) {
+      const net = computeUtilityNetworks(ctx.grid);
+      const gridW = ctx.grid[0]?.[0]?.length ?? 32;
+      const linkedDoorCount = ctx.wireLinks.filter(
+        (w) =>
+          w.kind === 'door' &&
+          w.controller.floor === selectedCellCoord.floor &&
+          w.controller.x === selectedCellCoord.x &&
+          w.controller.z === selectedCellCoord.z
+      ).length;
+      return {
+        kind: 'controller',
+        coord: selectedCellCoord,
+        label: 'Door Controller',
+        lockMode: getControllerDoorMode(c),
+        powered: isTilePowered(net, selectedCellCoord.floor, selectedCellCoord.x, selectedCellCoord.z, gridW),
+        linkedDoorCount,
+      };
+    }
+    if (isDoorTile(c.tile)) {
+      const link = isDoorWiredToController(ctx.wireLinks, selectedCellCoord);
+      const ctrl = link
+        ? ctx.grid[link.controller.floor]?.[link.controller.z]?.[link.controller.x]
+        : undefined;
+      return {
+        kind: 'door',
+        coord: selectedCellCoord,
+        label:
+          c.tile === 'door_jail'
+            ? 'Jail Door'
+            : c.tile === 'door_fence'
+            ? 'Fence Gate'
+            : 'Room Door',
+        lockMode: c.doorLockMode ?? 'auto',
+        doorOpen: Boolean(c.doorOpen),
+        wiredToController: Boolean(link),
+        controllerMode: ctrl ? getControllerDoorMode(ctrl) : undefined,
+      };
+    }
+    return null;
+  }, [ctx, selectedEntity, selectedCellCoord, hudTick]);
+
   const selectedRoom =
-    !selectedEntity && selectedCellCoord
+    !selectedEntity && !selectedDoorControl && selectedCellCoord
       ? evaluateRoomAt(
           ctx.grid,
           selectedCellCoord.floor,
@@ -2826,12 +2935,35 @@ export function App() {
           }}
           onRotateCamera={(d) => sceneRef.current?.rotateCameraStep(d)}
           rules={ctx.rules}
-          onToggleEmergencyLockdown={() =>
+          onToggleEmergencyLockdown={() => {
+            const turningOn = !ctx.rules.emergencyLockdown;
+            if (turningOn && sceneRef.current) {
+              const gridH = ctx.grid[0]?.length ?? 0;
+              const gridW = ctx.grid[0]?.[0]?.length ?? 0;
+              for (let f = 0; f < NUM_FLOORS; f++) {
+                const fGrid = ctx.grid[f];
+                if (!fGrid) continue;
+                for (let z = 0; z < gridH; z++) {
+                  for (let x = 0; x < gridW; x++) {
+                    const c = fGrid[z]?.[x];
+                    if (
+                      c &&
+                      (c.tile === 'door_jail' || c.tile === 'door_fence') &&
+                      c.doorLockMode !== 'locked_open' &&
+                      c.doorOpen
+                    ) {
+                      c.doorOpen = false;
+                      sceneRef.current.rebuildTile(c);
+                    }
+                  }
+                }
+              }
+            }
             handleUpdateRules({
               ...ctx.rules,
-              emergencyLockdown: !ctx.rules.emergencyLockdown,
-            })
-          }
+              emergencyLockdown: turningOn,
+            });
+          }}
           onOpenRules={() => setRulesOpen(true)}
           onOpenDirectory={() => setDirectoryOpen(true)}
           onOpenStaffDirectory={() => setStaffDirectoryOpen(true)}
@@ -2921,6 +3053,7 @@ export function App() {
             staff={selectedStaff}
             room={selectedRoom}
             cellInmates={selectedCellInmates}
+            selectedDoorControl={selectedDoorControl}
             rules={ctx.rules}
             isFollowing={followId !== null && followId === selectedEntity?.id}
             onToggleFollow={handleToggleFollow}
@@ -2936,6 +3069,20 @@ export function App() {
             onSelectInmate={(id) => {
               setSelectedCellCoord(null);
               setSelectedEntity({ type: 'inmate', id });
+            }}
+            onSetDoorLockMode={applyDoorLockMode}
+            onStartWireController={(coord) => {
+              wireSourceRef.current = { ...coord };
+              setTool((prev) => ({
+                ...prev,
+                category: 'utilities',
+                id: 'wire_link',
+              }));
+              setUtilityView('wiring');
+              sceneRef.current?.setUtilityView('wiring', computeUtilityNetworks(ctx.grid));
+              sceneRef.current?.refreshWireOverlay(ctx.wireLinks, wireSourceRef.current);
+              pushNotification(ctx, 'Click a Door to link it to this Door Controller', 'info');
+              setHudTick((t) => t + 1);
             }}
           />
         </div>

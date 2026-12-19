@@ -5,7 +5,11 @@ import { canInmateEnterCell, getEffectiveCellAccess } from '../securityAccess';
 import { isRoomBarrier } from '../cellRooms';
 import { isTilePowered } from '../utilities';
 import { FacilityIndex, findNearestFromList } from './spatialIndex';
-import { forceCloseDoor, tryOpenDoorForEntity } from './securityDoors';
+import {
+  forceCloseDoor,
+  getEffectiveDoorLockMode,
+  tryOpenDoorForEntity,
+} from './securityDoors';
 import {
   completeIntakeStageAction,
   getNextIntakeStep,
@@ -493,11 +497,14 @@ export function stepGuardAI(
     return;
   }
 
-  // Priority 5: Door duty (open locked door for waiting inmate within 16 tiles)
+  // Priority 5: Door duty (open locked door for waiting inmate within 16 tiles, respecting remote deadbolts)
   const waitingInm = ctx.inmates
     .filter((i) => {
       if (!i.waitingDoor) return false;
       if (i.floor !== guard.floor) return false;
+      if (getEffectiveDoorLockMode(ctx, i.waitingDoor, index.utilNet) === 'locked_shut') {
+        return false;
+      }
       if (Math.hypot(i.waitingDoor.x - guard.x, i.waitingDoor.z - guard.z) > 16) return false;
       return !ctx.staff.some(
         (s) => s.role === 'guard' && s.id !== guard.id && sameCoord(s.targetDoor, i.waitingDoor)

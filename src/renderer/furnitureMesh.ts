@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BedBase, BedMaterial, BedMount, BedStyle, FurnitureType, LightStyle, SinkMount } from '../types/prison';
+import { BedBase, BedMaterial, BedMount, BedStyle, DoorLockMode, FurnitureType, LightStyle, SinkMount } from '../types/prison';
 import { getModelTextures } from './modelTextures';
 import {
   buildArticulatedArm,
@@ -167,6 +167,7 @@ export interface FurnitureMeshOpts {
   isWatered?: boolean;
   isLit?: boolean;
   controllerOn?: boolean;
+  doorLockMode?: DoorLockMode;
 }
 
 function defaultSurfaceColor(matKind: BedMaterial): string {
@@ -1549,14 +1550,21 @@ export function createFurnitureMesh(
     case 'door_controller': {
       // Guard remote door security console with dual illuminated security monitors & indicator buttons
       const powered = opts?.isGhost || opts?.isPowered !== false;
-      const holdOpen = Boolean(opts?.controllerOn);
+      const lockMode: DoorLockMode =
+        opts?.doorLockMode ?? (opts?.controllerOn ? 'locked_open' : 'auto');
+      const ledColor =
+        lockMode === 'locked_shut'
+          ? 0xef4444
+          : lockMode === 'locked_open'
+          ? 0x22c55e
+          : 0xa855f7;
       g.add(box(1.48, 0.82, 0.86, matDarkMetal, 0, 0.41, 0));
       g.add(box(1.52, 0.08, 0.92, matMetal, 0, 0.86, 0));
       // Angled control panel + button lights
       const btnMat = powered
         ? new THREE.MeshStandardMaterial({
-            color: holdOpen ? 0x22c55e : 0xa855f7,
-            emissive: holdOpen ? 0x22c55e : 0xa855f7,
+            color: ledColor,
+            emissive: ledColor,
             emissiveIntensity: 1.2,
           })
         : matOff;

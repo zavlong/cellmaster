@@ -39,6 +39,7 @@ import {
 import { getFacilityIndex } from './ai/spatialIndex';
 import {
   canInmatePathThrough,
+  getControllerDoorMode,
   stepDoorTimers,
   tryOpenDoorForEntity,
 } from './ai/securityDoors';
@@ -436,7 +437,7 @@ function assignInmateGoal(
   const secRules = ctx.rules.securityRules?.[inmate.security];
   const solitaryHrs = secRules?.punishmentSolitaryHours ?? ctx.rules.punishmentSolitaryHours;
   const mealQual = secRules?.mealQuality ?? ctx.rules.mealQuality;
-  const inmateCanEnter = (c: CellData) => canInmatePathThrough(inmate, c, false);
+  const inmateCanEnter = (c: CellData) => canInmatePathThrough(inmate, c, false, ctx, utilNet);
 
   // Allow urgent in-cell toilet / sink use during lockup, sleep, or punishment
   const isConfined =
@@ -1460,17 +1461,29 @@ export function stepSimulation(
       }
 
       if (link.kind === 'door' && isDoorTile(tgt.tile)) {
+        const ctrlMode = getControllerDoorMode(ctrl);
         const hasGuardNearby = guards.some(
           (g) =>
             g.floor === link.controller.floor &&
             Math.hypot(g.x - link.controller.x, g.z - link.controller.z) < 2.6
         );
+        const staffAtDoor = ctx.staff.some(
+          (s) =>
+            s.floor === link.target.floor &&
+            Math.hypot(s.x - link.target.x, s.z - link.target.z) < 1.15
+        );
 
         let desiredOpen: boolean | null = null;
-        if (ctrl.controllerOn === true) {
+        if (ctrlMode === 'locked_open') {
           desiredOpen = true;
+        } else if (ctrlMode === 'locked_shut') {
+          desiredOpen = staffAtDoor ? true : false;
+        } else if (tgt.doorLockMode === 'locked_open') {
+          desiredOpen = true;
+        } else if (tgt.doorLockMode === 'locked_shut') {
+          desiredOpen = staffAtDoor ? true : false;
         } else if (hasGuardNearby) {
-          const staffAtDoor = ctx.staff.some(
+          const staffNearDoor = ctx.staff.some(
             (s) =>
               s.floor === link.target.floor &&
               Math.hypot(s.x - link.target.x, s.z - link.target.z) < 2.4
@@ -1487,7 +1500,7 @@ export function stepSimulation(
                 canInmateEnterCell(i, tgt) &&
                 Math.hypot(i.x - link.target.x, i.z - link.target.z) < 2.4
             );
-          desiredOpen = staffAtDoor || authorizedInmateAtDoor;
+          desiredOpen = staffNearDoor || authorizedInmateAtDoor;
         }
 
         if (desiredOpen !== null && Boolean(tgt.doorOpen) !== desiredOpen) {

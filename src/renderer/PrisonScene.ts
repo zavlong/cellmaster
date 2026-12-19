@@ -1786,11 +1786,18 @@ export class PrisonScene {
             cell.furnitureList?.find((i) => i.type === 'light')?.lightMode ?? cell.lightMode;
           const litBit = this.isLightCellLit(cell, lightItemMode) ? 4 : 0;
           const ctrlBit = cell.controllerOn === true ? 8 : cell.controllerOn === false ? 16 : 0;
+          const lockBit =
+            cell.doorLockMode === 'locked_shut'
+              ? 32
+              : cell.doorLockMode === 'locked_open'
+              ? 64
+              : 0;
           const nextBit =
             (isTilePowered(net, f, x, z, this.gridW) ? 1 : 0) |
             (isTileWatered(net, f, x, z, this.gridW) ? 2 : 0) |
             litBit |
-            ctrlBit;
+            ctrlBit |
+            lockBit;
           const prevBit = this.tileUtilState[f]?.[z]?.[x] ?? -1;
           if (nextBit !== prevBit) {
             this.rebuildTile(cell, true);
@@ -2295,8 +2302,14 @@ export class PrisonScene {
         cell.furnitureList?.find((i) => i.type === 'light')?.lightMode ?? cell.lightMode;
       const litBit = this.isLightCellLit(cell, lightItemMode) ? 4 : 0;
       const ctrlBit = cell.controllerOn === true ? 8 : cell.controllerOn === false ? 16 : 0;
+      const lockBit =
+        cell.doorLockMode === 'locked_shut'
+          ? 32
+          : cell.doorLockMode === 'locked_open'
+          ? 64
+          : 0;
       this.tileUtilState[cell.floor][cell.z][cell.x] =
-        (powered ? 1 : 0) | (watered ? 2 : 0) | litBit | ctrlBit;
+        (powered ? 1 : 0) | (watered ? 2 : 0) | litBit | ctrlBit | lockBit;
     }
 
     grp.userData.tileCoord = { x: cell.x, z: cell.z };
@@ -2319,6 +2332,7 @@ export class PrisonScene {
         isWatered: watered,
         isLit: this.isLightCellLit(cell, item.lightMode),
         controllerOn: cell.controllerOn,
+        doorLockMode: cell.doorLockMode,
       });
       fMesh.rotation.y = (item.rot * Math.PI) / 2;
       if (item.flip) fMesh.scale.x = -1;
@@ -2958,6 +2972,20 @@ export class PrisonScene {
     }
 
     grp.add(leafGrp);
+
+    // Glowing lock status LED above door lintel when locked shut (red) or held open (green)
+    if (!isGhost && (cell.doorLockMode === 'locked_shut' || cell.doorLockMode === 'locked_open')) {
+      const ledColor = cell.doorLockMode === 'locked_shut' ? 0xef4444 : 0x22c55e;
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: ledColor,
+        emissive: ledColor,
+        emissiveIntensity: 1.5,
+        roughness: 0.25,
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, tWorld + 0.08), ledMat);
+      led.position.set(0, doorH + 0.06, 0);
+      grp.add(led);
+    }
 
     if (hasNS && !hasEW) {
       grp.rotation.y = Math.PI / 2;
