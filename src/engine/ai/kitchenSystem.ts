@@ -367,3 +367,184 @@ export function assignInmateEatGoal(
   inmate.thought = 'Carrying meal tray to table';
   return true;
 }
+
+export function stepInmateKitchenJob(
+  ctx: SimContext,
+  inmate: Inmate,
+  index: FacilityIndex,
+  dtRealSec: number,
+  dtGameMin: number,
+  speedMultiplier: number,
+  inmateCanEnter: (cell: CellData) => boolean,
+  moveAlongPath: (
+    entity: { floor: number; x: number; z: number; facing: number; path: GridCoord[] },
+    speedTilesPerSec: number,
+    dtSec: number,
+    beforeStep?: (next: GridCoord) => boolean
+  ) => boolean
+): boolean {
+  const BATCH = 3;
+  const beforeStep = (next: GridCoord) => {
+    const ok = tryOpenDoorForEntity(
+      ctx,
+      next,
+      { kind: 'inmate', inmate, regime: 'WORK' },
+      index.utilNet
+    );
+    if (!ok) {
+      inmate.waitingDoor = { ...next };
+      inmate.status = 'waiting_door';
+      inmate.thought = 'Waiting for Guard to open door';
+    }
+    return ok;
+  };
+
+  if (inmate.path.length > 0) {
+    moveAlongPath(inmate, 2.2 * speedMultiplier, dtRealSec, beforeStep);
+    inmate.status = 'working';
+    ctx.budget += (10 / 60) * dtGameMin;
+    return true;
+  }
+  if (inmate.actionTimer > 0) {
+    inmate.actionTimer -= dtGameMin;
+    inmate.status = 'working';
+    ctx.budget += (10 / 60) * dtGameMin;
+    if (inmate.actionTimer > 0) return true;
+  }
+
+  const here: GridCoord = {
+    floor: inmate.floor,
+    x: Math.round(inmate.x),
+    z: Math.round(inmate.z),
+  };
+
+  const allStoves = collectZoneFurniture(ctx.grid, index.validMasks, 'kitchen', ['stove']).filter(
+    (s) => inmateCanEnter(ctx.grid[s.floor][s.z][s.x])
+  );
+  if (allStoves.length === 0) {
+    inmate.thought = 'Kitchen job: Need enclosed Kitchen with Stove!';
+    inmate.cookStage = 'idle';
+    return false;
+  }
+
+  const activeStoves = allStoves.filter(
+    (s) =>
+      isTilePowered(index.utilNet, s.floor, s.x, s.z, index.gridW) &&
+      isTileWatered(index.utilNet, s.floor, s.x, s.z, index.gridW)
+  );
+  if (activeStoves.length === 0) {
+    inmate.thought = 'Kitchen needs Power & Water!';
+    inmate.cookStage = 'idle';
+    return false;
+  }
+
+  const { totalMeals, servingTables } = countCanteenMeals(ctx.grid, index.validMasks);
+  const reachableTables = servingTables.filter((s) =>
+    inmateCanEnter(ctx.grid[s.floor][s.z][s.x])
+  );
+  if (reachableTables.length === 0) {
+    inmate.thought = 'Need a Serving Table in an enclosed Canteen!';
+    inmate.cookStage = 'idle';
+    return false;
+  }
+
+  const activeFridges = collectZoneFurniture(ctx.grid, index.validMasks, 'kitchen', [
+    'fridge',
+  ]).filter(
+    (s) =>
+      inmateCanEnter(ctx.grid[s.floor][s.z][s.x]) &&
+      isTilePowered(index.utilNet, s.floor, s.x, s.z, index.gridW) &&
+      isTileWatered(index.utilNet, s.floor, s.x, s.z, index.gridW)
+  );
+  const hasFridge = activeFridges.length > 0;
+  const targetStock = Math.max(ctx.inmates.length * 2, 8);
+  const carrying = inmate.cookCarryMeals ?? 0;
+
+  if (inmate.cookStage === 'to_serving' && carrying > 0) {
+    const sorted = [...reachableTables].sort((a, b) => {
+      const sa = ctx.grid[a.floor]?.[a.z]?.[a.x]?.mealStock ?? 0;
+      const sb = ctx.grid[b.floor]?.[b.z]?.[b.x]?.mealStock ?? 0;
+      return sa !== sb ? sa - sb : dist3(here, a) - dist3(here, b);
+    });
+    const dest = sorted[0];
+    if (sameFloorDist(inmate, dest) <= 1.4) {
+      const cell = ctx.grid[dest.floor][dest.z][dest.x];
+      const added = Math.min(carrying, MAX_SERVING_STOCK - (cell.mealStock ?? 0));
+      cell.mealStock = Math.min(MAX_SERVING_STOCK, (cell.mealStock ?? 0) + carrying);
+      inmate.cookCarryMeals = 0;
+      inmate.cookStage = 'idle';
+      inmate.status = 'working';
+      inmate.thought = `Stocked Serving Table (+${added > 0 ? added : carrying} meals)`;
+      inmate.actionTimer = 4;
+      return true;
+    }
+    inmate.path = findPath(ctx.grid, here, dest, 1200, inmateCanEnter);
+    inmate.status = 'working';
+    inmate.thought = `Carrying ${carrying} meals to Canteen`;
+    return true;
+  }
+
+  if (inmate.cookStage === 'to_stove' && carrying > 0) {
+    inmate.cookStage = 'to_serving';
+    const sorted = [...reachableTables].sort((a, b) => {
+      const sa = ctx.grid[a.floor]?.[a.z]?.[a.x]?.mealStock ?? 0;
+      const sb = ctx.grid[b.floor]?.[b.z]?.[b.x]?.mealStock ?? 0;
+      return sa !== sb ? sa - sb : dist3(here, a) - dist3(here, b);
+    });
+    inmate.path = findPath(ctx.grid, here, sorted[0], 1200, inmateCanEnter);
+    inmate.status = 'working';
+    inmate.thought = `Carrying ${carrying} meals to Canteen`;
+    return true;
+  }
+
+  if (totalMeals < targetStock || inmate.cookStage === 'to_fridge' || inmate.cookStage === 'to_stove') {
+    if (!inmate.cookStage || inmate.cookStage === 'idle') {
+      if (hasFridge) {
+        inmate.cookStage = 'to_fridge';
+        const fridge = [...activeFridges].sort((a, b) => dist3(here, a) - dist3(here, b))[0];
+        if (sameFloorDist(inmate, fridge) > 1.4) {
+          inmate.path = findPath(ctx.grid, here, fridge, 1200, inmateCanEnter);
+        }
+        inmate.status = 'working';
+        inmate.thought = 'Fetching ingredients (Kitchen job)';
+        inmate.actionTimer = 4;
+        return true;
+      }
+      inmate.cookStage = 'to_stove';
+    }
+
+    if (inmate.cookStage === 'to_fridge') {
+      inmate.cookStage = 'to_stove';
+    }
+
+    if (inmate.cookStage === 'to_stove') {
+      const stove = [...activeStoves].sort((a, b) => dist3(here, a) - dist3(here, b))[0];
+      if (sameFloorDist(inmate, stove) <= 1.4) {
+        inmate.cookCarryMeals = BATCH;
+        inmate.status = 'working';
+        inmate.thought = hasFridge
+          ? 'Cooking hot meals (Kitchen job)'
+          : 'Cooking slowly — add Fridge (Kitchen job)';
+        inmate.actionTimer = hasFridge ? 8 : 14;
+        return true;
+      }
+      inmate.path = findPath(ctx.grid, here, stove, 1200, inmateCanEnter);
+      inmate.status = 'working';
+      inmate.thought = 'Heading to Stove (Kitchen job)';
+      return true;
+    }
+  }
+
+  // Kitchen already stocked: tidy prep area
+  const prepSpots = [...activeStoves, ...activeFridges];
+  if (prepSpots.length > 0) {
+    const pick = prepSpots[Math.floor(Math.random() * prepSpots.length)];
+    inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
+    inmate.status = 'working';
+    inmate.thought = 'Prepping & tidying Kitchen (Kitchen job)';
+    inmate.actionTimer = 10;
+    return true;
+  }
+
+  return false;
+}

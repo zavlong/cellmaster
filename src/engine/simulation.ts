@@ -50,7 +50,18 @@ import {
   cuffInmateForPunishment,
   stepGuardAI,
 } from './ai/securitySystem';
-import { assignInmateEatGoal, stepCookAI } from './ai/kitchenSystem';
+import {
+  assignInmateEatGoal,
+  countCanteenMeals,
+  stepCookAI,
+  stepInmateKitchenJob,
+} from './ai/kitchenSystem';
+import { stepFacilityDirt, stepMaintenanceWorker } from './ai/maintenanceSystem';
+import {
+  getJobTargetsFilter,
+  resolveEffectiveWorkJob,
+  syncJobQuotas,
+} from './ai/inmateJobs';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -714,30 +725,54 @@ function assignInmateGoal(
   }
 
   if (effectiveRegime === 'WORK') {
-    const rawSpots = findNearestTargets(ctx.grid, here, {
-      furniture: [
-        'workshop_press',
-        'furnace',
-        'metal_workbench',
-        'sewing_table',
-        'table_saw',
-        'workbench',
-        'washing_machine',
-        'dryer',
-        'ironing_board',
-        'ore_cart',
-        'quarry_pit',
-        'crop_plot',
-        'tree_plot',
-        'planter_box',
-        'reading_table',
-        'stove',
-        'serving_table',
-      ],
-      zone: ['workshop', 'laundry', 'library', 'mines', 'farm', 'garden', 'kitchen'],
-      canEnter: inmateCanEnter,
-      validMasks,
-    });
+    const assignedFilter =
+      inmate.assignedJob && inmate.assignedJob !== 'unassigned'
+        ? getJobTargetsFilter(inmate.assignedJob)
+        : null;
+    const allWorkFurniture: FurnitureType[] = [
+      'workshop_press',
+      'furnace',
+      'metal_workbench',
+      'sewing_table',
+      'table_saw',
+      'workbench',
+      'washing_machine',
+      'dryer',
+      'ironing_board',
+      'ore_cart',
+      'quarry_pit',
+      'crop_plot',
+      'tree_plot',
+      'planter_box',
+      'reading_table',
+      'stove',
+      'serving_table',
+    ];
+    const allWorkZones: ZoneType[] = [
+      'workshop',
+      'laundry',
+      'library',
+      'mines',
+      'farm',
+      'garden',
+      'kitchen',
+    ];
+    let rawSpots = assignedFilter
+      ? findNearestTargets(ctx.grid, here, {
+          furniture: assignedFilter.furniture,
+          zone: assignedFilter.zone,
+          canEnter: inmateCanEnter,
+          validMasks,
+        })
+      : [];
+    if (rawSpots.length === 0) {
+      rawSpots = findNearestTargets(ctx.grid, here, {
+        furniture: allWorkFurniture,
+        zone: allWorkZones,
+        canEnter: inmateCanEnter,
+        validMasks,
+      });
+    }
     const workSpots = rawSpots.filter((s) => {
       const sc = ctx.grid[s.floor][s.z][s.x];
       return isCellWorkFunctional(sc) && isCellUtilityReady(sc, utilNet, gridW);
@@ -903,8 +938,9 @@ export function stepSimulation(
   }
   const guardCount = ctx.staff.reduce((n, s) => n + (s.role === 'guard' ? 1 : 0), 0);
 
-  // Hourly regime announcement & Roll Call / Count check
+  // Hourly regime announcement, job quotas & Roll Call / Count check
   if (newHour !== prevHour) {
+    syncJobQuotas(ctx);
     pushNotification(ctx, `Regime: ${currentRegime} (${newHour.toString().padStart(2, '0')}:00)`, 'info');
     if (ctx.rules.rollCallHours?.includes(newHour)) {
       pushNotification(
@@ -935,6 +971,9 @@ export function stepSimulation(
       net >= 0 ? 'good' : 'warning'
     );
   }
+
+  // Update facility grime/dirt accumulation
+  stepFacilityDirt(ctx, dtGameMin);
 
   // Cell room quality cache (0..10)
   const maskGridW = ctx.grid[0]?.[0]?.length ?? 32;
@@ -1237,6 +1276,80 @@ export function stepSimulation(
       }
     }
 
+    // Inmate Kitchen & Maintenance job execution (multi-stop cooking & mopping loops)
+    const inmateCanWorkFreely =
+      !ctx.rules.emergencyLockdown &&
+      inm.punishmentTimer <= 0 &&
+      !inm.handcuffed &&
+      inm.status !== 'fighting' &&
+      !isInmateInIntake(inm) &&
+      inm.status !== 'waiting_door';
+    if (inmateCanWorkFreely) {
+      const inmCanEnterWork = (c: CellData) =>
+        canInmatePathThrough(inm, c, false, ctx, utilNet);
+      const mustFinishMealDrop = (inm.cookCarryMeals ?? 0) > 0;
+      const kitchenPrepDuringEat =
+        inmRegime === 'EAT' &&
+        inm.assignedJob === 'kitchen' &&
+        !inm.hasMealTray &&
+        inm.needs.hunger >= 38 &&
+        countCanteenMeals(ctx.grid, validMasks).totalMeals < ctx.inmates.length;
+      if (mustFinishMealDrop || kitchenPrepDuringEat) {
+        if (
+          stepInmateKitchenJob(
+            ctx,
+            inm,
+            facilityIndex,
+            dtRealSec,
+            dtGameMin,
+            speedMultiplier,
+            inmCanEnterWork,
+            moveEntityAlongPath
+          )
+        ) {
+          continue;
+        }
+      } else if (
+        inmRegime === 'WORK' &&
+        inm.needs.bladder >= 25 &&
+        inm.status !== 'using_toilet'
+      ) {
+        const effJob = resolveEffectiveWorkJob(ctx, inm, facilityIndex);
+        if (effJob === 'kitchen') {
+          if (
+            stepInmateKitchenJob(
+              ctx,
+              inm,
+              facilityIndex,
+              dtRealSec,
+              dtGameMin,
+              speedMultiplier,
+              inmCanEnterWork,
+              moveEntityAlongPath
+            )
+          ) {
+            continue;
+          }
+        } else if (effJob === 'maintenance') {
+          if (
+            stepMaintenanceWorker(
+              ctx,
+              inm,
+              true,
+              facilityIndex,
+              dtRealSec,
+              dtGameMin,
+              speedMultiplier,
+              inmCanEnterWork,
+              moveEntityAlongPath
+            )
+          ) {
+            continue;
+          }
+        }
+      }
+    }
+
     // Movement or action timer
     if (inm.path.length > 0) {
       const arrived = moveEntityAlongPath(
@@ -1313,6 +1426,21 @@ export function stepSimulation(
         dtGameMin,
         speedMultiplier,
         currentRegime,
+        moveEntityAlongPath
+      );
+      continue;
+    }
+
+    if (st.role === 'janitor') {
+      stepMaintenanceWorker(
+        ctx,
+        st,
+        false,
+        facilityIndex,
+        dtRealSec,
+        dtGameMin,
+        speedMultiplier,
+        undefined,
         moveEntityAlongPath
       );
       continue;

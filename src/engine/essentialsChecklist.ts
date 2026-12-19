@@ -49,7 +49,7 @@ function cellFurnTypes(cell: CellData): FurnitureType[] {
 export function evaluatePrisonEssentials(
   grid: CellData[][][],
   staff: StaffMember[],
-  _inmates: Inmate[]
+  inmates: Inmate[]
 ): EssentialsReport {
   const utilNet = computeUtilityNetworks(grid);
   const gridH = grid[0]?.length ?? 0;
@@ -58,6 +58,8 @@ export function evaluatePrisonEssentials(
   const guardCount = staff.filter((s) => s.role === 'guard').length;
   const cookCount = staff.filter((s) => s.role === 'cook').length;
   const doctorCount = staff.filter((s) => s.role === 'doctor').length;
+  const kitchenInmates = inmates.filter((i) => i.assignedJob === 'kitchen').length;
+  const maintenanceInmates = inmates.filter((i) => i.assignedJob === 'maintenance').length;
 
   let anyCellZone = false;
   let enclosedCellTiles = 0;
@@ -331,29 +333,35 @@ export function evaluatePrisonEssentials(
     action: { category: 'zones', id: 'intake' },
   });
 
-  // 6. Kitchen & Cook
-  let kitchenDetail = 'Zone Kitchen with Stove, Fridge & Cook';
+  // 6. Kitchen & Cook / Inmate Labor
+  let kitchenDetail = 'Zone Kitchen with Stove, Fridge & Cook/Inmate';
   let kitchenStatus: ChecklistStatus = 'missing';
+  const hasKitchenStaff = cookCount >= 1 || kitchenInmates >= 1;
   if (
     enclosedKitchen &&
     kitchenStoveReady &&
     kitchenFridgeReady &&
-    cookCount >= 1
+    hasKitchenStaff
   ) {
     kitchenStatus = 'done';
-    kitchenDetail = `${cookCount} Cook · Powered & Watered`;
-  } else if (anyKitchenZone || cookCount >= 1) {
+    const parts: string[] = [];
+    if (cookCount >= 1) parts.push(`${cookCount} Cook${cookCount === 1 ? '' : 's'}`);
+    if (kitchenInmates >= 1)
+      parts.push(`${kitchenInmates} Inmate${kitchenInmates === 1 ? '' : 's'}`);
+    if (maintenanceInmates >= 1) parts.push(`${maintenanceInmates} Maint.`);
+    kitchenDetail = `${parts.join(' · ')} · Powered & Watered`;
+  } else if (anyKitchenZone || hasKitchenStaff) {
     kitchenStatus = 'partial';
     if (!anyKitchenZone) kitchenDetail = 'Zone a Kitchen room';
     else if (!enclosedKitchen) kitchenDetail = 'Enclose Kitchen walls';
     else if (!kitchenStove || !kitchenFridge) kitchenDetail = 'Add Stove & Fridge';
     else if (!kitchenStoveReady || !kitchenFridgeReady) kitchenDetail = 'Connect Power & Water';
-    else kitchenDetail = 'Hire a Cook';
+    else kitchenDetail = 'Hire a Cook or assign a Kitchen Inmate';
   }
   items.push({
     id: 'kitchen',
     group: 'essential',
-    label: 'Kitchen & Cook',
+    label: 'Kitchen & Cooks / Inmate Labor',
     status: kitchenStatus,
     detail: kitchenDetail,
     action: { category: 'zones', id: 'kitchen' },

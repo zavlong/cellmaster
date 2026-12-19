@@ -319,6 +319,8 @@ export interface CellData {
   waterPipe?: boolean;
   /** Hot meals currently stocked on a serving_table (0..24) */
   mealStock?: number;
+  /** Accumulated grime/dirt on this floor tile (0..100) */
+  dirt?: number;
 }
 
 export type RegimeActivity =
@@ -438,6 +440,8 @@ export interface PrisonRules {
   /** Exterior mode highest-floor roof style & tint */
   roofStyle?: RoofStyle;
   roofColor?: string;
+  /** Desired inmate headcount per job (auto-assigns unassigned inmates hourly & on rule update) */
+  jobQuotas?: Partial<Record<Exclude<InmateJob, 'unassigned'>, number>>;
 }
 
 export type SecurityLevel = 'min' | 'med' | 'max';
@@ -450,6 +454,17 @@ export interface InmateNeeds {
   recreation: number; // 0..100 (100 = entertained)
   bladder: number;    // 0..100 (100 = relieved)
 }
+
+export type InmateJob =
+  | 'unassigned'
+  | 'kitchen'
+  | 'maintenance'
+  | 'laundry'
+  | 'workshop'
+  | 'library'
+  | 'mines'
+  | 'farm'
+  | 'garden';
 
 export type IntakeStage =
   | 'arriving'
@@ -528,6 +543,9 @@ export interface Inmate {
   suppression?: number; // 0..100 security deterrence level
   health?: number; // 0..100 (default 100)
   hasMealTray?: boolean;
+  assignedJob?: InmateJob;
+  cookCarryMeals?: number;
+  cookStage?: 'idle' | 'to_fridge' | 'to_stove' | 'to_serving';
   skinTone: string;
   hairColor: string;
 }

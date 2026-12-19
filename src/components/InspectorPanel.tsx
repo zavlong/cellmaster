@@ -18,10 +18,12 @@ import {
   DoorLockMode,
   GridCoord,
   Inmate,
+  InmateJob,
   InmateNeeds,
   PrisonRules,
   StaffMember,
 } from '../types/prison';
+import { INMATE_JOBS } from '../engine/ai/inmateJobs';
 import { RoomInfo, ZONE_LABELS } from '../engine/cellRooms';
 import { getSectorMeta } from '../engine/securityAccess';
 
@@ -51,6 +53,7 @@ interface InspectorPanelProps {
   onPunishInmate: (id: string, hours: number) => void;
   onOpenProfile?: (id: string) => void;
   onSelectInmate?: (id: string) => void;
+  onAssignJob?: (inmateId: string, job: InmateJob) => void;
   onSetDoorLockMode?: (
     coord: GridCoord,
     kind: 'controller' | 'door',
@@ -82,6 +85,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onPunishInmate,
   onOpenProfile,
   onSelectInmate,
+  onAssignJob,
   onSetDoorLockMode,
   onStartWireController,
 }) => {
@@ -518,6 +522,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 MEAL TRAY
               </span>
             )}
+            {(inmate.cookCarryMeals ?? 0) > 0 && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-amber-500/20 text-amber-900 border-amber-600/40">
+                CARRYING {inmate.cookCarryMeals} MEALS
+              </span>
+            )}
             <span className="text-slate-400">Age {inmate.age}</span>
             <span className="text-slate-500">·</span>
             <span className={`font-bold ${moodColor}`}>Mood {inmate.mood}%</span>
@@ -559,6 +568,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </span>
         ))}
       </div>
+
+      {/* Work Assignment */}
+      {onAssignJob && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 prison-inset rounded-xs px-2.5 py-1.5">
+          <span className="text-[10px] prison-mono uppercase font-bold text-[#4c4335]">
+            Work Job
+          </span>
+          <select
+            value={inmate.assignedJob ?? 'unassigned'}
+            onChange={(e) => onAssignJob(inmate.id, e.target.value as InmateJob)}
+            className="text-[11px] font-semibold bg-[#faf6ec] text-[#14110d] border border-[#8e7f64]/60 rounded-xs px-1.5 py-0.5 cursor-pointer"
+          >
+            {INMATE_JOBS.map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Sims-style Needs */}
       <div className="mt-3 space-y-1.5">

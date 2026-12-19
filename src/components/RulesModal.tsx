@@ -3,6 +3,7 @@ import { X, Clock, Shield, Utensils, Shirt, Copy, Gavel, Trash2 } from 'lucide-r
 import {
   CustomPunishmentBlock,
   InfractionPolicy,
+  InmateJob,
   MealQuality,
   PrisonRules,
   PunishmentDegree,
@@ -12,6 +13,7 @@ import {
   SecurityLevel,
 } from '../types/prison';
 import { REGIME_META } from '../engine/catalog';
+import { ASSIGNABLE_JOBS } from '../engine/ai/inmateJobs';
 import { HsvColorPicker } from './HsvColorPicker';
 import { UniformEditorModal } from './UniformEditorModal';
 
@@ -1035,6 +1037,69 @@ export const RulesModal: React.FC<RulesModalProps> = ({
               </div>
             </section>
           </div>
+
+          {/* Inmate Labor Quotas */}
+          <section className="space-y-2.5 bg-slate-800/45 border border-slate-700/80 rounded-xl p-4">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-slate-200 uppercase tracking-wider text-[11px]">
+                Inmate Labor Quotas
+              </div>
+              <span className="text-[10px] text-slate-400">
+                Auto-assigns unassigned inmates hourly &amp; fills Kitchen/Maintenance without hired staff
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {ASSIGNABLE_JOBS.map((job) => {
+                const jobKey = job.id as Exclude<InmateJob, 'unassigned'>;
+                const count = rules.jobQuotas?.[jobKey] ?? 0;
+                const setCount = (nextVal: number) => {
+                  const clamped = Math.max(0, Math.min(50, nextVal));
+                  onUpdateRules({
+                    ...rules,
+                    jobQuotas: {
+                      ...(rules.jobQuotas ?? {}),
+                      [jobKey]: clamped,
+                    },
+                  });
+                };
+                return (
+                  <div
+                    key={job.id}
+                    className="flex items-center justify-between bg-slate-900/60 border border-slate-700 rounded-lg px-2.5 py-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: job.color }}
+                      />
+                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                        {job.shortLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCount(count - 1)}
+                        className="w-5 h-5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-xs cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="w-5 text-center font-mono text-[11px] text-amber-300 font-bold">
+                        {count}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCount(count + 1)}
+                        className="w-5 h-5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-xs cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
 
         <div className="px-5 py-3 bg-slate-800/60 border-t border-slate-700 flex justify-end">

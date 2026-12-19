@@ -7,13 +7,15 @@ import {
   AlertTriangle,
   UserCheck,
 } from 'lucide-react';
-import { Inmate, PrisonRules, SecurityLevel } from '../types/prison';
+import { Inmate, InmateJob, PrisonRules, SecurityLevel } from '../types/prison';
+import { INMATE_JOBS } from '../engine/ai/inmateJobs';
 
 interface InmateDirectoryModalProps {
   open: boolean;
   inmates: Inmate[];
   rules: PrisonRules;
   onSelectInmate: (id: string) => void;
+  onAssignJob?: (inmateId: string, job: InmateJob) => void;
   onClose: () => void;
 }
 
@@ -38,6 +40,7 @@ export const InmateDirectoryModal: React.FC<InmateDirectoryModalProps> = ({
   inmates,
   rules,
   onSelectInmate,
+  onAssignJob,
   onClose,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -208,6 +211,7 @@ export const InmateDirectoryModal: React.FC<InmateDirectoryModalProps> = ({
                   <th className="py-2.5 px-3">Age / Gender</th>
                   <th className="py-2.5 px-3">Conviction</th>
                   <th className="py-2.5 px-3">Cell</th>
+                  <th className="py-2.5 px-3">Job</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3 text-right">Mood</th>
                   <th className="py-2.5 px-4 text-right">Infractions</th>
@@ -276,6 +280,24 @@ export const InmateDirectoryModal: React.FC<InmateDirectoryModalProps> = ({
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
                         {cellText}
+                      </td>
+                      <td
+                        className="py-2.5 px-3 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <select
+                          value={inm.assignedJob ?? 'unassigned'}
+                          onChange={(e) =>
+                            onAssignJob?.(inm.id, e.target.value as InmateJob)
+                          }
+                          className="text-[11px] font-semibold bg-slate-800 text-slate-100 border border-slate-600 rounded px-1.5 py-0.5 cursor-pointer hover:border-amber-500/60"
+                        >
+                          {INMATE_JOBS.map((j) => (
+                            <option key={j.id} value={j.id}>
+                              {j.shortLabel}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {isPunished ? (

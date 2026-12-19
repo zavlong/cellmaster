@@ -9,6 +9,7 @@ import {
   FurnitureGroup,
   FurnitureType,
   GridCoord,
+  InmateJob,
   NUM_FLOORS,
   PrisonRules,
   RemoteWireLink,
@@ -35,6 +36,7 @@ import {
 import { computeUtilityNetworks, isTilePowered } from './engine/utilities';
 import { cuffInmateForPunishment } from './engine/ai/securitySystem';
 import { getControllerDoorMode, isDoorWiredToController } from './engine/ai/securityDoors';
+import { getJobMeta, syncJobQuotas } from './engine/ai/inmateJobs';
 import {
   ChecklistQuickAction,
   evaluatePrisonEssentials,
@@ -2814,11 +2816,28 @@ export function App() {
 
   const handleUpdateRules = (next: PrisonRules) => {
     ctx.rules = next;
+    syncJobQuotas(ctx);
     sceneRef.current?.setRules(next);
     const { hour: curHour } = formatGameTime(ctx.gameMinutes);
     sceneRef.current?.updateLighting(curHour, next.lightsOutAtNight, next.lightSchedule);
     setHudTick((t) => t + 1);
   };
+
+  const handleAssignInmateJob = useCallback((id: string, job: InmateJob) => {
+    const c = simRef.current;
+    if (!c) return;
+    const inm = c.inmates.find((i) => i.id === id);
+    if (!inm) return;
+    inm.assignedJob = job;
+    inm.cookStage = 'idle';
+    inm.cookCarryMeals = 0;
+    pushNotification(
+      c,
+      `Assigned ${inm.name} (${inm.code}) to ${getJobMeta(job).label}`,
+      'info'
+    );
+    setHudTick((t) => t + 1);
+  }, []);
 
   const handleSearchInmate = (id: string) => {
     const inm = ctx.inmates.find((i) => i.id === id);
@@ -3065,6 +3084,7 @@ export function App() {
             }}
             onSearchInmate={handleSearchInmate}
             onPunishInmate={handlePunishInmate}
+            onAssignJob={handleAssignInmateJob}
             onOpenProfile={(id) => setProfileInmateId(id)}
             onSelectInmate={(id) => {
               setSelectedCellCoord(null);
@@ -3212,6 +3232,7 @@ export function App() {
           setProfileInmateId(id);
           setSelectedEntity({ type: 'inmate', id });
         }}
+        onAssignJob={handleAssignInmateJob}
         onClose={() => setDirectoryOpen(false)}
       />
 
