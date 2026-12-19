@@ -69,6 +69,7 @@ interface GeoBucket {
   castShadow: boolean;
   receiveShadow: boolean;
   isFloorSlab: boolean;
+  isZoneOverlay: boolean;
   geos: THREE.BufferGeometry[];
 }
 
@@ -120,12 +121,14 @@ export function buildMergedChunkGroup(
         fallback.castShadow = mesh.castShadow;
         fallback.receiveShadow = mesh.receiveShadow;
         fallback.userData.isFloorSlab = Boolean(mesh.userData.isFloorSlab);
+        fallback.userData.isZoneOverlay = Boolean(mesh.userData.isZoneOverlay);
         chunkGroup.add(fallback);
         return;
       }
 
       const { key: matKey, material } = matPool.getShared(mesh.material);
       const isFloorSlab = Boolean(mesh.userData.isFloorSlab);
+      const isZoneOverlay = Boolean(mesh.userData.isZoneOverlay);
       const srcGeo = mesh.geometry;
       const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
 
@@ -164,7 +167,7 @@ export function buildMergedChunkGroup(
         }
       }
 
-      const bKey = `${matKey}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${isFloorSlab ? 1 : 0}|${hasColor ? 1 : 0}`;
+      const bKey = `${matKey}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${isFloorSlab ? 1 : 0}|${isZoneOverlay ? 1 : 0}|${hasColor ? 1 : 0}`;
       let bucket = buckets.get(bKey);
       if (!bucket) {
         bucket = {
@@ -172,6 +175,7 @@ export function buildMergedChunkGroup(
           castShadow: mesh.castShadow,
           receiveShadow: mesh.receiveShadow,
           isFloorSlab,
+          isZoneOverlay,
           geos: [],
         };
         buckets.set(bKey, bucket);
@@ -189,6 +193,7 @@ export function buildMergedChunkGroup(
     mergedMesh.castShadow = bucket.castShadow;
     mergedMesh.receiveShadow = bucket.receiveShadow;
     mergedMesh.userData.isFloorSlab = bucket.isFloorSlab;
+    mergedMesh.userData.isZoneOverlay = bucket.isZoneOverlay;
     chunkGroup.add(mergedMesh);
   }
 

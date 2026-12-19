@@ -254,28 +254,32 @@ export function createPrisonTextures(): PrisonTextures {
   // Neutral high-luminance grayscale 512x512 detail maps for tintable floors & walls + matching bump maps
   const HD = 512;
 
-  // Concrete (trowel variation, fine aggregate, subtle expansion joint)
+  // Concrete (smooth architectural low-contrast trowel wash, delicate joint)
   const [cc, cx] = makeCanvas(HD);
-  cx.fillStyle = '#f2f2f2';
+  cx.fillStyle = '#f0f1f3';
   cx.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 24; i++) {
     const px = Math.random() * HD;
     const py = Math.random() * HD;
-    const r = 10 + Math.random() * 26;
-    cx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(180,180,180,0.14)';
+    const r = 45 + Math.random() * 75;
+    const gr = cx.createRadialGradient(px, py, 2, px, py, r);
+    const col = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(165,172,180,0.035)';
+    gr.addColorStop(0, col);
+    gr.addColorStop(1, 'rgba(240,241,243,0)');
+    cx.fillStyle = gr;
     cx.beginPath();
     cx.arc(px, py, r, 0, Math.PI * 2);
     cx.fill();
   }
-  for (let i = 0; i < 3600; i++) {
-    cx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#e2e2e2' : '#d6d6d6';
-    cx.fillRect(Math.random() * HD, Math.random() * HD, 2.5, 2.5);
+  for (let i = 0; i < 1600; i++) {
+    cx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(138,144,152,0.035)';
+    cx.fillRect(Math.random() * HD, Math.random() * HD, 1.6, 1.6);
   }
-  cx.strokeStyle = 'rgba(0,0,0,0.18)';
-  cx.lineWidth = 4;
-  cx.strokeRect(2, 2, HD - 4, HD - 4);
+  cx.strokeStyle = 'rgba(0,0,0,0.08)';
+  cx.lineWidth = 2;
+  cx.strokeRect(1, 1, HD - 2, HD - 2);
   const concrete = finalizeTexture(cc);
-  const concreteBump = makeBumpTexture(cc, 2.0);
+  const concreteBump = makeBumpTexture(cc, 0.85);
 
   // Floor Tile (crisp ceramic tiles with recessed grout bevels & subtle sheen variation)
   const [tc, tx] = makeCanvas(HD);
@@ -425,32 +429,39 @@ export function createPrisonTextures(): PrisonTextures {
   const metal = finalizeTexture(mc);
   const metalBump = makeBumpTexture(mc, 2.0);
 
-  // Concrete Wall (poured formwork panel seam, tie holes, fine pitting)
+  // Concrete Wall (clean low-contrast poured panel wash, subtle seam & dimples)
   const [cwc, cwx] = makeCanvas(HD);
-  cwx.fillStyle = '#e5e7eb';
+  cwx.fillStyle = '#eceef1';
   cwx.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 200; i++) {
-    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.07)';
+  for (let i = 0; i < 22; i++) {
+    const px = Math.random() * HD;
+    const py = Math.random() * HD;
+    const r = 50 + Math.random() * 80;
+    const gr = cwx.createRadialGradient(px, py, 4, px, py, r);
+    const col = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(150,156,166,0.036)';
+    gr.addColorStop(0, col);
+    gr.addColorStop(1, 'rgba(236,238,241,0)');
+    cwx.fillStyle = gr;
     cwx.beginPath();
-    cwx.arc(Math.random() * HD, Math.random() * HD, 12 + Math.random() * 24, 0, Math.PI * 2);
+    cwx.arc(px, py, r, 0, Math.PI * 2);
     cwx.fill();
   }
-  for (let i = 0; i < 4500; i++) {
-    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
-    cwx.fillRect(Math.random() * HD, Math.random() * HD, 2.5, 2.5);
+  for (let i = 0; i < 1600; i++) {
+    cwx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.036)' : 'rgba(120,126,135,0.034)';
+    cwx.fillRect(Math.random() * HD, Math.random() * HD, 1.6, 1.6);
   }
-  cwx.fillStyle = 'rgba(0,0,0,0.15)';
-  cwx.fillRect(0, HD / 2 - 3, HD, 6);
+  cwx.fillStyle = 'rgba(0,0,0,0.06)';
+  cwx.fillRect(0, HD / 2 - 1.5, HD, 3);
   for (const txPos of [96, HD - 96]) {
     for (const tyPos of [128, HD - 128]) {
-      cwx.fillStyle = 'rgba(71,85,105,0.35)';
+      cwx.fillStyle = 'rgba(71,85,105,0.14)';
       cwx.beginPath();
-      cwx.arc(txPos, tyPos, 7, 0, Math.PI * 2);
+      cwx.arc(txPos, tyPos, 4.5, 0, Math.PI * 2);
       cwx.fill();
     }
   }
   const concreteWall = finalizeTexture(cwc);
-  const concreteWallBump = makeBumpTexture(cwc, 2.0);
+  const concreteWallBump = makeBumpTexture(cwc, 0.85);
 
   return {
     grass,

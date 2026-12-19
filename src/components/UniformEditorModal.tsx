@@ -69,10 +69,13 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.0));
-    const dir = new THREE.DirectionalLight(0xffffff, 1.2);
-    dir.position.set(2.5, 4, 3);
+    scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x475569, 1.15));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir.position.set(2.4, 3.8, 3.2);
     scene.add(dir);
+    const fill = new THREE.DirectionalLight(0xfff5eb, 0.55);
+    fill.position.set(-2.2, 1.6, 3.0);
+    scene.add(fill);
 
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(0.85, 0.85, 0.06, 24),

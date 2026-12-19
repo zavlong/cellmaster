@@ -126,6 +126,17 @@ export const IsoIcon: React.FC<IsoIconProps> = React.memo(({ id, color }) => {
           <polygon points="14,9 19,6 19,18 14,18" fill="#b45309" stroke="#0f172a" strokeWidth="0.8" />
         </svg>
       );
+    case 'elevator':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">
+          <polygon points="12,3 20,7 12,11 4,7" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.85" />
+          <polygon points="4,7 12,11 12,21 4,17" fill="#64748b" stroke="#0f172a" strokeWidth="0.85" />
+          <polygon points="20,7 12,11 12,21 20,17" fill="#475569" stroke="#0f172a" strokeWidth="0.85" />
+          <polygon points="13.5,11.8 18.5,9.3 18.5,17.5 13.5,20" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.75" />
+          <line x1="16" y1="10.55" x2="16" y2="18.75" stroke="#0f172a" strokeWidth="0.85" />
+          <line x1="14.4" y1="10.3" x2="17.6" y2="8.7" stroke="#38bdf8" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
     case 'demolish':
       return (
         <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0">

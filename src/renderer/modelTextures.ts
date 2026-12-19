@@ -66,6 +66,10 @@ export interface ModelTextures {
   soilBump: THREE.CanvasTexture;
   foliage: THREE.CanvasTexture;
   foliageBump: THREE.CanvasTexture;
+  skin: THREE.CanvasTexture;
+  skinBump: THREE.CanvasTexture;
+  hair: THREE.CanvasTexture;
+  hairBump: THREE.CanvasTexture;
 }
 
 let cached: ModelTextures | null = null;
@@ -276,22 +280,28 @@ export function getModelTextures(): ModelTextures {
   const ceramic = finalizeTex(ceC, true);
   const ceramicBump = makeBumpFromCanvas(ceC, 1.8);
 
-  // 9. Precast Concrete Slab (pitting, trowel mottling, subtle pores)
+  // 9. Precast Concrete Slab (smooth low-contrast architectural wash)
   const [csC, csX] = makeCanvas(HD);
-  csX.fillStyle = '#eaeaea';
+  csX.fillStyle = '#efefef';
   csX.fillRect(0, 0, HD, HD);
-  for (let i = 0; i < 240; i++) {
-    csX.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(162,166,172,0.18)';
+  for (let i = 0; i < 24; i++) {
+    const px = rand() * HD;
+    const py = rand() * HD;
+    const r = 40 + rand() * 70;
+    const gr = csX.createRadialGradient(px, py, 2, px, py, r);
+    gr.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(155,160,168,0.035)');
+    gr.addColorStop(1, 'rgba(239,239,239,0)');
+    csX.fillStyle = gr;
     csX.beginPath();
-    csX.arc(rand() * HD, rand() * HD, 8 + rand() * 20, 0, Math.PI * 2);
+    csX.arc(px, py, r, 0, Math.PI * 2);
     csX.fill();
   }
-  for (let i = 0; i < 4200; i++) {
-    csX.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(128,132,140,0.2)';
-    csX.fillRect(rand() * HD, rand() * HD, 2.5, 2.5);
+  for (let i = 0; i < 1600; i++) {
+    csX.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(128,132,140,0.038)';
+    csX.fillRect(rand() * HD, rand() * HD, 1.6, 1.6);
   }
   const concreteSlab = finalizeTex(csC, true);
-  const concreteSlabBump = makeBumpFromCanvas(csC, 2.6);
+  const concreteSlabBump = makeBumpFromCanvas(csC, 0.9);
 
   // 10. Water Ripple & Caustics (256x256)
   const [waC, waX] = makeCanvas(MD);
@@ -342,6 +352,66 @@ export function getModelTextures(): ModelTextures {
   const foliage = finalizeTex(foC, true, 4);
   const foliageBump = makeBumpFromCanvas(foC, 3.0);
 
+  // 13. Neutral Organic Skin Micro-Pore Grain (256x256)
+  const [skC, skX] = makeCanvas(MD);
+  skX.fillStyle = '#f5f2ef';
+  skX.fillRect(0, 0, MD, MD);
+  // Subtle organic mottling
+  for (let i = 0; i < 160; i++) {
+    const r = 8 + rand() * 20;
+    const x = rand() * MD;
+    const y = rand() * MD;
+    const isWarm = i % 2 === 0;
+    skX.fillStyle = isWarm ? 'rgba(232,218,210,0.16)' : 'rgba(255,253,250,0.18)';
+    skX.beginPath();
+    skX.arc(x, y, r, 0, Math.PI * 2);
+    skX.fill();
+  }
+  // Fine micro-pore texture
+  for (let i = 0; i < 3600; i++) {
+    const dark = rand() > 0.42;
+    skX.fillStyle = dark ? 'rgba(186,174,166,0.18)' : 'rgba(255,254,252,0.22)';
+    const sz = 1 + rand() * 1.4;
+    skX.fillRect(rand() * MD, rand() * MD, sz, sz);
+  }
+  const skin = finalizeTex(skC, true, 4);
+  const skinBump = makeBumpFromCanvas(skC, 1.8);
+
+  // 14. Neutral Combed Hair Strands (256x256)
+  const [hrC, hrX] = makeCanvas(MD);
+  hrX.fillStyle = '#ebebeb';
+  hrX.fillRect(0, 0, MD, MD);
+  for (let x = 0; x < MD; x++) {
+    const wave = Math.sin(x * 0.45) * 8 + (rand() - 0.5) * 14;
+    const v = Math.max(205, Math.min(254, Math.round(234 + wave)));
+    hrX.fillStyle = `rgb(${v},${v},${v})`;
+    hrX.fillRect(x, 0, 1, MD);
+  }
+  // Fine layered strand highlights and shadows
+  for (let i = 0; i < 480; i++) {
+    const x = rand() * MD;
+    const y = rand() * MD;
+    const len = 28 + rand() * 90;
+    hrX.strokeStyle =
+      i % 3 === 0 ? 'rgba(255,255,255,0.42)' : 'rgba(155,155,155,0.28)';
+    hrX.lineWidth = 0.8 + rand() * 1.3;
+    hrX.beginPath();
+    hrX.moveTo(x, y);
+    hrX.quadraticCurveTo(x + (rand() - 0.5) * 3.5, y + len * 0.5, x + (rand() - 0.5) * 2.5, y + len);
+    hrX.stroke();
+  }
+  // Wrap-around soft horizontal sheen band
+  const hrGrad = hrX.createLinearGradient(0, 0, 0, MD);
+  hrGrad.addColorStop(0, 'rgba(255,255,255,0.0)');
+  hrGrad.addColorStop(0.32, 'rgba(255,255,255,0.22)');
+  hrGrad.addColorStop(0.55, 'rgba(200,200,200,0.08)');
+  hrGrad.addColorStop(0.82, 'rgba(255,255,255,0.16)');
+  hrGrad.addColorStop(1, 'rgba(255,255,255,0.0)');
+  hrX.fillStyle = hrGrad;
+  hrX.fillRect(0, 0, MD, MD);
+  const hair = finalizeTex(hrC, true, 4);
+  const hairBump = makeBumpFromCanvas(hrC, 2.8);
+
   cached = {
     brushedMetal,
     brushedMetalBump,
@@ -367,6 +437,10 @@ export function getModelTextures(): ModelTextures {
     soilBump,
     foliage,
     foliageBump,
+    skin,
+    skinBump,
+    hair,
+    hairBump,
   };
   return cached;
 }

@@ -16,8 +16,10 @@ import {
   NUM_FLOORS,
   PrisonRules,
   RemoteWireLink,
+  RoofStyle,
   SecurityLevel,
   StaffMember,
+  StairStyle,
   TileType,
   UniformConfig,
   UtilityViewMode,
@@ -50,6 +52,7 @@ import {
 } from './furnitureMesh';
 import { buildUniformRig } from './uniformBuilder';
 import { computeEnclosedIndoorMask } from '../engine/autoFloor';
+import { buildExteriorRoofGroup, disposeRoofGroup } from './roofBuilder';
 
 export interface SceneCallbacks {
   onTileClick: (floor: number, x: number, z: number) => void;
@@ -147,6 +150,11 @@ export class PrisonScene {
   private cameraMode: CameraMode = 'isometric';
   private currentFloor = 0;
   private showGhostFloors = true;
+  private showZones = true;
+  private exteriorRoofGroup = new THREE.Group();
+  private roofStyle: RoofStyle = 'flat';
+  private roofColor = '#475569';
+  private roofsDirty = true;
   private followId: string | null = null;
 
   // Orbit / Pan target for topdown & isometric
@@ -252,9 +260,9 @@ export class PrisonScene {
     this.matConcrete = new THREE.MeshStandardMaterial({
       map: this.textures.concrete,
       bumpMap: this.textures.concreteBump,
-      bumpScale: 0.035,
+      bumpScale: 0.01,
       color: 0x9ca3af,
-      roughness: 0.85,
+      roughness: 0.86,
     });
     this.matTile = new THREE.MeshStandardMaterial({
       map: this.textures.tile,
@@ -367,6 +375,8 @@ export class PrisonScene {
     this.scene.add(this.utilityOverlayGroup);
     this.wireOverlayGroup.visible = false;
     this.scene.add(this.wireOverlayGroup);
+    this.exteriorRoofGroup.visible = false;
+    this.scene.add(this.exteriorRoofGroup);
 
     this.bindEvents();
     this.renderer
@@ -888,6 +898,27 @@ export class PrisonScene {
       });
     } else if (
       t.category === 'structure' &&
+      (t.id === 'stairs_up' || t.id === 'elevator')
+    ) {
+      const fakeCell: CellData = {
+        floor: f,
+        x,
+        z,
+        floorTile: 'concrete',
+        tile: t.id === 'elevator' ? 'elevator' : 'stairs_up',
+        zone: 'none',
+        furniture: 'none',
+        rot: t.rot,
+        stairStyle: t.stairStyle,
+        stairMaterial: t.stairMaterial,
+        stairColor: t.stairColor,
+      };
+      built =
+        t.id === 'elevator'
+          ? this.buildElevatorMesh(fakeCell, true)
+          : this.buildStaircaseMesh(fakeCell, true);
+    } else if (
+      t.category === 'structure' &&
       (t.id === 'door_jail' || t.id === 'door_wooden' || t.id === 'door_fence')
     ) {
       const fakeCell: CellData = {
@@ -1255,6 +1286,37 @@ export class PrisonScene {
     this.cameraMode = mode;
     this.updateFloorVisibility();
     this.refreshFloorLines(this.floorLinesRef);
+  }
+
+  public setShowZones(show: boolean) {
+    if (this.showZones === show) return;
+    this.showZones = show;
+    this.updateFloorVisibility();
+  }
+
+  public setRoofOptions(style: RoofStyle, color: string) {
+    if (this.roofStyle === style && this.roofColor === color) return;
+    this.roofStyle = style;
+    this.roofColor = color;
+    this.roofsDirty = true;
+    if (this.cameraMode === 'exterior') {
+      this.syncExteriorRoofs();
+    }
+  }
+
+  private syncExteriorRoofs() {
+    if (this.cameraMode !== 'exterior') {
+      this.exteriorRoofGroup.visible = false;
+      return;
+    }
+    if (this.roofsDirty && this.gridRef) {
+      disposeRoofGroup(this.exteriorRoofGroup);
+      this.exteriorRoofGroup.clear();
+      const built = buildExteriorRoofGroup(this.gridRef, this.roofStyle, this.roofColor);
+      this.exteriorRoofGroup.add(built);
+      this.roofsDirty = false;
+    }
+    this.exteriorRoofGroup.visible = true;
   }
 
   public rotateCameraStep(deltaYaw: number) {
@@ -1820,6 +1882,7 @@ export class PrisonScene {
         }
       }
     }
+    this.syncExteriorRoofs();
   }
 
   private applyFloorOpacity(grp: THREE.Group, opacity: number, hideSlabs: boolean) {
@@ -1842,6 +1905,11 @@ export class PrisonScene {
       if (mesh.userData.isFloorSlab) {
         mesh.visible = !hideSlabs;
         if (hideSlabs) return;
+      }
+
+      if (mesh.userData.isZoneOverlay) {
+        mesh.visible = this.showZones && !hideSlabs;
+        if (!mesh.visible) return;
       }
 
       if (!mesh.userData.solidMat) {
@@ -1943,13 +2011,30 @@ export class PrisonScene {
       !(cell.floor === 0 && cell.floorTile === 'concrete' && !cell.floorColor) &&
       !(cell.floor === 0 && isBareGroundTile(cell.floorTile))
     ) {
-      const floorMat = this.getFloorMat(cell.floorTile, cell.floorColor);
-      if (floorMat) {
-        const slab = new THREE.Mesh(this.floorGeo, floorMat);
-        slab.position.y = -0.055;
-        slab.receiveShadow = true;
-        slab.userData.isFloorSlab = true;
-        grp.add(slab);
+      if (cell.floorTile === 'water') {
+        const bedMat = new THREE.MeshStandardMaterial({ color: 0x0f2a3d, roughness: 0.96 });
+        const bed = new THREE.Mesh(this.floorGeo, bedMat);
+        bed.position.y = -0.13;
+        bed.receiveShadow = true;
+        bed.userData.isFloorSlab = true;
+        grp.add(bed);
+        const waterMat = this.getFloorMat('water', cell.floorColor);
+        if (waterMat) {
+          const surface = new THREE.Mesh(this.floorGeo, waterMat);
+          surface.position.y = -0.07;
+          surface.receiveShadow = true;
+          surface.userData.isFloorSlab = true;
+          grp.add(surface);
+        }
+      } else {
+        const floorMat = this.getFloorMat(cell.floorTile, cell.floorColor);
+        if (floorMat) {
+          const slab = new THREE.Mesh(this.floorGeo, floorMat);
+          slab.position.y = -0.055;
+          slab.receiveShadow = true;
+          slab.userData.isFloorSlab = true;
+          grp.add(slab);
+        }
       }
     }
 
@@ -1969,6 +2054,7 @@ export class PrisonScene {
       const zPlane = new THREE.Mesh(this.zoneGeo, zMat);
       zPlane.rotation.x = -Math.PI / 2;
       zPlane.position.y = 0.02;
+      zPlane.userData.isZoneOverlay = true;
       grp.add(zPlane);
 
       // Highlight open (non-wall/non-door) edges on indoor rooms so players see where walls are missing
@@ -2000,24 +2086,28 @@ export class PrisonScene {
               const m = new THREE.Mesh(this.secEdgeHGeo, warnMat);
               m.rotation.x = -Math.PI / 2;
               m.position.set(0, 0.034, -0.94);
+              m.userData.isZoneOverlay = true;
               grp.add(m);
             }
             if (openS) {
               const m = new THREE.Mesh(this.secEdgeHGeo, warnMat);
               m.rotation.x = -Math.PI / 2;
               m.position.set(0, 0.034, 0.94);
+              m.userData.isZoneOverlay = true;
               grp.add(m);
             }
             if (openW) {
               const m = new THREE.Mesh(this.secEdgeVGeo, warnMat);
               m.rotation.x = -Math.PI / 2;
               m.position.set(-0.94, 0.034, 0);
+              m.userData.isZoneOverlay = true;
               grp.add(m);
             }
             if (openE) {
               const m = new THREE.Mesh(this.secEdgeVGeo, warnMat);
               m.rotation.x = -Math.PI / 2;
               m.position.set(0.94, 0.034, 0);
+              m.userData.isZoneOverlay = true;
               grp.add(m);
             }
           }
@@ -2078,13 +2168,11 @@ export class PrisonScene {
       doorMesh.position.y += cell.offsetY ?? 0;
       grp.add(doorMesh);
     } else if (cell.tile === 'stairs_up' || cell.tile === 'stairs_down') {
-      for (let s = 0; s < 6; s++) {
-        const step = new THREE.Mesh(this.stairStepGeo, this.matStairs);
-        step.position.set(0, 0.14 + s * 0.5, -0.75 + s * 0.3);
-        step.castShadow = true;
-        step.receiveShadow = true;
-        grp.add(step);
-      }
+      const sMesh = this.buildStaircaseMesh(cell, false);
+      grp.add(sMesh);
+    } else if (cell.tile === 'elevator') {
+      const eMesh = this.buildElevatorMesh(cell, false);
+      grp.add(eMesh);
     }
 
     // Furniture (supports multiple items per block via furnitureList)
@@ -2239,8 +2327,30 @@ export class PrisonScene {
       case 'door_wooden':
       case 'stairs_up':
       case 'stairs_down':
+      case 'elevator':
         base = this.matConcrete;
         break;
+      case 'water': {
+        const colHex = (floorColor || '#2b8cbe').toLowerCase();
+        const wKey = `water_${colHex}`;
+        let wMat = this.coloredFloorMats.get(wKey);
+        if (!wMat) {
+          const mt = getModelTextures();
+          wMat = new THREE.MeshStandardMaterial({
+            map: mt.waterRipple,
+            bumpMap: mt.waterRippleBump,
+            bumpScale: 0.032,
+            color: new THREE.Color(colHex),
+            roughness: 0.14,
+            metalness: 0.18,
+            transparent: true,
+            opacity: 0.86,
+          });
+          wMat.userData.shared = true;
+          this.coloredFloorMats.set(wKey, wMat);
+        }
+        return wMat;
+      }
       case 'floor_tile':
         base = this.matTile;
         break;
@@ -2300,7 +2410,7 @@ export class PrisonScene {
       };
       const bumpMapLookup: Partial<Record<WallMaterial, { map: THREE.CanvasTexture; scale: number }>> = {
         brick: { map: this.textures.brickBump, scale: 0.08 },
-        concrete: { map: this.textures.concreteWallBump, scale: 0.035 },
+        concrete: { map: this.textures.concreteWallBump, scale: 0.012 },
         stone_brick: { map: this.textures.stoneBrickBump, scale: 0.085 },
         metal: { map: this.textures.metalBump, scale: 0.06 },
         wood: { map: this.textures.woodBump, scale: 0.045 },
@@ -3240,7 +3350,227 @@ export class PrisonScene {
     }
   }
 
+  private buildStaircaseMesh(cell: CellData, isGhost: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const style: StairStyle = cell.stairStyle ?? 'diagonal';
+    const matType: WallMaterial = cell.stairMaterial ?? 'concrete';
+    const colorHex = cell.stairColor ?? '#9ca3af';
+    const mat = this.createWallMaterial(matType, colorHex, isGhost);
+    const mt = getModelTextures();
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      map: mt.brushedMetal,
+      roughness: 0.32,
+      metalness: 0.78,
+      transparent: isGhost,
+      opacity: isGhost ? 0.55 : 1,
+    });
+
+    if (cell.tile === 'stairs_down') {
+      // Landing deck opening with subtle 3-sided safety railing
+      const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.0, 10);
+      const railGeo = new THREE.BoxGeometry(1.88, 0.06, 0.06);
+      const posts = [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]];
+      for (const [px, pz] of posts) {
+        const p = new THREE.Mesh(postGeo, railMat);
+        p.position.set(px, 0.5, pz);
+        p.castShadow = !isGhost;
+        grp.add(p);
+      }
+      const back = new THREE.Mesh(railGeo, railMat);
+      back.position.set(0, 0.98, -0.9);
+      const left = new THREE.Mesh(railGeo, railMat);
+      left.rotation.y = Math.PI / 2;
+      left.position.set(-0.9, 0.98, 0);
+      const right = new THREE.Mesh(railGeo, railMat);
+      right.rotation.y = Math.PI / 2;
+      right.position.set(0.9, 0.98, 0);
+      grp.add(back, left, right);
+    } else if (style === 'spiral') {
+      // Central pole + 12 radial wedge treads spiraling 360° up to 3.1m + handrail
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, FLOOR_HEIGHT, 20), railMat);
+      pole.position.y = FLOOR_HEIGHT * 0.5;
+      pole.castShadow = !isGhost;
+      grp.add(pole);
+
+      const steps = 12;
+      const treadGeo = new THREE.BoxGeometry(0.76, 0.08, 0.34);
+      const balGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.85, 8);
+      for (let i = 0; i < steps; i++) {
+        const ang = (i / steps) * Math.PI * 2;
+        const y = 0.24 + (i / steps) * (FLOOR_HEIGHT - 0.32);
+        const pivot = new THREE.Group();
+        pivot.rotation.y = ang;
+        const tread = new THREE.Mesh(treadGeo, mat);
+        tread.position.set(0.46, y, 0);
+        tread.castShadow = !isGhost;
+        tread.receiveShadow = !isGhost;
+        const bal = new THREE.Mesh(balGeo, railMat);
+        bal.position.set(0.8, y + 0.44, 0.12);
+        const railSeg = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), railMat);
+        railSeg.position.set(0.8, y + 0.88, 0.12);
+        pivot.add(tread, bal, railSeg);
+        grp.add(pivot);
+      }
+      // Helical handrail segments connecting consecutive baluster tops
+      for (let i = 0; i < steps - 1; i++) {
+        const a0 = (i / steps) * Math.PI * 2;
+        const a1 = ((i + 1) / steps) * Math.PI * 2;
+        const y0 = 0.24 + (i / steps) * (FLOOR_HEIGHT - 0.32) + 0.88;
+        const y1 = 0.24 + ((i + 1) / steps) * (FLOOR_HEIGHT - 0.32) + 0.88;
+        const p0 = new THREE.Vector3(Math.cos(-a0) * 0.8 - Math.sin(-a0) * 0.12, y0, Math.sin(-a0) * 0.8 + Math.cos(-a0) * 0.12);
+        const p1 = new THREE.Vector3(Math.cos(-a1) * 0.8 - Math.sin(-a1) * 0.12, y1, Math.sin(-a1) * 0.8 + Math.cos(-a1) * 0.12);
+        const len = p0.distanceTo(p1);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 8), railMat);
+        seg.position.copy(p0).add(p1).multiplyScalar(0.5);
+        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+        grp.add(seg);
+      }
+    } else if (style === 'ladder') {
+      // Twin vertical side rails hugging back edge + 11 horizontal rungs + wall brackets
+      const railLen = FLOOR_HEIGHT + 0.15;
+      for (const rx of [-0.42, 0.42]) {
+        const sideRail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, railLen, 12), mat);
+        sideRail.position.set(rx, railLen * 0.5, -0.78);
+        sideRail.castShadow = !isGhost;
+        grp.add(sideRail);
+        for (const by of [0.6, 1.8, 2.8]) {
+          const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.26), railMat);
+          br.position.set(rx, by, -0.89);
+          grp.add(br);
+        }
+      }
+      const rungGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.84, 10);
+      rungGeo.rotateZ(Math.PI / 2);
+      for (let i = 0; i < 11; i++) {
+        const r = new THREE.Mesh(rungGeo, mat);
+        r.position.set(0, 0.24 + i * 0.275, -0.78);
+        r.castShadow = !isGhost;
+        grp.add(r);
+      }
+    } else {
+      // Diagonal: 8 ascending treads + twin sloped stringers + handrails
+      const steps = 8;
+      const treadGeo = new THREE.BoxGeometry(1.56, 0.14, 0.28);
+      for (let s = 0; s < steps; s++) {
+        const t = new THREE.Mesh(treadGeo, mat);
+        t.position.set(0, 0.2 + s * 0.39, -0.78 + s * 0.22);
+        t.castShadow = !isGhost;
+        t.receiveShadow = !isGhost;
+        grp.add(t);
+      }
+      const diagLen = Math.hypot(1.65, 2.95);
+      const slopeAng = Math.atan2(1.65, 2.95);
+      for (const sx of [-0.82, 0.82]) {
+        const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, diagLen), mat);
+        stringer.position.set(sx, 1.56, 0);
+        stringer.rotation.x = -(Math.PI / 2 - slopeAng);
+        stringer.castShadow = !isGhost;
+        grp.add(stringer);
+
+        const handrail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, diagLen, 10), railMat);
+        handrail.position.set(sx, 2.38, 0);
+        handrail.rotation.x = -slopeAng;
+        grp.add(handrail);
+
+        for (const [py, pz] of [[0.5, -0.76], [1.45, 0], [2.45, 0.76]]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.88, 10), railMat);
+          post.position.set(sx, py + 0.42, pz);
+          grp.add(post);
+        }
+      }
+    }
+
+    grp.rotation.y = (cell.rot * Math.PI) / 2;
+    return grp;
+  }
+
+  private buildElevatorMesh(cell: CellData, isGhost: boolean): THREE.Group {
+    const grp = new THREE.Group();
+    const matType: WallMaterial = cell.stairMaterial ?? 'metal';
+    const colorHex = cell.stairColor ?? '#64748b';
+    const shaftMat = this.createWallMaterial(matType, colorHex, isGhost);
+    const mt = getModelTextures();
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      map: mt.brushedMetal,
+      bumpMap: mt.brushedMetalBump,
+      bumpScale: 0.015,
+      roughness: 0.26,
+      metalness: 0.82,
+      transparent: isGhost,
+      opacity: isGhost ? 0.55 : 1,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.42,
+      metalness: 0.65,
+      transparent: isGhost,
+      opacity: isGhost ? 0.55 : 1,
+    });
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+
+    const h = FLOOR_HEIGHT - 0.06;
+    const t = 0.16;
+    // 3-sided shaft walls (back, left, right) + ceiling cap
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, t), shaftMat);
+    back.position.set(0, h * 0.5, -0.92);
+    back.castShadow = !isGhost;
+    back.receiveShadow = !isGhost;
+    const left = new THREE.Mesh(new THREE.BoxGeometry(t, h, 2.0), shaftMat);
+    left.position.set(-0.92, h * 0.5, 0);
+    left.castShadow = !isGhost;
+    left.receiveShadow = !isGhost;
+    const right = new THREE.Mesh(new THREE.BoxGeometry(t, h, 2.0), shaftMat);
+    right.position.set(0.92, h * 0.5, 0);
+    right.castShadow = !isGhost;
+    right.receiveShadow = !isGhost;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 2.0), shaftMat);
+    cap.position.set(0, h - 0.06, 0);
+    grp.add(back, left, right, cap);
+
+    // Front brushed-steel door surround jambs & header
+    const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(0.26, h, 0.2), steelMat);
+    leftJamb.position.set(-0.79, h * 0.5, 0.9);
+    const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(0.26, h, 0.2), steelMat);
+    rightJamb.position.set(0.79, h * 0.5, 0.9);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.72, 0.2), steelMat);
+    header.position.set(0, h - 0.36, 0.9);
+    grp.add(leftJamb, rightJamb, header);
+
+    // Split sliding doors with dark seam
+    const doorH = h - 0.72;
+    const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.65, doorH, 0.08), steelMat);
+    doorL.position.set(-0.335, doorH * 0.5, 0.84);
+    const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.65, doorH, 0.08), steelMat);
+    doorR.position.set(0.335, doorH * 0.5, 0.84);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, doorH, 0.09), darkMat);
+    seam.position.set(0, doorH * 0.5, 0.845);
+    grp.add(doorL, doorR, seam);
+
+    // Floor indicator LED bar + call button panel
+    const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.05), darkMat);
+    indicator.position.set(0, h - 0.38, 1.01);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.06), ledMat);
+    led.position.set(0, h - 0.38, 1.015);
+    const callBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.04), darkMat);
+    callBox.position.set(0.79, 1.25, 1.01);
+    const callBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 10), ledMat);
+    callBtn.rotation.x = Math.PI / 2;
+    callBtn.position.set(0.79, 1.29, 1.02);
+    grp.add(indicator, led, callBox, callBtn);
+
+    grp.rotation.y = (cell.rot * Math.PI) / 2;
+    return grp;
+  }
+
   private rebuildCeilingsForFloor(floor: number) {
+    this.roofsDirty = true;
     const old = this.ceilingMeshes[floor];
     if (old) {
       this.floorGroups[floor].remove(old);
@@ -3328,6 +3658,7 @@ export class PrisonScene {
       if (cell) this.rebuildTile(cell, true);
     }
     this.flushDirtyChunks();
+    this.updateFloorVisibility();
   }
 
   public rebuildTileAndNeighbors(
@@ -3439,9 +3770,9 @@ export class PrisonScene {
     const baseMat = new THREE.MeshStandardMaterial({
       map: baseTex,
       bumpMap: baseBump,
-      bumpScale: 0.035,
+      bumpScale: 0.01,
       color: 0x9ca3af,
-      roughness: 0.85,
+      roughness: 0.86,
     });
 
     this.lastUtilityNet = computeUtilityNetworks(grid);
@@ -3518,6 +3849,7 @@ export class PrisonScene {
       this.rebuildCeilingsForFloor(f);
     }
     this.flushDirtyChunks();
+    this.roofsDirty = true;
     this.updateFloorVisibility();
   }
 
@@ -3558,7 +3890,7 @@ export class PrisonScene {
       const targetZ = z * 2;
 
       rig.group.position.x += (targetX - rig.group.position.x) * 0.35;
-      rig.group.position.y = targetY;
+      rig.group.position.y = targetY + (isMoving ? Math.abs(Math.sin(timeSec * 10)) * 0.022 : 0);
       rig.group.position.z += (targetZ - rig.group.position.z) * 0.35;
       rig.group.rotation.y = facing;
 
@@ -3566,9 +3898,17 @@ export class PrisonScene {
         const swing = Math.sin(timeSec * 10) * 0.45;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
+        if (!rig.isHandcuffed) {
+          if (rig.leftArm) rig.leftArm.rotation.x = -swing * 0.7;
+          if (rig.rightArm) rig.rightArm.rotation.x = swing * 0.7;
+        }
       } else {
         rig.leftLeg.rotation.x = 0;
         rig.rightLeg.rotation.x = 0;
+        if (!rig.isHandcuffed) {
+          if (rig.leftArm) rig.leftArm.rotation.x = 0;
+          if (rig.rightArm) rig.rightArm.rotation.x = 0;
+        }
       }
 
       // Plumbob for selected or low-mood inmates
@@ -3634,8 +3974,11 @@ export class PrisonScene {
           const dummyMat = new THREE.MeshStandardMaterial();
           this.characterRigs.set(inm.id, {
             group: built.group,
-            leftLeg: built.leftLeg as unknown as THREE.Mesh,
-            rightLeg: built.rightLeg as unknown as THREE.Mesh,
+            leftLeg: built.leftLeg,
+            rightLeg: built.rightLeg,
+            leftArm: built.leftArm,
+            rightArm: built.rightArm,
+            isHandcuffed: built.isHandcuffed,
             plumbob,
             torsoMat: dummyMat,
             pantsMat: dummyMat,
@@ -3669,13 +4012,20 @@ export class PrisonScene {
       );
     }
 
+    const staffSkins = ['#f1c9b8', '#e5b899', '#d9a077', '#b87a52', '#8d5524', '#ecc5a8'];
+    const staffHairs = ['#1a1817', '#374151', '#5c3a21', '#854d0e', '#4b5563', '#2d1e15'];
     for (const st of staff) {
+      let sh = 2166136261 >>> 0;
+      for (let i = 0; i < st.id.length; i++) {
+        sh ^= st.id.charCodeAt(i);
+        sh = Math.imul(sh, 16777619) >>> 0;
+      }
       const torsoColor =
         st.role === 'guard'
-          ? 0x1d4ed8
+          ? 0x1e3a5f
           : st.role === 'cook' || st.role === 'doctor'
-          ? 0xf8fafc
-          : 0x0d9488;
+          ? 0xf4f6f9
+          : 0x0f766e;
       updateOrCreate(
         st.id,
         'staff',
@@ -3687,12 +4037,15 @@ export class PrisonScene {
         100,
         {
           torsoColor,
-          pantsColor: st.role === 'doctor' ? 0x0f766e : 0x1e293b,
-          skinColor: '#e5b899',
-          hairColor: '#374151',
+          pantsColor: st.role === 'doctor' ? 0x0f766e : 0x1b2330,
+          skinColor: staffSkins[sh % staffSkins.length],
+          hairColor: staffHairs[(sh >>> 4) % staffHairs.length],
+          gender: (sh & 1) === 0 ? 'male' : 'female',
+          seed: sh,
           isGuard: st.role === 'guard',
           isCook: st.role === 'cook',
           isDoctor: st.role === 'doctor',
+          isJanitor: st.role === 'janitor',
         }
       );
     }
@@ -3841,6 +4194,8 @@ export class PrisonScene {
     this.zoneMats.forEach((m) => m.dispose());
     this.dragPreviewMats.forEach((m) => m.dispose());
     this.ceilingMats.forEach((m) => m.dispose());
+    disposeRoofGroup(this.exteriorRoofGroup);
+    this.exteriorRoofGroup.clear();
     this.materialPool.dispose();
     Object.values(this.textures).forEach((t) => t.dispose());
     if (this.rendererReady) {

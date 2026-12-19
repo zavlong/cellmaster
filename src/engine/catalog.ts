@@ -11,6 +11,7 @@ import {
   FurnitureType,
   RegimeActivity,
   SinkMount,
+  StairStyle,
   TileType,
   WallMaterial,
   WindowMaterial,
@@ -167,7 +168,7 @@ export function zoneToFurnitureGroup(zone: ZoneType): FurnitureGroup | null {
 }
 
 export const FLOOR_MATERIALS: Array<{
-  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard' | 'grass' | 'dirt' | 'stone' | 'sand' | 'gravel';
+  id: 'concrete' | 'floor_tile' | 'floor_wood' | 'floor_yard' | 'grass' | 'dirt' | 'stone' | 'sand' | 'gravel' | 'water';
   label: string;
   cost: number;
   defaultColor: string;
@@ -181,10 +182,17 @@ export const FLOOR_MATERIALS: Array<{
   { id: 'stone', label: 'Bare Stone', cost: 15, defaultColor: '#78716c' },
   { id: 'sand', label: 'Sand', cost: 10, defaultColor: '#d6be8a' },
   { id: 'gravel', label: 'Gravel', cost: 12, defaultColor: '#8f8d88' },
+  { id: 'water', label: 'Water', cost: 25, defaultColor: '#2b8cbe' },
+];
+
+export const STAIR_STYLES: Array<{ id: StairStyle; label: string }> = [
+  { id: 'diagonal', label: 'Diagonal' },
+  { id: 'spiral', label: 'Spiral' },
+  { id: 'ladder', label: 'Ladder' },
 ];
 
 export const STRUCTURE_TOOLS: ToolItemMeta[] = [
-  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard tarmac, or bare grass/dirt/stone/sand/gravel)', category: 'structure' },
+  { id: 'floor', label: 'Floor', cost: 20, description: 'Customizable floor surface (concrete, tile, wood, yard tarmac, water, or bare grass/dirt/stone/sand/gravel)', category: 'structure' },
   { id: 'wall_inner', label: 'Inner / Building Wall', cost: 50, description: 'Enclosed building wall — automatically forms indoor rooms & ceilings', category: 'structure' },
   { id: 'wall_outer', label: 'Outer Wall / Fence', cost: 40, description: 'Ground-floor perimeter wall or fence (custom height & width, barbed wire & electric upgrades; no ceiling)', category: 'structure' },
   { id: 'window', label: 'Window', cost: 65, description: 'Wall with recessed glass pane (drag to span multiple blocks)', category: 'structure' },
@@ -192,6 +200,7 @@ export const STRUCTURE_TOOLS: ToolItemMeta[] = [
   { id: 'door_wooden', label: 'Staff/Room Door', cost: 60, description: 'Standard interior door for rooms & offices', category: 'structure' },
   { id: 'door_fence', label: 'Fence Gate', cost: 85, description: 'Chain-link security gate (connects to fences & walls)', category: 'structure' },
   { id: 'stairs_up', label: 'Staircase (Up)', cost: 250, description: 'Connects current floor to the floor above (auto-places landing)', category: 'structure' },
+  { id: 'elevator', label: 'Elevator', cost: 650, description: 'Vertical elevator shaft connecting floors', category: 'structure' },
   { id: 'floor_line', label: 'Floor Line', cost: 2, description: 'Draw floor markings (road lines, tracks, inmate pathways — drag to draw)', category: 'structure' },
   { id: 'demolish', label: 'Demolish / Clear', cost: 5, description: 'Removes furniture, walls, floor lines, or zones on the active floor', category: 'structure' },
 ];
@@ -338,7 +347,7 @@ export function isDoorTile(t: TileType): boolean {
 }
 
 export function isWalkableTile(t: TileType): boolean {
-  return t !== 'empty' && !isWallTile(t);
+  return t !== 'empty' && t !== 'water' && !isWallTile(t);
 }
 
 export function isBareGroundTile(floorTile: FloorTileType): boolean {

@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   MousePointer2,
   Hammer,
   Grid,
-  Armchair,
   Users,
   RotateCw,
   FlipHorizontal2,
   FlipVertical2,
   Pipette,
-  Zap,
 } from 'lucide-react';
 import {
   BuildToolSelection,
@@ -21,7 +19,6 @@ import {
   PrisonRules,
   PrisonStats,
   SectorAccess,
-  ToolCategory,
   WallDragMode,
 } from '../types/prison';
 import {
@@ -37,6 +34,7 @@ import {
   isBareGroundTile,
   SINK_MOUNTS,
   STAFF_TOOLS,
+  STAIR_STYLES,
   STRUCTURE_TOOLS,
   ToolItemMeta,
   UTILITY_TOOLS,
@@ -46,6 +44,7 @@ import {
 } from '../engine/catalog';
 import { HsvColorPicker } from './HsvColorPicker';
 import { IsoIcon } from './IsoIcon';
+import { MaterialSwatchButton } from './MaterialSwatch';
 import { getAllSectorOptions, getSectorMeta } from '../engine/securityAccess';
 import { RoomInfo, ZONE_LABELS } from '../engine/cellRooms';
 
@@ -66,13 +65,20 @@ interface BuildDockProps {
   rules?: PrisonRules;
 }
 
-const CATEGORIES: Array<{ id: ToolCategory; label: string; icon: React.ReactNode }> = [
+type DockTopTab = 'inspect' | 'build' | 'zones' | 'staff';
+type BuildSubTab = 'structure' | 'furniture' | 'utilities';
+
+const CATEGORIES: Array<{ id: DockTopTab; label: string; icon: React.ReactNode }> = [
   { id: 'inspect', label: 'Observe', icon: <MousePointer2 className="w-3.5 h-3.5" /> },
-  { id: 'structure', label: 'Build', icon: <Hammer className="w-3.5 h-3.5" /> },
+  { id: 'build', label: 'Build', icon: <Hammer className="w-3.5 h-3.5" /> },
   { id: 'zones', label: 'Zones', icon: <Grid className="w-3.5 h-3.5" /> },
-  { id: 'furniture', label: 'Furniture', icon: <Armchair className="w-3.5 h-3.5" /> },
-  { id: 'utilities', label: 'Utilities', icon: <Zap className="w-3.5 h-3.5" /> },
   { id: 'staff', label: 'Staff', icon: <Users className="w-3.5 h-3.5" /> },
+];
+
+const BUILD_SUB_TABS: Array<{ id: BuildSubTab; label: string; defaultId: string }> = [
+  { id: 'structure', label: 'Structure', defaultId: STRUCTURE_TOOLS[0].id },
+  { id: 'furniture', label: 'Furniture', defaultId: FURNITURE_TOOLS[0].id },
+  { id: 'utilities', label: 'Utilities', defaultId: UTILITY_TOOLS[0].id },
 ];
 
 const WALL_COLOR_PRESETS = [
@@ -125,6 +131,23 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   rules,
 }) => {
   const [hsvOpen, setHsvOpen] = useState(false);
+  const [lastBuildSubTab, setLastBuildSubTab] = useState<BuildSubTab>('structure');
+
+  useEffect(() => {
+    if (
+      tool.category === 'structure' ||
+      tool.category === 'furniture' ||
+      tool.category === 'utilities'
+    ) {
+      setLastBuildSubTab(tool.category);
+    }
+  }, [tool.category]);
+
+  const isBuildMode =
+    tool.category === 'structure' ||
+    tool.category === 'furniture' ||
+    tool.category === 'utilities';
+
   const items: ToolItemMeta[] =
     tool.category === 'structure'
       ? STRUCTURE_TOOLS
@@ -159,6 +182,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   const isDoorTool =
     tool.category === 'structure' &&
     (tool.id === 'door_jail' || tool.id === 'door_wooden' || tool.id === 'door_fence');
+  const isStairTool = tool.id === 'stairs_up';
+  const isElevatorTool = tool.id === 'elevator';
   const isBedTool = tool.category === 'furniture' && tool.id === 'bed';
   const isSinkTool = tool.category === 'furniture' && tool.id === 'sink';
   const isCabinetTool = tool.category === 'furniture' && tool.id === 'cabinet';
@@ -171,7 +196,11 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         tool.id === 'door_controller' ||
         tool.id === 'light_controller'));
   const showRotate =
-    tool.category === 'furniture' || isWallTool || isDoorTool;
+    tool.category === 'furniture' ||
+    isWallTool ||
+    isDoorTool ||
+    isStairTool ||
+    isElevatorTool;
 
   const floorMatMeta = FLOOR_MATERIALS.find((m) => m.id === tool.floorMaterial);
   const wallMatMeta = WALL_MATERIALS.find((m) => m.id === tool.wallMaterial);
@@ -233,7 +262,6 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                   })`
                 : activeItem.label}
             </span>
-            <span>{activeItem.description}</span>
             {displayCost > 0 && (
               <span className="font-mono text-emerald-400 font-semibold">
                 ${displayCost}
@@ -241,10 +269,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             )}
           </>
         ) : (
-          <span>
-            <strong className="text-emerald-400">Observe Mode</strong> (Read-only) ·
-            WASD Pan · R/F Camera Height · PgUp/PgDn or F1–F6 Floor · Click Inmate/Door
-          </span>
+          <strong className="text-emerald-400">Observe</strong>
         )}
         {tool.category === 'utilities' && stats && (
           <div className="flex items-center gap-2 border-l border-[#8e7f64]/35 pl-2 font-mono text-[11px]">
@@ -339,35 +364,73 @@ export const BuildDock: React.FC<BuildDockProps> = ({
       {/* Main Dock */}
       <div className="flex flex-col gap-1.5 prison-panel rounded-none border-t-2 border-t-[#2c251d] p-2 max-w-[95vw]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => {
-                  const defaultId =
-                    cat.id === 'inspect'
-                      ? 'select'
-                      : cat.id === 'structure'
-                      ? STRUCTURE_TOOLS[0].id
-                      : cat.id === 'zones'
-                      ? ZONE_TOOLS[0].id
-                      : cat.id === 'furniture'
-                      ? FURNITURE_TOOLS[0].id
-                      : cat.id === 'utilities'
-                      ? UTILITY_TOOLS[0].id
-                      : STAFF_TOOLS[0].id;
-                  onSelectTool({ ...tool, category: cat.id, id: defaultId });
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition cursor-pointer ${
-                  tool.category === cat.id
-                    ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a] shadow-xs'
-                    : 'border-transparent bg-transparent text-[#332d25] hover:bg-[#cfc3a8]/70'
-                }`}
-              >
-                {cat.icon}
-                <span>{cat.label}</span>
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1">
+            {CATEGORIES.map((cat) => {
+              const active = cat.id === 'build' ? isBuildMode : tool.category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => {
+                    if (cat.id === 'build') {
+                      if (!isBuildMode) {
+                        const subDefaultId =
+                          lastBuildSubTab === 'structure'
+                            ? STRUCTURE_TOOLS[0].id
+                            : lastBuildSubTab === 'furniture'
+                            ? FURNITURE_TOOLS[0].id
+                            : UTILITY_TOOLS[0].id;
+                        onSelectTool({
+                          ...tool,
+                          category: lastBuildSubTab,
+                          id: subDefaultId,
+                        });
+                      }
+                      return;
+                    }
+                    const defaultId =
+                      cat.id === 'inspect'
+                        ? 'select'
+                        : cat.id === 'zones'
+                        ? ZONE_TOOLS[0].id
+                        : STAFF_TOOLS[0].id;
+                    onSelectTool({ ...tool, category: cat.id, id: defaultId });
+                  }}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-xs prison-heading text-xs font-bold border transition cursor-pointer ${
+                    active
+                      ? 'bg-[#2c4360] text-[#efe7d4] border-[#1f334a] shadow-xs'
+                      : 'border-transparent bg-transparent text-[#332d25] hover:bg-[#cfc3a8]/70'
+                  }`}
+                >
+                  {cat.icon}
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
+
+            {isBuildMode && (
+              <>
+                <div className={DIVIDER} />
+                <div className="flex items-center gap-1">
+                  {BUILD_SUB_TABS.map((sub) => (
+                    <button
+                      key={sub.id}
+                      onClick={() => {
+                        if (tool.category !== sub.id) {
+                          onSelectTool({
+                            ...tool,
+                            category: sub.id,
+                            id: sub.defaultId,
+                          });
+                        }
+                      }}
+                      className={optionBtn(tool.category === sub.id)}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           {showRotate && (
@@ -725,8 +788,13 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className="flex items-center gap-1 flex-wrap">
               <span className={`${FIELD_LABEL} mr-1`}>Texture</span>
               {FLOOR_MATERIALS.map((fm) => (
-                <button
+                <MaterialSwatchButton
                   key={fm.id}
+                  kind="floor"
+                  id={fm.id}
+                  label={fm.label}
+                  cost={fm.cost}
+                  active={tool.floorMaterial === fm.id}
                   onClick={() => {
                     const natural = isBareGroundTile(fm.id);
                     if (natural) setHsvOpen(false);
@@ -736,10 +804,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       ...(natural ? { floorColor: '' } : {}),
                     });
                   }}
-                  className={optionBtn(tool.floorMaterial === fm.id)}
-                >
-                  {fm.label}
-                </button>
+                />
               ))}
             </div>
 
@@ -821,38 +886,34 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         {/* Wall / Window Material, Color & Thickness Customizer */}
         {isWallTool && (
           <div className={BAND_CLS}>
-            {tool.id === 'wall_outer' && (
-              <span className="px-1.5 py-0.5 rounded-xs bg-[#2c4360]/10 text-[10px] text-[#2c4360] font-semibold">
-                Ground Floor Only · No Ceiling
-              </span>
-            )}
-            {tool.id === 'wall_inner' && (
-              <span className="px-1.5 py-0.5 rounded-xs bg-[#24593a]/10 text-[10px] text-[#24593a] font-semibold">
-                Auto-Room &amp; Ceiling
-              </span>
-            )}
             {/* Materials */}
             {tool.id === 'window' ? (
               <div className="flex items-center gap-1 flex-wrap">
                 <span className={`${FIELD_LABEL} mr-1`}>Window</span>
                 {WINDOW_MATERIALS.map((wm) => (
-                  <button
+                  <MaterialSwatchButton
                     key={wm.id}
+                    kind="window"
+                    id={wm.id}
+                    label={wm.label}
+                    active={tool.windowMaterial === wm.id}
                     onClick={() =>
                       onSelectTool({ ...tool, windowMaterial: wm.id })
                     }
-                    className={optionBtn(tool.windowMaterial === wm.id)}
-                  >
-                    {wm.label}
-                  </button>
+                  />
                 ))}
               </div>
             ) : (
               <div className="flex items-center gap-1 flex-wrap">
                 <span className={`${FIELD_LABEL} mr-1`}>Material</span>
                 {WALL_MATERIALS.map((m) => (
-                  <button
+                  <MaterialSwatchButton
                     key={m.id}
+                    kind="wall"
+                    id={m.id}
+                    label={m.label}
+                    cost={m.cost}
+                    active={tool.wallMaterial === m.id}
                     onClick={() =>
                       onSelectTool({
                         ...tool,
@@ -860,10 +921,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                         wallColor: m.defaultColor,
                       })
                     }
-                    className={optionBtn(tool.wallMaterial === m.id)}
-                  >
-                    {m.label}
-                  </button>
+                  />
                 ))}
               </div>
             )}
@@ -1187,8 +1245,12 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className="flex items-center gap-1 flex-wrap">
               <span className={`${FIELD_LABEL} mr-1`}>Door</span>
               {DOOR_MATERIALS.map((dm) => (
-                <button
+                <MaterialSwatchButton
                   key={dm.id}
+                  kind="door"
+                  id={dm.id}
+                  label={dm.label}
+                  active={tool.doorMaterial === dm.id}
                   onClick={() =>
                     onSelectTool({
                       ...tool,
@@ -1196,10 +1258,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                       doorColor: dm.defaultColor,
                     })
                   }
-                  className={optionBtn(tool.doorMaterial === dm.id)}
-                >
-                  {dm.label}
-                </button>
+                />
               ))}
             </div>
 
@@ -1329,19 +1388,123 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 <div className="flex items-center gap-1 flex-wrap">
                   <span className={`${FIELD_LABEL} mr-1`}>Panel</span>
                   {WINDOW_MATERIALS.map((pm) => (
-                    <button
+                    <MaterialSwatchButton
                       key={pm.id}
+                      kind="window"
+                      id={pm.id}
+                      label={pm.label}
+                      active={tool.doorPanelMaterial === pm.id}
                       onClick={() =>
                         onSelectTool({ ...tool, doorPanelMaterial: pm.id })
                       }
-                      className={optionBtn(tool.doorPanelMaterial === pm.id)}
-                    >
-                      {pm.label}
-                    </button>
+                    />
                   ))}
                 </div>
               </>
             )}
+          </div>
+        )}
+
+        {/* Staircase & Elevator Style, Material & Color Customizer */}
+        {(isStairTool || isElevatorTool) && (
+          <div className={BAND_CLS}>
+            {isStairTool && (
+              <>
+                <div className="flex items-center gap-1">
+                  <span className={`${FIELD_LABEL} mr-1`}>Style</span>
+                  {STAIR_STYLES.map((ss) => (
+                    <button
+                      key={ss.id}
+                      onClick={() => onSelectTool({ ...tool, stairStyle: ss.id })}
+                      className={optionBtn(tool.stairStyle === ss.id)}
+                    >
+                      {ss.label}
+                    </button>
+                  ))}
+                </div>
+                <div className={DIVIDER} />
+              </>
+            )}
+
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className={`${FIELD_LABEL} mr-1`}>Material</span>
+              {WALL_MATERIALS.map((m) => (
+                <MaterialSwatchButton
+                  key={m.id}
+                  kind="wall"
+                  id={m.id}
+                  label={m.label}
+                  cost={m.cost}
+                  active={tool.stairMaterial === m.id}
+                  onClick={() =>
+                    onSelectTool({
+                      ...tool,
+                      stairMaterial: m.id,
+                      stairColor: m.defaultColor,
+                    })
+                  }
+                />
+              ))}
+            </div>
+
+            <div className={DIVIDER} />
+
+            <div className="relative flex items-center gap-1.5">
+              <span className={FIELD_LABEL}>Color</span>
+              <div className="flex items-center gap-1">
+                {WALL_COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => onSelectTool({ ...tool, stairColor: c })}
+                    className={`w-4 h-4 rounded-xs border transition cursor-pointer ${
+                      tool.stairColor.toLowerCase() === c
+                        ? 'border-[#14110d] ring-1 ring-[#2c4360] scale-110'
+                        : 'border-[#8e7f64]/50'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                ))}
+              </div>
+
+              <button
+                onClick={() => setHsvOpen((o) => !o)}
+                title="Custom HSV Color Picker"
+                className={`w-5 h-5 rounded-xs bg-black text-white font-bold text-xs flex items-center justify-center border transition cursor-pointer ${
+                  hsvOpen
+                    ? 'border-[#2c4360] ring-1 ring-[#2c4360]'
+                    : 'border-[#8e7f64]/60 hover:border-[#26211b]'
+                }`}
+              >
+                *
+              </button>
+
+              <button
+                onClick={onToggleEyedropper}
+                title="Eyedropper: Click any element in 3D to copy its color"
+                className={`p-1 rounded-xs transition cursor-pointer ${
+                  eyedropperActive
+                    ? 'bg-[#2c4360] text-[#efe7d4]'
+                    : 'text-[#332d25] hover:bg-[#cfc3a8]/80'
+                }`}
+              >
+                <Pipette className="w-3.5 h-3.5" />
+              </button>
+
+              {hsvOpen && (
+                <div className="absolute bottom-8 left-0 z-50">
+                  <HsvColorPicker
+                    color={tool.stairColor}
+                    onChange={(hex) =>
+                      onSelectTool({ ...tool, stairColor: hex })
+                    }
+                    eyedropperActive={eyedropperActive}
+                    onToggleEyedropper={onToggleEyedropper}
+                    onClose={() => setHsvOpen(false)}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1353,13 +1516,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className="flex items-center gap-1">
               <span className={`${FIELD_LABEL} mr-0.5`}>Frame</span>
               {BED_MATERIALS.map((bm) => (
-                <button
+                <MaterialSwatchButton
                   key={bm.id}
+                  kind="finish"
+                  id={bm.id}
+                  label={bm.label}
+                  active={tool.bedMaterial === bm.id}
                   onClick={() => onSelectTool({ ...tool, bedMaterial: bm.id })}
-                  className={optionBtn(tool.bedMaterial === bm.id)}
-                >
-                  {bm.label}
-                </button>
+                />
               ))}
             </div>
 
@@ -1368,13 +1532,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className="flex items-center gap-1">
               <span className={`${FIELD_LABEL} mr-0.5`}>Base</span>
               {BED_BASES.map((bb) => (
-                <button
+                <MaterialSwatchButton
                   key={bb.id}
+                  kind="bed_base"
+                  id={bb.id}
+                  label={bb.label}
+                  active={tool.bedBase === bb.id}
                   onClick={() => onSelectTool({ ...tool, bedBase: bb.id })}
-                  className={optionBtn(tool.bedBase === bb.id)}
-                >
-                  {bb.label}
-                </button>
+                />
               ))}
             </div>
 
@@ -1478,15 +1643,16 @@ export const BuildDock: React.FC<BuildDockProps> = ({
             <div className="flex items-center gap-1">
               <span className={`${FIELD_LABEL} mr-0.5`}>Material</span>
               {BED_MATERIALS.map((sm) => (
-                <button
+                <MaterialSwatchButton
                   key={sm.id}
+                  kind="finish"
+                  id={sm.id}
+                  label={sm.label}
+                  active={tool.seatingMaterial === sm.id}
                   onClick={() =>
                     onSelectTool({ ...tool, seatingMaterial: sm.id })
                   }
-                  className={optionBtn(tool.seatingMaterial === sm.id)}
-                >
-                  {sm.label}
-                </button>
+                />
               ))}
             </div>
 

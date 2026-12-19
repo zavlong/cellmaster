@@ -71,6 +71,10 @@ export interface RemoteWireLink {
   kind: 'door' | 'light';
 }
 
+export type RoofStyle = 'flat' | 'parapet' | 'gable' | 'hip' | 'mansard' | 'sawtooth';
+
+export type StairStyle = 'diagonal' | 'spiral' | 'ladder';
+
 export type FloorTileType =
   | 'empty'
   | 'grass'
@@ -81,7 +85,8 @@ export type FloorTileType =
   | 'concrete'
   | 'floor_tile'
   | 'floor_wood'
-  | 'floor_yard';
+  | 'floor_yard'
+  | 'water';
 
 export type TileType =
   | 'empty'
@@ -94,6 +99,7 @@ export type TileType =
   | 'floor_tile'
   | 'floor_wood'
   | 'floor_yard'
+  | 'water'
   | 'wall_brick'
   | 'wall_bars'
   | 'window'
@@ -101,7 +107,8 @@ export type TileType =
   | 'door_jail'
   | 'door_fence'
   | 'stairs_up'
-  | 'stairs_down';
+  | 'stairs_down'
+  | 'elevator';
 
 export type ZoneType =
   | 'none'
@@ -244,6 +251,9 @@ export interface CellData {
   offsetY?: number;
   wallMaterial?: WallMaterial;
   wallColor?: string;
+  stairStyle?: StairStyle;
+  stairMaterial?: WallMaterial;
+  stairColor?: string;
   /** 'inner' = building wall (forms rooms & ceilings); 'outer' = perimeter wall/fence (ground floor only, no ceiling) */
   wallKind?: 'inner' | 'outer';
   /** Wall thickness in meters (0.25 to 1.0, where 1.0 = 1 full block) */
@@ -409,6 +419,9 @@ export interface PrisonRules {
   rollCallHours?: number[];
   /** 24-hour global light schedule (index 0..23, true = lights ON) */
   lightSchedule?: boolean[];
+  /** Exterior mode highest-floor roof style & tint */
+  roofStyle?: RoofStyle;
+  roofColor?: string;
 }
 
 export type SecurityLevel = 'min' | 'med' | 'max';
@@ -571,6 +584,9 @@ export interface BuildToolSelection {
   lightIntensity: number;
   lightStyle: LightStyle;
   lightMode: LightMode;
+  stairStyle: StairStyle;
+  stairMaterial: WallMaterial;
+  stairColor: string;
 }
 
 export interface GameNotification {

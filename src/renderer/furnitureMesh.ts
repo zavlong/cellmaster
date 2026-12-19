@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 import { BedBase, BedMaterial, BedMount, BedStyle, FurnitureType, LightStyle, SinkMount } from '../types/prison';
 import { getModelTextures } from './modelTextures';
+import {
+  buildArticulatedArm,
+  buildArticulatedLeg,
+  buildSculptedHead,
+  buildTorsoMesh,
+  createClothMaterial,
+  createHairMaterial,
+  createLeatherMaterial,
+  createSkinMaterial,
+  hashString,
+  HumanGender,
+  pickEyeColor,
+} from './humanAnatomy';
 
 const MT = getModelTextures();
 
@@ -1847,8 +1860,11 @@ export function createFurnitureMesh(
 
 export interface CharacterRig {
   group: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  leftArm?: THREE.Object3D;
+  rightArm?: THREE.Object3D;
+  isHandcuffed?: boolean;
   plumbob: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
   pantsMat: THREE.MeshStandardMaterial;
@@ -1859,45 +1875,286 @@ export function createCharacterRig(opts: {
   pantsColor: number;
   skinColor: string;
   hairColor: string;
+  gender?: HumanGender;
+  seed?: number;
   isGuard?: boolean;
   isCook?: boolean;
   isDoctor?: boolean;
+  isJanitor?: boolean;
 }): CharacterRig {
   const group = new THREE.Group();
+  const gender: HumanGender = opts.gender ?? 'male';
+  const isFemale = gender === 'female';
+  const seed = opts.seed ?? hashString(`${opts.skinColor}|${opts.hairColor}|${opts.torsoColor}`);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: opts.skinColor, roughness: 0.65 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: opts.hairColor, roughness: 0.8 });
-  const torsoMat = new THREE.MeshStandardMaterial({ color: opts.torsoColor, roughness: 0.7 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pantsColor, roughness: 0.8 });
+  const skinMat = createSkinMaterial(opts.skinColor, false);
+  const hairMat = createHairMaterial(opts.hairColor);
+  const torsoMat = createClothMaterial(opts.torsoColor, 0.72);
+  const pantsMat = createClothMaterial(opts.pantsColor, 0.78);
+  const beltMat = createLeatherMaterial(0x16191f, 0.36);
+  const shoeMat = createLeatherMaterial(
+    opts.isDoctor ? 0xf1f5f9 : opts.isJanitor ? 0x3b2a1e : 0x11151c,
+    opts.isGuard ? 0.28 : 0.48
+  );
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.9 });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a437,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
 
-  const leftLeg = box(0.2, 0.62, 0.22, pantsMat, -0.13, 0.31, 0);
-  const rightLeg = box(0.2, 0.62, 0.22, pantsMat, 0.13, 0.31, 0);
-  group.add(leftLeg, rightLeg);
-
-  const torso = box(0.5, 0.62, 0.28, torsoMat, 0, 0.93, 0);
+  // Clean Sculpted Lathe Torso
+  const torso = buildTorsoMesh(torsoMat, gender, false);
   group.add(torso);
 
-  group.add(box(0.15, 0.52, 0.18, torsoMat, -0.34, 0.92, 0));
-  group.add(box(0.15, 0.52, 0.18, torsoMat, 0.34, 0.92, 0));
-
-  const head = box(0.34, 0.34, 0.34, skinMat, 0, 1.44, 0);
+  // Clean Sculpted Head, Canvas Face & Smooth Hair
+  const hasCap = Boolean(opts.isGuard || opts.isCook || opts.isJanitor);
+  const head = buildSculptedHead({
+    skinMat,
+    hairMat,
+    skinColor: opts.skinColor,
+    hairColor: opts.hairColor,
+    showFace: true,
+    maxHairLength: isFemale ? 0.78 : 0.42,
+    gender,
+    eyeColorHex: pickEyeColor(seed),
+    hatClearance: hasCap,
+    hideHairTop: Boolean(opts.isCook),
+  });
   group.add(head);
 
+  // Articulated Arms (long sleeve for Guard/Doctor/Cook, short/rolled for Janitor)
+  const sleeveFrac = opts.isJanitor ? 0.56 : 0.94;
+  const leftArm = buildArticulatedArm({
+    side: -1,
+    gender,
+    showBody: true,
+    skinMat,
+    topMat: torsoMat,
+    sleeveFrac,
+  });
+  const rightArm = buildArticulatedArm({
+    side: 1,
+    gender,
+    showBody: true,
+    skinMat,
+    topMat: torsoMat,
+    sleeveFrac,
+  });
+  group.add(leftArm, rightArm);
+
+  // Articulated Legs & Footwear
+  const footwearType = opts.isGuard || opts.isJanitor ? 'boots' : 'shoes';
+  const leftLeg = buildArticulatedLeg({
+    side: -1,
+    gender,
+    showBody: true,
+    skinMat,
+    pantsMat,
+    pantsLength: 1.0,
+    footwear: footwearType,
+    footwearMat: shoeMat,
+    soleMat,
+  });
+  const rightLeg = buildArticulatedLeg({
+    side: 1,
+    gender,
+    showBody: true,
+    skinMat,
+    pantsMat,
+    pantsLength: 1.0,
+    footwear: footwearType,
+    footwearMat: shoeMat,
+    soleMat,
+  });
+  group.add(leftLeg, rightLeg);
+
+  const chestZ = isFemale ? 0.118 : 0.122;
+  const beltR = isFemale ? 0.136 : 0.158;
+  const beltScaleZ = isFemale ? 0.67 : 0.63;
+
+  // Tailored Role Uniform Details
   if (opts.isGuard) {
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
-    group.add(box(0.37, 0.12, 0.37, capMat, 0, 1.63, 0));
-    group.add(box(0.34, 0.04, 0.18, capMat, 0, 1.58, 0.2));
+    // Flush uniform collar + dark tie
+    const collarMat = createClothMaterial(0x162447, 0.68);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.042, 22), collarMat);
+    collar.position.set(0, 1.24, 0);
+    group.add(collar);
+
+    const tieMat = createClothMaterial(0x0f172a, 0.55);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.014), tieMat);
+    tie.position.set(0, 1.09, chestZ);
+    tie.rotation.x = -0.05;
+    group.add(tie);
+
+    // Gold Shield Badge on left chest
+    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.017, 0.01, 6), goldMat);
+    badge.rotation.x = Math.PI / 2;
+    badge.position.set(0.082, 1.08, chestZ + 0.002);
+    group.add(badge);
+
+    // Duty belt + silver buckle + radio/holster pouches
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(beltR, 0.018, 10, 28), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.04, beltScaleZ, 1);
+    belt.position.set(0, 0.86, 0);
+    group.add(belt);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.036, 0.016), matChrome);
+    buckle.position.set(0, 0.86, isFemale ? 0.105 : 0.112);
+    group.add(buckle);
+
+    const radio = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.078, 0.038), matBlack);
+    radio.position.set(-(beltR + 0.01), 0.86, 0.02);
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.058, 0.04), beltMat);
+    pouch.position.set(beltR + 0.01, 0.855, 0.012);
+    group.add(radio, pouch);
+
+    // Peaked Officer Cap seated cleanly on head
+    const capNavy = createClothMaterial(0x0f1b33, 0.6);
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.2, metalness: 0.22 });
+    const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.125, 0.052, 28), capNavy);
+    crownBase.scale.set(0.92, 1, 1.02);
+    crownBase.position.set(0, 1.59, -0.006);
+    crownBase.castShadow = true;
+    const crownTop = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.134, 0.048, 28), capNavy);
+    crownTop.scale.set(0.94, 1, 1.04);
+    crownTop.position.set(0, 1.632, -0.012);
+    crownTop.rotation.x = -0.07;
+    crownTop.castShadow = true;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.009, 8, 28), visorMat);
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(0.92, 1.02, 1);
+    band.position.set(0, 1.57, -0.006);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.126, 0.012, 24, 1, false, -Math.PI * 0.42, Math.PI * 0.84), visorMat);
+    visor.scale.set(0.92, 1, 0.82);
+    visor.position.set(0, 1.558, 0.068);
+    visor.rotation.x = 0.2;
+    const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.013, 0.01, 6), goldMat);
+    emblem.rotation.x = Math.PI / 2 - 0.1;
+    emblem.position.set(0, 1.61, 0.122);
+    group.add(crownBase, crownTop, band, visor, emblem);
   } else if (opts.isCook) {
-    group.add(box(0.32, 0.24, 0.32, matWhite, 0, 1.68, 0));
+    // Double-breasted chef jacket buttons + neckerchief
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
+    for (const row of [0.96, 1.03, 1.1]) {
+      for (const col of [-0.036, 0.036]) {
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), btnMat);
+        btn.position.set(col, row, chestZ);
+        group.add(btn);
+      }
+    }
+    const scarfMat = createClothMaterial(0x1e293b, 0.72);
+    const scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.04, 22), scarfMat);
+    scarf.position.set(0, 1.24, 0);
+    group.add(scarf);
+
+    // Tied waist apron wrapping cleanly around waist & legs
+    const apronMat = createClothMaterial(0xeef2f6, 0.8);
+    const apron = new THREE.Mesh(
+      new THREE.CylinderGeometry(beltR + 0.005, beltR + 0.03, 0.44, 24, 1, true, -Math.PI * 0.46, Math.PI * 0.92),
+      apronMat
+    );
+    apron.scale.set(1.04, 1, beltScaleZ + 0.03);
+    apron.position.set(0, 0.65, 0.01);
+    apron.castShadow = true;
+    const apronTie = new THREE.Mesh(new THREE.TorusGeometry(beltR + 0.003, 0.012, 8, 26), apronMat);
+    apronTie.rotation.x = Math.PI / 2;
+    apronTie.scale.set(1.04, beltScaleZ, 1);
+    apronTie.position.set(0, 0.86, 0);
+    group.add(apron, apronTie);
+
+    // Pleated White Chef Toque Hat
+    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.128, 0.082, 28), matWhite);
+    hatBand.scale.set(0.92, 1, 1.02);
+    hatBand.position.set(0, 1.595, -0.006);
+    hatBand.castShadow = true;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 18), matWhite);
+    puff.scale.set(0.96, 0.68, 1.02);
+    puff.position.set(0, 1.685, -0.006);
+    puff.castShadow = true;
+    group.add(hatBand, puff);
   } else if (opts.isDoctor) {
-    group.add(box(0.36, 0.12, 0.36, hairMat, 0, 1.62, 0));
-    // Red cross pocket emblem + stethoscope collar
-    const crossMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
-    group.add(box(0.12, 0.04, 0.02, crossMat, 0.12, 1.04, 0.15));
-    group.add(box(0.04, 0.12, 0.02, crossMat, 0.12, 1.04, 0.15));
-    group.add(box(0.28, 0.04, 0.26, matBlack, 0, 1.24, 0.02));
+    // Teal scrub V-neck visible under white lab coat
+    const scrubMat = createClothMaterial(0x0f766e, 0.76);
+    const scrubV = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.034, 0.2, 14), scrubMat);
+    scrubV.scale.set(1.0, 1, 0.35);
+    scrubV.position.set(0, 1.13, chestZ - 0.012);
+    group.add(scrubV);
+
+    // White lab coat lower skirt
+    const coatSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(beltR + 0.018, beltR + 0.042, 0.32, 24, 1, true, Math.PI * 0.1, Math.PI * 1.8),
+      torsoMat
+    );
+    coatSkirt.scale.set(1.04, 1, beltScaleZ + 0.02);
+    coatSkirt.rotation.y = Math.PI;
+    coatSkirt.position.set(0, 0.61, -0.004);
+    coatSkirt.castShadow = true;
+    group.add(coatSkirt);
+
+    // Red medical cross pocket badge
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42 });
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.058, 0.01), createClothMaterial(0xe2e8f0, 0.78));
+    pocket.position.set(0.082, 1.045, chestZ - 0.004);
+    const cH = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.012, 0.012), crossMat);
+    const cV = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.038, 0.012), crossMat);
+    cH.position.set(0.082, 1.046, chestZ + 0.002);
+    cV.position.set(0.082, 1.046, chestZ + 0.002);
+    group.add(pocket, cH, cV);
+
+    // Draped Stethoscope
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 });
+    const stethRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.009, 10, 24, Math.PI * 1.45), tubeMat);
+    stethRing.rotation.x = Math.PI * 0.42;
+    stethRing.rotation.z = Math.PI * 0.78;
+    stethRing.position.set(0, 1.22, 0.018);
+    const chestpiece = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 16), matChrome);
+    chestpiece.rotation.x = Math.PI / 2;
+    chestpiece.position.set(-0.064, 1.02, chestZ + 0.006);
+    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.16, 10), tubeMat);
+    lead.position.set(-0.064, 1.1, chestZ);
+    group.add(stethRing, chestpiece, lead);
   } else {
-    group.add(box(0.36, 0.12, 0.36, hairMat, 0, 1.62, 0));
+    // Janitor / Utility Coveralls & Tool Belt + Visored Utility Cap
+    const collarMat = torsoMat.clone();
+    collarMat.color.multiplyScalar(0.84);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.076, 0.038, 22), collarMat);
+    collar.position.set(0, 1.24, 0);
+    group.add(collar);
+
+    const pkt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.056, 0.01), collarMat);
+    pkt.position.set(0.082, 1.055, chestZ - 0.005);
+    group.add(pkt);
+
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(beltR, 0.017, 8, 26), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.04, beltScaleZ, 1);
+    belt.position.set(0, 0.86, 0);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.034, 0.014), matChrome);
+    buckle.position.set(0, 0.86, isFemale ? 0.105 : 0.112);
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.068, 0.04), beltMat);
+    pouch.position.set(beltR + 0.01, 0.845, 0.01);
+    group.add(belt, buckle, pouch);
+
+    if (opts.isJanitor) {
+      const capMat = createClothMaterial(0x1f2937, 0.72);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.136, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        capMat
+      );
+      dome.scale.set(0.92, 0.94, 1.01);
+      dome.position.set(0, 1.54, -0.006);
+      dome.castShadow = true;
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.118, 0.122, 0.012, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+        capMat
+      );
+      brim.scale.set(0.9, 1, 0.84);
+      brim.position.set(0, 1.548, 0.07);
+      brim.rotation.x = 0.16;
+      group.add(dome, brim);
+    }
   }
 
   const plumbobGeo = new THREE.OctahedronGeometry(0.14, 0);
@@ -1913,5 +2170,5 @@ export function createCharacterRig(opts: {
   plumbob.visible = false;
   group.add(plumbob);
 
-  return { group, leftLeg, rightLeg, plumbob, torsoMat, pantsMat };
+  return { group, leftLeg, rightLeg, leftArm, rightArm, isHandcuffed: false, plumbob, torsoMat, pantsMat };
 }

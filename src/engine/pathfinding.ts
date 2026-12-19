@@ -183,6 +183,18 @@ export function findPath(
         neighbors.push({ floor: curr.floor - 1, x: curr.x, z: curr.z });
       }
     }
+    if (currCell.tile === 'elevator') {
+      for (let f = 0; f < NUM_FLOORS; f++) {
+        if (f === curr.floor) continue;
+        const stop = grid[f][curr.z][curr.x];
+        if (
+          stop.tile === 'elevator' &&
+          (!canEnter || !currAllowed || canEnter(stop) || isGoal(f, curr.x, curr.z))
+        ) {
+          neighbors.push({ floor: f, x: curr.x, z: curr.z });
+        }
+      }
+    }
 
     for (const nb of neighbors) {
       const nKey = keyOf(nb.floor, nb.x, nb.z);
