@@ -446,6 +446,14 @@ export interface InmateNeeds {
   bladder: number;    // 0..100 (100 = relieved)
 }
 
+export type IntakeStage =
+  | 'arriving'
+  | 'to_desk'
+  | 'to_scanner'
+  | 'to_uniform'
+  | 'to_cell'
+  | 'done';
+
 export type InmateStatus =
   | 'idle'
   | 'walking'
@@ -459,7 +467,11 @@ export type InmateStatus =
   | 'solitary'
   | 'fighting'
   | 'working'
-  | 'studying';
+  | 'studying'
+  | 'intake'
+  | 'handcuffed'
+  | 'escorted'
+  | 'waiting_door';
 
 export interface GridCoord {
   floor: number;
@@ -503,6 +515,13 @@ export interface Inmate {
   contraband: string | null;
   misbehaviorCount: number;
   infractionLog?: InfractionLogEntry[];
+  intakeStage?: IntakeStage;
+  civilianClothes?: boolean;
+  handcuffed?: boolean;
+  escortGuardId?: string | null;
+  waitingDoor?: GridCoord | null;
+  suppression?: number; // 0..100 security deterrence level
+  health?: number; // 0..100 (default 100)
   skinTone: string;
   hairColor: string;
 }
@@ -518,9 +537,22 @@ export interface StaffMember {
   z: number;
   facing: number;
   path: GridCoord[];
-  state: 'patrolling' | 'cooking' | 'searching' | 'responding' | 'treating' | 'idle';
+  state:
+    | 'patrolling'
+    | 'cooking'
+    | 'searching'
+    | 'responding'
+    | 'treating'
+    | 'idle'
+    | 'escorting'
+    | 'opening_door'
+    | 'guarding_post';
   thought: string;
   actionTimer: number;
+  escortInmateId?: string | null;
+  targetInmateId?: string | null;
+  targetDoor?: GridCoord | null;
+  assignedPost?: GridCoord | null;
 }
 
 export type ToolCategory = 'inspect' | 'structure' | 'zones' | 'furniture' | 'utilities' | 'staff';

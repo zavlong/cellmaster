@@ -32,6 +32,7 @@ import {
   zoneToFurnitureGroup,
 } from './engine/catalog';
 import { computeUtilityNetworks } from './engine/utilities';
+import { cuffInmateForPunishment } from './engine/ai/securitySystem';
 import { getEffectiveCellAccess } from './engine/securityAccess';
 import { evaluateCellRoomAt, evaluateRoomAt, isRoomBarrier } from './engine/cellRooms';
 import {
@@ -2691,7 +2692,9 @@ export function App() {
       const item = inm.contraband;
       inm.contraband = null;
       inm.misbehaviorCount += 1;
+      inm.punishmentType = 'lockdown';
       inm.punishmentTimer = ctx.rules.punishmentLockdownHours * 60;
+      cuffInmateForPunishment(inm, 'Contraband found — cuffed for lockup escort');
       inm.infractionLog = [
         ...(inm.infractionLog ?? []),
         {
@@ -2716,6 +2719,7 @@ export function App() {
     inm.path = [];
     inm.actionTimer = 0;
     if (hours > 0 && punishmentType !== 'none') {
+      cuffInmateForPunishment(inm, 'Disciplinary order — awaiting guard escort');
       inm.misbehaviorCount += 1;
       inm.infractionLog = [
         ...(inm.infractionLog ?? []),
@@ -2726,6 +2730,12 @@ export function App() {
           hours,
         },
       ];
+    } else {
+      inm.handcuffed = false;
+      inm.escortGuardId = null;
+      if (inm.status === 'handcuffed' || inm.status === 'escorted') {
+        inm.status = 'idle';
+      }
     }
     pushNotification(
       ctx,

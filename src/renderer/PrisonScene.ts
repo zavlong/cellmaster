@@ -4154,15 +4154,64 @@ export class PrisonScene {
       }
     };
 
+    const civShirtColors = ['#334155', '#475569', '#3f6212', '#7c2d12', '#1e3a5f'];
+    const civPantColors = ['#1e293b', '#57534e'];
     for (const inm of inmates) {
       const secEntry = uniformConfigs?.[inm.security];
-      const uCfg = secEntry?.uniform;
+      const baseUCfg = secEntry?.uniform;
       const maxHair = secEntry?.maxHairLength ?? 0.65;
-      const uKey = secEntry ? JSON.stringify(secEntry) : inm.security;
+      let uCfg: UniformConfig | undefined = baseUCfg;
+      if (inm.civilianClothes) {
+        let ch = 2166136261 >>> 0;
+        for (let i = 0; i < inm.id.length; i++) {
+          ch ^= inm.id.charCodeAt(i);
+          ch = Math.imul(ch, 16777619) >>> 0;
+        }
+        const shirt = civShirtColors[ch % civShirtColors.length];
+        const pants = civPantColors[(ch >>> 3) % civPantColors.length];
+        uCfg = {
+          ...(baseUCfg ?? ({} as UniformConfig)),
+          style: 'shirt_pants',
+          pattern: 'solid',
+          topColor: shirt,
+          bottomColor: pants,
+          stripeColor: shirt,
+          sleeveLength: 0.6,
+          bottomLength: 1.0,
+          footwear: 'shoes',
+          footwearColor: '#1f2937',
+          text: '',
+          textColor: '#ffffff',
+          textPlacement: 'chest_front',
+          textSize: 16,
+          textFont: 'Inter',
+          textStyle: 'regular',
+          handcuffs: Boolean(inm.handcuffed),
+          handcuffPose: 'front',
+          legcuffs: false,
+          idCard: false,
+          wristband: false,
+          wristbandColor: '#94a3b8',
+          undershirt: false,
+          undershirtColor: '#f8fafc',
+          leggings: false,
+          leggingsColor: '#334155',
+          pillboxHat: false,
+          pillboxHatColor: shirt,
+        };
+      } else if (baseUCfg) {
+        uCfg = {
+          ...baseUCfg,
+          handcuffs: Boolean(baseUCfg.handcuffs || inm.handcuffed),
+          handcuffPose: inm.handcuffed ? 'front' : baseUCfg.handcuffPose,
+        };
+      }
+      const uKey = `${secEntry ? JSON.stringify(secEntry) : inm.security}|${inm.civilianClothes ? 'civ' : 'uni'}|${inm.handcuffed ? 'cuff' : 'free'}`;
       if (this.inmateUniformKeys.get(inm.id) !== uKey) {
         const old = this.characterRigs.get(inm.id);
         if (old) {
           this.characterLayer.remove(old.group);
+          this.disposeObject(old.group);
           this.characterRigs.delete(inm.id);
         }
         if (uCfg) {
@@ -4206,6 +4255,14 @@ export class PrisonScene {
         : inm.security === 'med'
         ? 0xea580c
         : 0xf59e0b;
+      const existingRig = this.characterRigs.get(inm.id);
+      const escortMoving =
+        inm.status === 'escorted' && existingRig
+          ? Math.hypot(
+              inm.x * 2 - existingRig.group.position.x,
+              inm.z * 2 - existingRig.group.position.z
+            ) > 0.04
+          : false;
       updateOrCreate(
         inm.id,
         'inmate',
@@ -4213,7 +4270,7 @@ export class PrisonScene {
         inm.x,
         inm.z,
         inm.facing,
-        inm.path.length > 0,
+        inm.path.length > 0 || escortMoving,
         inm.mood,
         {
           torsoColor,

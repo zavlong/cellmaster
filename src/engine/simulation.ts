@@ -36,6 +36,18 @@ import {
   isTileWatered,
   UtilityNetworkState,
 } from './utilities';
+import { getFacilityIndex } from './ai/spatialIndex';
+import {
+  canInmatePathThrough,
+  stepDoorTimers,
+  tryOpenDoorForEntity,
+} from './ai/securityDoors';
+import { initNewIntakeInmate, isInmateInIntake } from './ai/intakePipeline';
+import {
+  computeInmateSuppression,
+  cuffInmateForPunishment,
+  stepGuardAI,
+} from './ai/securitySystem';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -53,6 +65,9 @@ export interface SimContext {
   floorLines: FloorLine[];
   wireLinks: RemoteWireLink[];
   dirtyTiles?: GridCoord[];
+  doorCloseTimers?: Record<string, number>;
+  intakeTipShown?: boolean;
+  noGuardWarningCooldown?: number;
 }
 
 export function formatGameTime(totalMinutes: number): {
@@ -352,11 +367,15 @@ function applyInfraction(
 function moveEntityAlongPath(
   entity: { floor: number; x: number; z: number; facing: number; path: GridCoord[] },
   speedTilesPerSec: number,
-  dtSec: number
+  dtSec: number,
+  beforeStep?: (next: GridCoord) => boolean
 ): boolean {
   if (entity.path.length === 0) return true; // arrived
 
   const next = entity.path[0];
+  if (beforeStep && !beforeStep(next)) {
+    return false;
+  }
   if (next.floor !== entity.floor) {
     // Transition floor at stairs
     entity.floor = next.floor;
@@ -401,7 +420,7 @@ function assignInmateGoal(
   const secRules = ctx.rules.securityRules?.[inmate.security];
   const solitaryHrs = secRules?.punishmentSolitaryHours ?? ctx.rules.punishmentSolitaryHours;
   const mealQual = secRules?.mealQuality ?? ctx.rules.mealQuality;
-  const inmateCanEnter = (c: CellData) => canInmateEnterCell(inmate, c);
+  const inmateCanEnter = (c: CellData) => canInmatePathThrough(inmate, c, false);
 
   if (ctx.rules.emergencyLockdown) {
     if (inmate.assignedCell) {
@@ -758,7 +777,13 @@ export function stepSimulation(
   const newHour = Math.floor((ctx.gameMinutes % 1440) / 60);
 
   const currentRegime = ctx.rules.regime[newHour] ?? 'FREETIME';
-  const utilNet = computeUtilityNetworks(ctx.grid);
+  const facilityIndex = getFacilityIndex(ctx.grid);
+  const utilNet = facilityIndex.utilNet;
+  const validMasks = facilityIndex.validMasks;
+  if (ctx.noGuardWarningCooldown && ctx.noGuardWarningCooldown > 0) {
+    ctx.noGuardWarningCooldown = Math.max(0, ctx.noGuardWarningCooldown - dtGameMin);
+  }
+  const guardCount = ctx.staff.reduce((n, s) => n + (s.role === 'guard' ? 1 : 0), 0);
 
   // Hourly regime announcement & Roll Call / Count check
   if (newHour !== prevHour) {
@@ -793,8 +818,7 @@ export function stepSimulation(
     );
   }
 
-  // Per-tick valid room mask & Cell room quality cache (0..10)
-  const validMasks = buildValidZoneMasks(ctx.grid);
+  // Cell room quality cache (0..10)
   const maskGridW = ctx.grid[0]?.[0]?.length ?? 32;
   const cellQualityCache = new Map<string, number>();
   const getCellQuality = (coord: GridCoord): number => {
@@ -824,6 +848,17 @@ export function stepSimulation(
       }
     } else {
       inm.assignedCell = findFreeCellForSecurity(ctx, inm.security, inm.id, validMasks);
+    }
+
+    if (inm.health === undefined) inm.health = 100;
+    inm.suppression = computeInmateSuppression(ctx, inm, facilityIndex);
+
+    // Clear stale escort link
+    if (inm.escortGuardId) {
+      const eg = ctx.staff.find((s) => s.id === inm.escortGuardId && s.role === 'guard');
+      if (!eg || eg.escortInmateId !== inm.id) {
+        inm.escortGuardId = null;
+      }
     }
 
     if (inm.punishmentTimer > 0) {
@@ -939,17 +974,22 @@ export function stepSimulation(
       inmMealQual === 'high' ? 6 : inmMealQual === 'low' ? -8 : 0;
     inm.mood = Math.round(clamp(avgNeeds + mealBonus, 0, 100));
 
+    if (inm.status === 'fighting') {
+      inm.health = clamp((inm.health ?? 100) - dtGameMin * 0.8, 25, 100);
+    }
+
     // Check metal detector tile under foot (must be powered)
     if (
       standingCell.furniture === 'metal_detector' &&
       inm.contraband &&
+      !isInmateInIntake(inm) &&
+      !inm.handcuffed &&
       isTilePowered(utilNet, inm.floor, gx, gz, gridW)
     ) {
       const caught = inm.contraband;
       inm.contraband = null;
       applyInfraction(ctx, inm, 'contraband', `Metal detector: ${caught}`);
-      inm.path = [];
-      inm.actionTimer = 0;
+      cuffInmateForPunishment(inm, `Caught with ${caught} — cuffed`);
       pushNotification(
         ctx,
         `ALERT: Metal detector caught ${inm.name} (${inm.code}) with ${caught}!`,
@@ -958,15 +998,31 @@ export function stepSimulation(
     }
 
     // Dynamic inmate incidents (fighting, contraband acquisition, disobedience)
-    if (inm.punishmentTimer <= 0 && inm.status !== 'sleeping' && inm.status !== 'lockdown' && inm.status !== 'solitary') {
+    const suppressionScale = 1 - (inm.suppression ?? 0) / 130;
+    if (
+      !isInmateInIntake(inm) &&
+      !inm.handcuffed &&
+      inm.status !== 'escorted' &&
+      inm.punishmentTimer <= 0 &&
+      inm.status !== 'sleeping' &&
+      inm.status !== 'lockdown' &&
+      inm.status !== 'solitary'
+    ) {
       // Fight trigger when angry/hotheaded near another inmate
       const fightThreshold = inm.traits.includes('Hotheaded') ? 48 : 32;
-      if (inm.mood < fightThreshold && inm.status !== 'fighting' && Math.random() < dtGameMin * 0.0045) {
+      if (
+        inm.mood < fightThreshold &&
+        inm.status !== 'fighting' &&
+        Math.random() < dtGameMin * 0.0045 * suppressionScale
+      ) {
         const rival = ctx.inmates.find(
           (other) =>
             other.id !== inm.id &&
             other.floor === inm.floor &&
             other.status !== 'sleeping' &&
+            other.status !== 'escorted' &&
+            !other.handcuffed &&
+            !isInmateInIntake(other) &&
             Math.hypot(other.x - inm.x, other.z - inm.z) < 2.5
         );
         if (rival) {
@@ -974,6 +1030,10 @@ export function stepSimulation(
           inm.thought = `Fighting ${rival.name}!`;
           inm.path = [];
           inm.actionTimer = 18;
+          rival.status = 'fighting';
+          rival.thought = `Fighting ${inm.name}!`;
+          rival.path = [];
+          rival.actionTimer = 18;
           pushNotification(ctx, `FIGHT: ${inm.name} started a brawl with ${rival.name}!`, 'alert');
         }
       }
@@ -984,7 +1044,11 @@ export function stepSimulation(
         standingCell.zone === 'kitchen' ||
         standingCell.zone === 'mines' ||
         standingCell.zone === 'visitation';
-      if (!inm.contraband && riskyZone && Math.random() < dtGameMin * (inm.traits.includes('Sneaky') ? 0.005 : 0.002)) {
+      if (
+        !inm.contraband &&
+        riskyZone &&
+        Math.random() < dtGameMin * (inm.traits.includes('Sneaky') ? 0.005 : 0.002) * suppressionScale
+      ) {
         const items =
           standingCell.zone === 'mines'
             ? ['Pickaxe Head', 'Iron Spike']
@@ -997,9 +1061,59 @@ export function stepSimulation(
       }
     }
 
+    // Hold inmates awaiting intake or escort
+    if (inm.status === 'escorted' || inm.handcuffed || isInmateInIntake(inm)) {
+      if (guardCount === 0 && !inm.escortGuardId) {
+        inm.thought = 'Awaiting Guard (Hire a Guard!)';
+        if (!ctx.noGuardWarningCooldown || ctx.noGuardWarningCooldown <= 0) {
+          ctx.noGuardWarningCooldown = 45;
+          pushNotification(
+            ctx,
+            'Hire a Guard to escort waiting intake / handcuffed inmates!',
+            'warning'
+          );
+        }
+      }
+      continue;
+    }
+
+    // Re-check locked door if waiting
+    if (inm.status === 'waiting_door' && inm.waitingDoor) {
+      const opened = tryOpenDoorForEntity(
+        ctx,
+        inm.waitingDoor,
+        { kind: 'inmate', inmate: inm, regime: inmRegime },
+        utilNet
+      );
+      if (opened) {
+        inm.waitingDoor = null;
+        inm.status = 'walking';
+      } else {
+        continue;
+      }
+    }
+
     // Movement or action timer
     if (inm.path.length > 0) {
-      const arrived = moveEntityAlongPath(inm, 2.2 * speedMultiplier, dtRealSec);
+      const arrived = moveEntityAlongPath(
+        inm,
+        2.2 * speedMultiplier,
+        dtRealSec,
+        (next) => {
+          const ok = tryOpenDoorForEntity(
+            ctx,
+            next,
+            { kind: 'inmate', inmate: inm, regime: inmRegime },
+            utilNet
+          );
+          if (!ok) {
+            inm.waitingDoor = { floor: next.floor, x: next.x, z: next.z };
+            inm.status = 'waiting_door';
+            inm.thought = 'Waiting at locked security door';
+          }
+          return ok;
+        }
+      );
       if (arrived) {
         inm.status = 'idle';
         assignInmateGoal(ctx, inm, inmRegime, utilNet, validMasks);
@@ -1020,28 +1134,27 @@ export function stepSimulation(
     Boolean(ctx.rules.rollCallHours?.includes(newHour)) && currentMinuteOfHour < 25;
 
   for (const st of ctx.staff) {
-    // Active fight intervention for guards even while moving
     if (st.role === 'guard') {
-      const fightingInmate = ctx.inmates.find(
-        (i) => i.status === 'fighting' && i.floor === st.floor && Math.hypot(i.x - st.x, i.z - st.z) < 1.9
+      stepGuardAI(
+        ctx,
+        st,
+        facilityIndex,
+        dtRealSec,
+        dtGameMin,
+        speedMultiplier,
+        newHour,
+        isRollCallActive,
+        applyInfraction,
+        moveEntityAlongPath
       );
-      if (fightingInmate) {
-        fightingInmate.status = 'idle';
-        fightingInmate.path = [];
-        fightingInmate.actionTimer = 0;
-        applyInfraction(ctx, fightingInmate, 'fighting', 'Fight broken up by guard');
-        st.state = 'responding';
-        st.thought = `Broke up fight (${fightingInmate.code})`;
-        st.actionTimer = 8;
-        st.path = [];
-        pushNotification(ctx, `${st.name} broke up a fight involving ${fightingInmate.name}!`, 'warning');
-        continue;
-      }
+      continue;
     }
 
     if (st.path.length > 0) {
       const moveSpd = st.state === 'responding' ? 3.2 : 2.5;
-      moveEntityAlongPath(st, moveSpd * speedMultiplier, dtRealSec);
+      moveEntityAlongPath(st, moveSpd * speedMultiplier, dtRealSec, (next) =>
+        tryOpenDoorForEntity(ctx, next, { kind: 'staff' }, utilNet)
+      );
     } else if (st.actionTimer > 0) {
       st.actionTimer -= dtGameMin;
     } else {
@@ -1074,133 +1187,12 @@ export function stepSimulation(
           st.thought = 'Kitchen needs Power & Water!';
           st.actionTimer = 10;
         }
-      } else if (st.role === 'guard') {
-        // Priority 1: Sprint to any active fight
-        const activeFighter = ctx.inmates.find((i) => i.status === 'fighting');
-        if (activeFighter) {
-          st.path = findPath(ctx.grid, here, {
-            floor: activeFighter.floor,
-            x: Math.round(activeFighter.x),
-            z: Math.round(activeFighter.z),
-          });
-          st.state = 'responding';
-          st.thought = `Responding to fight (${activeFighter.code})!`;
-          continue;
-        }
-
-        // Priority 2: Strict/Random search policy check
-        const nearbyInmate = ctx.inmates.find(
-          (i) =>
-            i.floor === st.floor &&
-            Math.hypot(i.x - st.x, i.z - st.z) < 2.2 &&
-            i.contraband !== null
-        );
-        if (nearbyInmate) {
-          const policy =
-            ctx.rules.securityRules?.[nearbyInmate.security]?.searchPolicy ??
-            ctx.rules.searchPolicy;
-          const chance = policy === 'strict' ? 0.25 : policy === 'random' ? 0.08 : 0;
-          if (chance > 0 && Math.random() < chance) {
-            const item = nearbyInmate.contraband;
-            nearbyInmate.contraband = null;
-            applyInfraction(ctx, nearbyInmate, 'contraband', `Guard search: ${item}`);
-            st.state = 'searching';
-            st.thought = `Confiscated ${item} from ${nearbyInmate.code}`;
-            st.actionTimer = 10;
-            pushNotification(
-              ctx,
-              `${st.name} searched ${nearbyInmate.name} and confiscated ${item}!`,
-              'warning'
-            );
-            continue;
-          }
-        }
-
-        // Priority 3: Roll Call patrols near inmates/cells
-        if (isRollCallActive && ctx.inmates.length > 0) {
-          const checkInm = ctx.inmates[Math.floor(Math.random() * ctx.inmates.length)];
-          st.path = findPath(ctx.grid, here, {
-            floor: checkInm.floor,
-            x: Math.round(checkInm.x),
-            z: Math.round(checkInm.z),
-          });
-          st.state = 'patrolling';
-          st.thought = `Roll Call count (${newHour.toString().padStart(2, '0')}:00)`;
-          st.actionTimer = 6;
-          continue;
-        }
-
-        // Priority 3.5: Man remote door/light controller consoles if unstaffed & powered
-        const ctrlGridW = ctx.grid[0]?.[0]?.length ?? 32;
-        const ctrlSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['door_controller', 'light_controller'],
-        }).filter((c) => {
-          if (!isTilePowered(utilNet, c.floor, c.x, c.z, ctrlGridW)) return false;
-          const alreadyManned = ctx.staff.some(
-            (other) =>
-              other.id !== st.id &&
-              other.role === 'guard' &&
-              other.floor === c.floor &&
-              Math.hypot(other.x - c.x, other.z - c.z) < 2.2
-          );
-          return !alreadyManned;
-        });
-        if (ctrlSpots.length > 0 && Math.random() < 0.72) {
-          const pick = ctrlSpots[0];
-          const destCell = ctx.grid[pick.floor][pick.z][pick.x];
-          if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
-            st.state = 'patrolling';
-            st.thought =
-              destCell.furniture === 'door_controller'
-                ? 'Operating Door Controller'
-                : 'Monitoring Light Controller';
-            st.actionTimer = 26;
-          } else {
-            st.path = findPath(ctx.grid, here, pick);
-            st.state = 'patrolling';
-            st.thought =
-              destCell.furniture === 'door_controller'
-                ? 'Heading to Door Controller'
-                : 'Heading to Light Controller';
-            st.actionTimer = 24;
-          }
-          continue;
-        }
-
-        // Priority 4: Smart zone / guard tower patrol
-        const patrolSpots = findNearestTargets(ctx.grid, here, {
-          furniture: ['guard_tower', 'intake_desk', 'metal_detector', 'door_controller', 'light_controller'],
-          zone: ['workshop', 'mines', 'yard', 'canteen', 'cell'],
-          validMasks,
-        });
-        if (patrolSpots.length > 0) {
-          const pick = patrolSpots[Math.floor(Math.random() * patrolSpots.length)];
-          const destCell = ctx.grid[pick.floor][pick.z][pick.x];
-          st.path = findPath(ctx.grid, here, pick);
-          st.state = 'patrolling';
-          st.thought =
-            destCell.furniture === 'guard_tower'
-              ? 'On watch in Guard Tower'
-              : `Patrolling ${destCell.zone !== 'none' ? destCell.zone : 'perimeter'}`;
-          st.actionTimer = destCell.furniture === 'guard_tower' ? 22 : 10;
-        } else {
-          const gridH = ctx.grid[0]?.length ?? 32;
-          const gridW = ctx.grid[0]?.[0]?.length ?? 32;
-          const rx = clamp(2 + Math.floor(Math.random() * (gridW - 4)), 1, gridW - 2);
-          const rz = clamp(2 + Math.floor(Math.random() * (gridH - 4)), 1, gridH - 2);
-          if (isWalkableTile(ctx.grid[0][rz][rx].tile)) {
-            st.path = findPath(ctx.grid, here, { floor: 0, x: rx, z: rz });
-            st.state = 'patrolling';
-            st.thought = 'Patrolling Prison';
-            st.actionTimer = 8;
-          }
-        }
       } else if (st.role === 'doctor') {
-        // Treat distressed or low-need inmates within reach
+        // Treat distressed, injured, or low-need inmates within reach
         const patient = ctx.inmates.find(
           (i) =>
             i.floor === st.floor &&
-            i.mood < 82 &&
+            (i.mood < 82 || (i.health ?? 100) < 95) &&
             Math.hypot(i.x - st.x, i.z - st.z) < 2.6
         );
         if (patient) {
@@ -1208,6 +1200,7 @@ export function stepSimulation(
           patient.needs.sleep = clamp(patient.needs.sleep + 15, 0, 100);
           patient.needs.recreation = clamp(patient.needs.recreation + 14, 0, 100);
           patient.needs.freedom = clamp(patient.needs.freedom + 12, 0, 100);
+          patient.health = clamp((patient.health ?? 100) + 30, 0, 100);
           patient.thought = `Treated by ${st.name}`;
           st.state = 'treating';
           st.thought = `Treating ${patient.code}`;
@@ -1215,7 +1208,9 @@ export function stepSimulation(
           continue;
         }
 
-        const sickInmate = ctx.inmates.find((i) => i.mood < 52);
+        const sickInmate = ctx.inmates.find(
+          (i) => i.mood < 52 || (i.health ?? 100) < 85
+        );
         if (sickInmate) {
           st.path = findPath(ctx.grid, here, {
             floor: sickInmate.floor,
@@ -1335,6 +1330,9 @@ export function stepSimulation(
       }
     }
   }
+
+  // Auto-close timers for opened doors
+  stepDoorTimers(ctx, dtGameMin, utilNet);
 }
 
 const MALE_NAMES = [
@@ -1437,6 +1435,7 @@ export function spawnInmateIntake(ctx: SimContext): boolean {
     hairColor: ['#111827', '#4b5563', '#78350f', '#27272a'][idx % 4],
   };
 
+  initNewIntakeInmate(newInmate);
   ctx.inmates.push(newInmate);
   pushNotification(ctx, `New intake arrived: ${newInmate.name} (${newInmate.code})`, 'good');
   return true;

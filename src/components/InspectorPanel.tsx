@@ -236,9 +236,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
             <div>
               <h3 className="prison-heading font-bold text-base text-[#14110d]">{staff.name}</h3>
-              <span className="paper-stamp text-[10px] font-bold px-1.5 py-0.5 text-[#1f3a5f]">
-                {staff.role}
-              </span>
+              <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                <span className="paper-stamp text-[10px] font-bold px-1.5 py-0.5 text-[#1f3a5f]">
+                  {staff.role}
+                </span>
+                <span className="text-[10px] prison-mono uppercase font-semibold px-1.5 py-0.5 rounded-xs bg-[#cfc3a8]/60 text-[#3c3429]">
+                  {staff.state.replace('_', ' ')}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -305,10 +310,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <span className="prison-mono text-[#8c1d18] font-bold">{inmate.code}</span>
             <h3 className="prison-heading font-bold text-base text-[#14110d]">{inmate.name}</h3>
           </div>
-          <div className="flex items-center gap-1.5 mt-1">
+          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             <span className={`uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border ${secBadge}`}>
               {inmate.security} sec
             </span>
+            {inmate.intakeStage && inmate.intakeStage !== 'done' && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-teal-500/20 text-teal-800 border-teal-600/40">
+                INTAKE
+              </span>
+            )}
+            {inmate.handcuffed && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-slate-700/20 text-slate-900 border-slate-700/40">
+                CUFFED
+              </span>
+            )}
+            {(inmate.suppression ?? 0) > 0 && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-indigo-500/15 text-indigo-800 border-indigo-600/35">
+                SUPPRESSED {Math.round(inmate.suppression ?? 0)}%
+              </span>
+            )}
+            {(inmate.health ?? 100) < 100 && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-rose-500/15 text-rose-800 border-rose-600/35">
+                HP {Math.round(inmate.health ?? 100)}%
+              </span>
+            )}
             <span className="text-slate-400">Age {inmate.age}</span>
             <span className="text-slate-500">·</span>
             <span className={`font-bold ${moodColor}`}>Mood {inmate.mood}%</span>

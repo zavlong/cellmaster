@@ -61,6 +61,9 @@ const STATE_STYLES: Record<StaffMember['state'], string> = {
   responding: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
   treating: 'bg-teal-500/20 text-teal-300 border-teal-500/40',
   idle: 'bg-slate-700/60 text-slate-300 border-slate-600',
+  escorting: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
+  opening_door: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+  guarding_post: 'bg-violet-500/20 text-violet-300 border-violet-500/40',
 };
 
 function RoleIcon({ role }: { role: StaffRole }) {
