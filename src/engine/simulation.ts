@@ -48,6 +48,7 @@ import {
   cuffInmateForPunishment,
   stepGuardAI,
 } from './ai/securitySystem';
+import { assignInmateEatGoal, stepCookAI } from './ai/kitchenSystem';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -68,6 +69,8 @@ export interface SimContext {
   doorCloseTimers?: Record<string, number>;
   intakeTipShown?: boolean;
   noGuardWarningCooldown?: number;
+  utilityAlertCooldown?: number;
+  canteenAlertCooldown?: number;
 }
 
 export function formatGameTime(totalMinutes: number): {
@@ -161,6 +164,8 @@ export function findNearestTargets(
     sector?: SectorAccess[];
     canEnter?: (cell: CellData) => boolean;
     validMasks?: Uint8Array[];
+    requireBoth?: boolean;
+    avoidOccupiedBy?: Inmate[];
   }
 ): GridCoord[] {
   const gridH = grid[0]?.length ?? 32;
@@ -185,14 +190,25 @@ export function findNearestTargets(
           opts.zone.includes(c.zone) &&
           (isOutdoorZone(c.zone) || !fMask || fMask[z * gridW + x] === 1);
         const typeMatch =
-          opts.furniture || opts.zone
+          opts.furniture && opts.zone && opts.requireBoth
+            ? Boolean(furnMatch && zoneMatch)
+            : opts.furniture || opts.zone
             ? Boolean(furnMatch || zoneMatch)
             : Boolean(opts.sector);
         if (typeMatch) {
+          let occPenalty = 0;
+          if (opts.avoidOccupiedBy) {
+            for (const o of opts.avoidOccupiedBy) {
+              if (o.floor === f && Math.round(o.x) === x && Math.round(o.z) === z) {
+                occPenalty += 18;
+              }
+            }
+          }
           const dist =
             Math.abs(x - from.x) +
             Math.abs(z - from.z) +
-            Math.abs(f - from.floor) * 8;
+            Math.abs(f - from.floor) * 8 +
+            occPenalty;
           matches.push({ coord: { floor: f, x, z }, dist });
         }
       }
@@ -422,6 +438,66 @@ function assignInmateGoal(
   const mealQual = secRules?.mealQuality ?? ctx.rules.mealQuality;
   const inmateCanEnter = (c: CellData) => canInmatePathThrough(inmate, c, false);
 
+  // Allow urgent in-cell toilet / sink use during lockup, sleep, or punishment
+  const isConfined =
+    ctx.rules.emergencyLockdown ||
+    inmate.punishmentTimer > 0 ||
+    regime === 'LOCKUP' ||
+    regime === 'SLEEP';
+  if (isConfined) {
+    if (inmate.needs.bladder < 35) {
+      const localToilets = findNearestTargets(ctx.grid, here, {
+        furniture: ['toilet'],
+        canEnter: inmateCanEnter,
+        avoidOccupiedBy: ctx.inmates,
+      }).filter(
+        (t) =>
+          t.floor === here.floor &&
+          Math.abs(t.x - here.x) <= 3 &&
+          Math.abs(t.z - here.z) <= 3 &&
+          isTileWatered(utilNet, t.floor, t.x, t.z, gridW)
+      );
+      if (localToilets.length > 0) {
+        const t = localToilets[0];
+        if (t.x === here.x && t.z === here.z) {
+          inmate.status = 'using_toilet';
+          inmate.thought = 'Using cell toilet';
+          inmate.actionTimer = 8;
+          return;
+        }
+        inmate.path = findPath(ctx.grid, here, t, 400, inmateCanEnter);
+        inmate.status = 'walking';
+        inmate.thought = 'Heading to cell toilet';
+        return;
+      }
+    }
+    if (inmate.needs.hygiene < 30 && regime === 'LOCKUP' && inmate.punishmentTimer <= 0) {
+      const localSinks = findNearestTargets(ctx.grid, here, {
+        furniture: ['sink'],
+        canEnter: inmateCanEnter,
+      }).filter(
+        (t) =>
+          t.floor === here.floor &&
+          Math.abs(t.x - here.x) <= 3 &&
+          Math.abs(t.z - here.z) <= 3 &&
+          isTileWatered(utilNet, t.floor, t.x, t.z, gridW)
+      );
+      if (localSinks.length > 0) {
+        const s = localSinks[0];
+        if (s.x === here.x && s.z === here.z) {
+          inmate.status = 'showering';
+          inmate.thought = 'Washing up at cell sink';
+          inmate.actionTimer = 10;
+          return;
+        }
+        inmate.path = findPath(ctx.grid, here, s, 400, inmateCanEnter);
+        inmate.status = 'walking';
+        inmate.thought = 'Washing up at cell sink';
+        return;
+      }
+    }
+  }
+
   if (ctx.rules.emergencyLockdown) {
     if (inmate.assignedCell) {
       const c = inmate.assignedCell;
@@ -521,41 +597,24 @@ function assignInmateGoal(
   }
 
   if (effectiveRegime === 'EAT') {
-    const tables = findNearestTargets(ctx.grid, here, {
-      furniture: ['bench', 'table', 'serving_table'],
-      zone: ['canteen'],
-      canEnter: inmateCanEnter,
-      validMasks,
-    });
-    if (tables.length > 0) {
-      const pick = tables[Math.floor(Math.random() * Math.min(4, tables.length))];
-      if (pick.floor === here.floor && Math.abs(pick.x - here.x) <= 1 && Math.abs(pick.z - here.z) <= 1) {
-        inmate.status = 'eating';
-        inmate.thought =
-          mealQual === 'high'
-            ? 'Enjoying a hot meal'
-            : mealQual === 'low'
-            ? 'Picking at mystery slop...'
-            : 'Eating prison food';
-        inmate.actionTimer = 20;
-        return;
-      }
-      inmate.path = findPath(ctx.grid, here, pick, 1200, inmateCanEnter);
-      inmate.status = 'walking';
-      inmate.thought = 'Heading to Canteen';
-      return;
-    }
+    assignInmateEatGoal(ctx, inmate, here, inmateCanEnter, validMasks, mealQual);
+    return;
   }
 
   if (effectiveRegime === 'SHOWER') {
-    const showers = findNearestTargets(ctx.grid, here, {
-      furniture: ['showerhead', 'shower_stall', 'sink'],
+    const allShowers = findNearestTargets(ctx.grid, here, {
+      furniture: ['showerhead', 'shower_stall'],
       zone: ['shower'],
+      requireBoth: true,
       canEnter: inmateCanEnter,
       validMasks,
-    }).filter((s) => isTileWatered(utilNet, s.floor, s.x, s.z, gridW));
+      avoidOccupiedBy: ctx.inmates,
+    });
+    const showers = allShowers.filter((s) =>
+      isTileWatered(utilNet, s.floor, s.x, s.z, gridW)
+    );
     if (showers.length > 0) {
-      const pick = showers[Math.floor(Math.random() * showers.length)];
+      const pick = showers[0];
       if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
         inmate.status = 'showering';
         inmate.thought = 'Taking a shower';
@@ -567,6 +626,11 @@ function assignInmateGoal(
       inmate.thought = 'Heading to Showers';
       return;
     }
+    inmate.thought =
+      allShowers.length > 0
+        ? 'Showers have no water — connect Water Pipes!'
+        : 'Showers need Water & Showerheads!';
+    return;
   }
 
   if (effectiveRegime === 'YARD') {
@@ -575,12 +639,16 @@ function assignInmateGoal(
       zone: ['yard'],
       canEnter: inmateCanEnter,
       validMasks,
+      avoidOccupiedBy: ctx.inmates,
     });
     if (yardSpots.length > 0) {
-      const pick = yardSpots[Math.floor(Math.random() * yardSpots.length)];
+      const pick = yardSpots[Math.floor(Math.random() * Math.min(3, yardSpots.length))];
       if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
         inmate.status = 'exercising';
-        inmate.thought = 'Working out in the yard';
+        inmate.thought =
+          ctx.grid[pick.floor][pick.z][pick.x].furniture === 'weight_bench'
+            ? 'Lifting weights in the yard'
+            : 'Working out in the yard';
         inmate.actionTimer = 25;
         return;
       }
@@ -591,13 +659,20 @@ function assignInmateGoal(
     }
   }
 
-  // Distressed inmates seek Infirmary care during free movement
-  if (inmate.mood < 45 && (effectiveRegime === 'FREETIME' || effectiveRegime === 'YARD')) {
+  // Injured or distressed inmates seek Infirmary care
+  const inmHp = inmate.health ?? 100;
+  if (
+    inmHp < 60 ||
+    ((inmHp < 85 || inmate.mood < 45) &&
+      (effectiveRegime === 'FREETIME' || effectiveRegime === 'YARD'))
+  ) {
     const medSpots = findNearestTargets(ctx.grid, here, {
       furniture: ['medical_bed', 'exam_table'],
       zone: ['infirmary'],
+      requireBoth: true,
       canEnter: inmateCanEnter,
       validMasks,
+      avoidOccupiedBy: ctx.inmates,
     });
     if (medSpots.length > 0) {
       const m = medSpots[0];
@@ -729,16 +804,31 @@ function assignInmateGoal(
 
   if (n.recreation < 55 || effectiveRegime === 'FREETIME') {
     const recSpots = findNearestTargets(ctx.grid, here, {
-      furniture: ['tv', 'bookshelf', 'weight_bench', 'bench'],
+      furniture: ['tv', 'vending_machine', 'phone', 'bookshelf', 'weight_bench', 'bench'],
       zone: ['common', 'yard'],
       canEnter: inmateCanEnter,
       validMasks,
+      avoidOccupiedBy: ctx.inmates,
     });
     if (recSpots.length > 0) {
-      const pick = recSpots[Math.floor(Math.random() * recSpots.length)];
+      const pick = recSpots[Math.floor(Math.random() * Math.min(4, recSpots.length))];
+      const destCell = ctx.grid[pick.floor][pick.z][pick.x];
       if (pick.floor === here.floor && pick.x === here.x && pick.z === here.z) {
         inmate.status = 'relaxing';
-        inmate.thought = 'Hanging out in Common/Yard';
+        if (destCell.furniture === 'phone') {
+          inmate.thought = 'Calling family on Payphone';
+        } else if (
+          (destCell.furniture === 'tv' || destCell.furniture === 'vending_machine') &&
+          !isTilePowered(utilNet, pick.floor, pick.x, pick.z, gridW)
+        ) {
+          inmate.thought = 'TV/Vending needs Power!';
+        } else if (destCell.furniture === 'tv') {
+          inmate.thought = 'Watching TV in Common Room';
+        } else if (destCell.furniture === 'vending_machine') {
+          inmate.thought = 'Grabbing a snack';
+        } else {
+          inmate.thought = 'Hanging out in Common/Yard';
+        }
         inmate.actionTimer = 22;
         return;
       }
@@ -782,6 +872,32 @@ export function stepSimulation(
   const validMasks = facilityIndex.validMasks;
   if (ctx.noGuardWarningCooldown && ctx.noGuardWarningCooldown > 0) {
     ctx.noGuardWarningCooldown = Math.max(0, ctx.noGuardWarningCooldown - dtGameMin);
+  }
+  if (ctx.utilityAlertCooldown && ctx.utilityAlertCooldown > 0) {
+    ctx.utilityAlertCooldown = Math.max(0, ctx.utilityAlertCooldown - dtGameMin);
+  }
+  if (ctx.canteenAlertCooldown && ctx.canteenAlertCooldown > 0) {
+    ctx.canteenAlertCooldown = Math.max(0, ctx.canteenAlertCooldown - dtGameMin);
+  }
+  if (
+    (utilNet.powerOverloaded || utilNet.waterOverloaded) &&
+    (!ctx.utilityAlertCooldown || ctx.utilityAlertCooldown <= 0)
+  ) {
+    ctx.utilityAlertCooldown = 60;
+    if (utilNet.powerOverloaded) {
+      pushNotification(
+        ctx,
+        `POWER OVERLOAD (${utilNet.powerUsedKw}/${utilNet.powerCapKw} kW): Add another Power Generator!`,
+        'alert'
+      );
+    }
+    if (utilNet.waterOverloaded) {
+      pushNotification(
+        ctx,
+        `WATER OVERLOAD (${utilNet.waterUsed}/${utilNet.waterCap}): Add another Water Pump!`,
+        'alert'
+      );
+    }
   }
   const guardCount = ctx.staff.reduce((n, s) => n + (s.role === 'guard' ? 1 : 0), 0);
 
@@ -903,9 +1019,11 @@ export function stepSimulation(
     if (inm.status === 'sleeping') {
       inm.needs.sleep = clamp(inm.needs.sleep + dtGameMin * 0.85, 0, 100);
     } else if (inm.status === 'eating') {
-      const mealGain =
-        inmMealQual === 'high' ? 2.4 : inmMealQual === 'medium' ? 1.6 : 1.0;
-      inm.needs.hunger = clamp(inm.needs.hunger + dtGameMin * mealGain, 0, 100);
+      if (inm.hasMealTray !== false) {
+        const mealGain =
+          inmMealQual === 'high' ? 2.4 : inmMealQual === 'medium' ? 1.6 : 1.0;
+        inm.needs.hunger = clamp(inm.needs.hunger + dtGameMin * mealGain, 0, 100);
+      }
     } else if (inm.status === 'showering') {
       if (isTileWatered(utilNet, inm.floor, gx, gz, gridW)) {
         inm.needs.hygiene = clamp(inm.needs.hygiene + dtGameMin * 2.5, 0, 100);
@@ -919,11 +1037,35 @@ export function stepSimulation(
         inm.thought = 'Toilet is dry — no water!';
       }
     } else if (inm.status === 'exercising') {
-      inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.4, 0, 100);
-      inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 1.2, 0, 100);
+      const onWeights = standingCell.furniture === 'weight_bench';
+      inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * (onWeights ? 1.8 : 1.4), 0, 100);
+      inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * (onWeights ? 1.8 : 1.2), 0, 100);
     } else if (inm.status === 'relaxing') {
-      inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.6, 0, 100);
-      inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.7, 0, 100);
+      const isPowerItem =
+        standingCell.furniture === 'tv' || standingCell.furniture === 'vending_machine';
+      const powered = isTilePowered(utilNet, inm.floor, gx, gz, gridW);
+      if (isPowerItem && !powered) {
+        inm.thought = 'TV/Vending needs Power!';
+        inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 0.8, 0, 100);
+        inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.5, 0, 100);
+      } else if (standingCell.furniture === 'phone') {
+        inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.4, 0, 100);
+        inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 1.5, 0, 100);
+      } else {
+        inm.needs.recreation = clamp(inm.needs.recreation + dtGameMin * 1.6, 0, 100);
+        inm.needs.freedom = clamp(inm.needs.freedom + dtGameMin * 0.7, 0, 100);
+      }
+      if (
+        standingCell.zone === 'infirmary' &&
+        validMasks[inm.floor]?.[gz * gridW + gx] === 1 &&
+        (standingCell.furniture === 'medical_bed' ||
+          standingCell.furniture === 'exam_table' ||
+          standingCell.furnitureList?.some(
+            (fl) => fl.type === 'medical_bed' || fl.type === 'exam_table'
+          ))
+      ) {
+        inm.health = clamp((inm.health ?? 100) + dtGameMin * (powered ? 0.7 : 0.35), 0, 100);
+      }
     } else if (inm.status === 'working') {
       if (!isCellWorkFunctional(standingCell)) {
         inm.thought = 'Plot needs bare ground (Stone/Dirt/Grass)!';
@@ -1121,6 +1263,9 @@ export function stepSimulation(
     } else if (inm.actionTimer > 0) {
       inm.actionTimer -= dtGameMin;
       if (inm.actionTimer <= 0) {
+        if (inm.status === 'eating') {
+          inm.hasMealTray = false;
+        }
         inm.status = 'idle';
       }
     } else {
@@ -1150,6 +1295,20 @@ export function stepSimulation(
       continue;
     }
 
+    if (st.role === 'cook') {
+      stepCookAI(
+        ctx,
+        st,
+        facilityIndex,
+        dtRealSec,
+        dtGameMin,
+        speedMultiplier,
+        currentRegime,
+        moveEntityAlongPath
+      );
+      continue;
+    }
+
     if (st.path.length > 0) {
       const moveSpd = st.state === 'responding' ? 3.2 : 2.5;
       moveEntityAlongPath(st, moveSpd * speedMultiplier, dtRealSec, (next) =>
@@ -1164,30 +1323,7 @@ export function stepSimulation(
         z: Math.round(st.z),
       };
 
-      if (st.role === 'cook') {
-        const cookGridW = ctx.grid[0]?.[0]?.length ?? 32;
-        const stoves = findNearestTargets(ctx.grid, here, {
-          furniture: ['stove', 'serving_table', 'fridge'],
-          zone: ['kitchen', 'canteen'],
-          validMasks,
-        });
-        const activeStoves = stoves.filter(
-          (s) =>
-            isTilePowered(utilNet, s.floor, s.x, s.z, cookGridW) &&
-            isTileWatered(utilNet, s.floor, s.x, s.z, cookGridW)
-        );
-        if (activeStoves.length > 0) {
-          const pick = activeStoves[Math.floor(Math.random() * activeStoves.length)];
-          st.path = findPath(ctx.grid, here, pick);
-          st.state = 'cooking';
-          st.thought = currentRegime === 'EAT' ? 'Serving hot meals' : 'Prepping ingredients';
-          st.actionTimer = 18;
-        } else if (stoves.length > 0) {
-          st.state = 'idle';
-          st.thought = 'Kitchen needs Power & Water!';
-          st.actionTimer = 10;
-        }
-      } else if (st.role === 'doctor') {
+      if (st.role === 'doctor') {
         // Treat distressed, injured, or low-need inmates within reach
         const patient = ctx.inmates.find(
           (i) =>
@@ -1196,20 +1332,51 @@ export function stepSimulation(
             Math.hypot(i.x - st.x, i.z - st.z) < 2.6
         );
         if (patient) {
-          patient.needs.hygiene = clamp(patient.needs.hygiene + 16, 0, 100);
-          patient.needs.sleep = clamp(patient.needs.sleep + 15, 0, 100);
-          patient.needs.recreation = clamp(patient.needs.recreation + 14, 0, 100);
-          patient.needs.freedom = clamp(patient.needs.freedom + 12, 0, 100);
-          patient.health = clamp((patient.health ?? 100) + 30, 0, 100);
-          patient.thought = `Treated by ${st.name}`;
-          st.state = 'treating';
-          st.thought = `Treating ${patient.code}`;
+          const px = clamp(Math.round(patient.x), 0, maskGridW - 1);
+          const pz = clamp(Math.round(patient.z), 0, (ctx.grid[0]?.length ?? 32) - 1);
+          const pCell = ctx.grid[patient.floor]?.[pz]?.[px];
+          const inInfirmary = Boolean(
+            pCell &&
+              pCell.zone === 'infirmary' &&
+              validMasks[patient.floor]?.[pz * maskGridW + px] === 1 &&
+              (pCell.furniture === 'medical_bed' ||
+                pCell.furniture === 'exam_table' ||
+                pCell.furnitureList?.some(
+                  (fl) => fl.type === 'medical_bed' || fl.type === 'exam_table'
+                ))
+          );
+          if (inInfirmary) {
+            patient.needs.hygiene = clamp(patient.needs.hygiene + 18, 0, 100);
+            patient.needs.sleep = clamp(patient.needs.sleep + 18, 0, 100);
+            patient.needs.recreation = clamp(patient.needs.recreation + 18, 0, 100);
+            patient.needs.freedom = clamp(patient.needs.freedom + 18, 0, 100);
+            patient.health = clamp((patient.health ?? 100) + 45, 0, 100);
+            patient.thought = `Treated by ${st.name} in Infirmary`;
+            st.state = 'treating';
+            st.thought = 'Treating patient in Infirmary';
+          } else {
+            patient.needs.hygiene = clamp(patient.needs.hygiene + 8, 0, 100);
+            patient.needs.sleep = clamp(patient.needs.sleep + 8, 0, 100);
+            patient.health = clamp((patient.health ?? 100) + 18, 0, 100);
+            const hasClinicBed =
+              findNearestTargets(ctx.grid, here, {
+                furniture: ['medical_bed', 'exam_table'],
+                zone: ['infirmary'],
+                requireBoth: true,
+                validMasks,
+              }).length > 0;
+            patient.thought = `Stabilized by ${st.name}`;
+            st.state = 'treating';
+            st.thought = hasClinicBed
+              ? 'Field-stabilizing injured inmate'
+              : 'Need Infirmary with Medical Bed for full care';
+          }
           st.actionTimer = 10;
           continue;
         }
 
         const sickInmate = ctx.inmates.find(
-          (i) => i.mood < 52 || (i.health ?? 100) < 85
+          (i) => (i.health ?? 100) < 70 || i.mood < 52
         );
         if (sickInmate) {
           st.path = findPath(ctx.grid, here, {

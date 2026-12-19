@@ -109,6 +109,8 @@ export interface UtilityNetworkState {
   waterUsed: number;
   hasPowerGrid: boolean;
   hasWaterGrid: boolean;
+  powerOverloaded: boolean;
+  waterOverloaded: boolean;
 }
 
 function cellHasFurniture(cell: CellData, target: FurnitureType): boolean {
@@ -265,14 +267,28 @@ export function computeUtilityNetworks(grid: CellData[][][]): UtilityNetworkStat
     }
   }
 
+  const powerCapKw = powerProp.sourcesCount * 50;
+  const waterCap = waterProp.sourcesCount * 50;
+  const powerOverloaded = powerProp.sourcesCount > 0 && powerUsedKw > powerCapKw;
+  const waterOverloaded = waterProp.sourcesCount > 0 && waterUsed > waterCap;
+
+  if (powerOverloaded) {
+    for (const mask of powerProp.reachMask) mask.fill(0);
+  }
+  if (waterOverloaded) {
+    for (const mask of waterProp.reachMask) mask.fill(0);
+  }
+
   return {
     poweredMask: powerProp.reachMask,
     wateredMask: waterProp.reachMask,
-    powerCapKw: powerProp.sourcesCount * 50,
+    powerCapKw,
     powerUsedKw,
-    waterCap: waterProp.sourcesCount * 50,
+    waterCap,
     waterUsed,
     hasPowerGrid: powerProp.sourcesCount > 0,
     hasWaterGrid: waterProp.sourcesCount > 0,
+    powerOverloaded,
+    waterOverloaded,
   };
 }

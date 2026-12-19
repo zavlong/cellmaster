@@ -346,6 +346,7 @@ export function populateRandomPrison(
       putFurniture(grid, tx, canZ0 + 3, 'bench', 0);
     }
     putFurniture(grid, canX0 + 1, canZ1 - 1, 'serving_table', 0);
+    grid[0][canZ1 - 1][canX0 + 1].mealStock = 10;
     putFurniture(grid, canX1 - 1, canZ0 + 1, 'vending_machine', Math.PI);
 
     // Kitchen right below Canteen

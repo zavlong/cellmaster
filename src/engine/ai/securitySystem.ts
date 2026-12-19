@@ -60,6 +60,29 @@ export function computeInmateSuppression(
     }
   }
 
+  // Perimeter deterrence (outer walls/fences, barbed wire, powered electric fences on floor 0)
+  if (inm.floor === 0 && ctx.grid[0]) {
+    const ix = Math.round(inm.x);
+    const iz = Math.round(inm.z);
+    let bestPerim = 0;
+    for (let dz = -4; dz <= 4; dz++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const nx = ix + dx;
+        const nz = iz + dz;
+        const c = ctx.grid[0][nz]?.[nx];
+        if (!c) continue;
+        if (c.wallKind === 'outer' || c.tile === 'door_fence') {
+          const elecOn =
+            Boolean(c.electrified) &&
+            isTilePowered(index.utilNet, 0, nx, nz, index.gridW);
+          const bonus = c.barbedWire || elecOn ? 25 : 15;
+          if (bonus > bestPerim) bestPerim = bonus;
+        }
+      }
+    }
+    score += bestPerim;
+  }
+
   return Math.min(100, score);
 }
 

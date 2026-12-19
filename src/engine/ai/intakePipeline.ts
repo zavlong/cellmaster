@@ -154,14 +154,22 @@ export function completeIntakeStageAction(
   }
 
   if (completedStage === 'to_scanner') {
-    const powered = isTilePowered(
-      index.utilNet,
-      inm.floor,
-      Math.round(inm.x),
-      Math.round(inm.z),
-      index.gridW
-    );
-    if (powered && inm.contraband && Math.random() < 0.95) {
+    const powered =
+      isTilePowered(
+        index.utilNet,
+        inm.floor,
+        Math.round(inm.x),
+        Math.round(inm.z),
+        index.gridW
+      ) ||
+      isTilePowered(
+        index.utilNet,
+        guard.floor,
+        Math.round(guard.x),
+        Math.round(guard.z),
+        index.gridW
+      );
+    if (inm.contraband && Math.random() < (powered ? 0.95 : 0.4)) {
       const item = inm.contraband;
       inm.contraband = null;
       notifyIntake(
@@ -170,8 +178,12 @@ export function completeIntakeStageAction(
         'good'
       );
     }
-    inm.thought = 'Mugshot & fingerprints logged';
-    guard.thought = `Logged biometrics for ${inm.code}`;
+    inm.thought = powered
+      ? 'Mugshot & fingerprints logged'
+      : 'Booking Station unpowered — manual check';
+    guard.thought = powered
+      ? `Logged biometrics for ${inm.code}`
+      : `Manual screening for ${inm.code} (no power)`;
     return;
   }
 

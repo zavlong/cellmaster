@@ -243,6 +243,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className="text-[10px] prison-mono uppercase font-semibold px-1.5 py-0.5 rounded-xs bg-[#cfc3a8]/60 text-[#3c3429]">
                   {staff.state.replace('_', ' ')}
                 </span>
+                {staff.role === 'cook' && (staff.cookCarryMeals ?? 0) > 0 && (
+                  <span className="text-[10px] prison-mono uppercase font-bold px-1.5 py-0.5 rounded-xs bg-amber-500/20 text-amber-900 border border-amber-600/40">
+                    CARRYING {staff.cookCarryMeals} MEALS
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -332,6 +337,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {(inmate.health ?? 100) < 100 && (
               <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-rose-500/15 text-rose-800 border-rose-600/35">
                 HP {Math.round(inmate.health ?? 100)}%
+              </span>
+            )}
+            {inmate.hasMealTray && (
+              <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded-xs border bg-amber-500/20 text-amber-900 border-amber-600/40">
+                MEAL TRAY
               </span>
             )}
             <span className="text-slate-400">Age {inmate.age}</span>

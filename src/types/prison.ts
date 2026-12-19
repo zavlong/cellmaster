@@ -314,6 +314,8 @@ export interface CellData {
   /** Underground utility conduits */
   powerCable?: boolean;
   waterPipe?: boolean;
+  /** Hot meals currently stocked on a serving_table (0..24) */
+  mealStock?: number;
 }
 
 export type RegimeActivity =
@@ -522,6 +524,7 @@ export interface Inmate {
   waitingDoor?: GridCoord | null;
   suppression?: number; // 0..100 security deterrence level
   health?: number; // 0..100 (default 100)
+  hasMealTray?: boolean;
   skinTone: string;
   hairColor: string;
 }
@@ -553,6 +556,8 @@ export interface StaffMember {
   targetInmateId?: string | null;
   targetDoor?: GridCoord | null;
   assignedPost?: GridCoord | null;
+  cookCarryMeals?: number;
+  cookStage?: 'idle' | 'to_fridge' | 'to_stove' | 'to_serving';
 }
 
 export type ToolCategory = 'inspect' | 'structure' | 'zones' | 'furniture' | 'utilities' | 'staff';
