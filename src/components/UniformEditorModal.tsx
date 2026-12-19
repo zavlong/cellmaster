@@ -8,7 +8,6 @@ import {
   UniformConfig,
   UniformFontFamily,
   UniformFontStyle,
-  UniformPattern,
   UniformStyle,
   UniformTextPlacement,
 } from '../types/prison';
@@ -341,49 +340,48 @@ export const UniformEditorModal: React.FC<UniformEditorModalProps> = ({
               </div>
             </div>
 
-            {/* Pattern */}
-            <div>
-              <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5">
-                Pattern
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    ['solid', 'Solid Color'],
-                    ['stripes', 'Prison Stripes'],
-                  ] as [UniformPattern, string][]
-                ).map(([p, label]) => (
-                  <button
-                    key={p}
-                    onClick={() => onChange({ ...uniform, pattern: p })}
-                    className={`py-1.5 rounded-lg font-semibold border transition ${
-                      uniform.pattern === p
-                        ? 'bg-sky-600 border-sky-400 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Colors */}
+            {/* Colors (matching Stripe Color = Solid Color) */}
             <div className="bg-slate-800/40 border border-slate-800 rounded-xl p-3 space-y-2.5">
-              {renderColorRow(
-                isTwoPiece ? 'Shirt / Top Color' : 'Main Color',
-                'top',
-                uniform.topColor,
-                (hex) => onChange({ ...uniform, topColor: hex })
-              )}
-              {isTwoPiece &&
-                renderColorRow('Pants / Skirt Color', 'bottom', uniform.bottomColor, (hex) =>
-                  onChange({ ...uniform, bottomColor: hex })
-                )}
-              {uniform.pattern === 'stripes' &&
-                renderColorRow('Stripe Color', 'stripe', uniform.stripeColor, (hex) =>
-                  onChange({ ...uniform, stripeColor: hex })
-                )}
+              {(() => {
+                const isSolid =
+                  uniform.pattern === 'solid' ||
+                  uniform.stripeColor.toLowerCase() === uniform.topColor.toLowerCase();
+                const effectiveStripe = isSolid ? uniform.topColor : uniform.stripeColor;
+                return (
+                  <>
+                    {renderColorRow(
+                      isTwoPiece ? 'Shirt / Top Color' : 'Main Color',
+                      'top',
+                      uniform.topColor,
+                      (hex) => {
+                        if (isSolid) {
+                          onChange({ ...uniform, topColor: hex, stripeColor: hex, pattern: 'solid' });
+                        } else {
+                          const nextPattern =
+                            hex.toLowerCase() === uniform.stripeColor.toLowerCase()
+                              ? 'solid'
+                              : 'stripes';
+                          onChange({ ...uniform, topColor: hex, pattern: nextPattern });
+                        }
+                      }
+                    )}
+                    {isTwoPiece &&
+                      renderColorRow('Pants / Skirt Color', 'bottom', uniform.bottomColor, (hex) =>
+                        onChange({ ...uniform, bottomColor: hex })
+                      )}
+                    {renderColorRow('Stripe Color', 'stripe', effectiveStripe, (hex) =>
+                      onChange({
+                        ...uniform,
+                        stripeColor: hex,
+                        pattern:
+                          hex.toLowerCase() === uniform.topColor.toLowerCase()
+                            ? 'solid'
+                            : 'stripes',
+                      })
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Lengths */}
